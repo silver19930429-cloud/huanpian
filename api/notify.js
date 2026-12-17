@@ -1,6 +1,6 @@
-// POST /api/notify：網站在報名、寄出、收到之後呼叫，由伺服器寄 email 給對方。
-// 環境變數（Production 和 Preview 都要設）：FIREBASE_SERVICE_ACCOUNT、RESEND_API_KEY、MAIL_FROM、可選 SITE_URL
-import { admin, sendMail } from './_lib/admin.js';
+// POST /api/notify：網站在報名、寄出、收到之後呼叫，由伺服器通知對方（站內通知＋手機推播）。
+// 環境變數（Production 和 Preview 都要設）：FIREBASE_SERVICE_ACCOUNT、VAPID_PRIVATE_KEY
+import { admin, sendPush } from './_lib/admin.js';
 import { handleNotify, NotifyError } from './_lib/notify.js';
 
 export default async function handler(req, res) {
@@ -12,8 +12,7 @@ export default async function handler(req, res) {
     let decoded;
     try { decoded = await auth.verifyIdToken(token); } catch { throw new NotifyError('bad-token', 401); }
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body;
-    const baseUrl = (process.env.SITE_URL || '').trim() || `https://${req.headers['x-forwarded-host'] || req.headers.host}`;
-    const out = await handleNotify(decoded.uid, body, { db, auth, send: sendMail, baseUrl });
+    const out = await handleNotify(decoded.uid, body, { db, push: sendPush, now: () => Date.now() });
     return res.status(200).json(out);
   } catch (err) {
     // 回傳簡短原因方便查（不含個資）

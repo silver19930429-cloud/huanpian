@@ -1,9 +1,5 @@
 // 用 Firebase 模擬器跑真正的 Firebase 版本（npm run test:e2e:firebase）
 import { defineConfig } from '@playwright/test';
-import { rmSync } from 'node:fs';
-import { MAILBOX } from './tests/e2e-firebase/mailbox.js';
-
-rmSync(MAILBOX, { force: true });
 
 export default defineConfig({
   testDir: 'tests/e2e-firebase',
@@ -17,8 +13,7 @@ export default defineConfig({
     env: {
       VITE_USE_EMULATOR: '1',
       HP_DEV_API: '1',
-      MAIL_DRY_RUN: MAILBOX,
-      SITE_URL: 'http://127.0.0.1:5198',
+      PUSH_DRY_RUN: '/dev/null',
       VITE_FIREBASE_API_KEY: 'fake-api-key',
       VITE_FIREBASE_AUTH_DOMAIN: 'demo-huanpian.firebaseapp.com',
       VITE_FIREBASE_PROJECT_ID: 'demo-huanpian',

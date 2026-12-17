@@ -9,6 +9,8 @@ import { renderProfile } from './views/profile.js';
 import { renderNewPlan } from './views/planNew.js';
 import { renderPlan } from './views/plan.js';
 import { renderAlbum } from './views/album.js';
+import { renderNotices } from './views/notices.js';
+import { registerSw } from './push.js';
 import { handleAddHomeParam } from './a2h.js';
 
 const app = document.getElementById('app');
@@ -24,6 +26,7 @@ export const ctx = {
   go(path) { location.hash = path; },
   async refreshProfile() { profile = user ? await store.getProfile(user.uid) : null; },
   rerender: () => route(),
+  refreshUnread: () => refreshUnread(),
 };
 
 function parseHash() {
@@ -37,6 +40,7 @@ function header(path) {
     ? [
         h('a', { href: '#/' }, '我的計畫'),
         h('a', { href: '#/new' }, '開新計畫'),
+        h('a', { href: '#/notices', class: 'hp-nav__notices' }, '通知', h('span', { class: 'hp-dot', hidden: true, 'aria-label': '有新通知' })),
         h('a', { href: '#/me', class: 'hp-nav__me' }, profile ? profile.handle : '個人資料'),
       ]
     : path === '/' ? [] : [h('a', { href: '#/login' }, '登入')]; // 首頁封面已經有「登入開始」
@@ -44,6 +48,18 @@ function header(path) {
     h('a', { href: '#/', class: 'hp-logo' }, h('img', { class: 'hp-logo__img', src: logoUrl, alt: '', width: 44, height: 52 }), '幻片'),
     h('nav', { class: 'hp-nav' }, nav),
   );
+}
+
+/** 標頭「通知」旁的紅點：有沒看過的通知才顯示 */
+async function refreshUnread() {
+  const dot = document.querySelector('.hp-nav__notices .hp-dot');
+  if (!dot || !user?.emailVerified) return;
+  try {
+    const list = await store.listNotices();
+    const n = list.filter((x) => !x.read).length;
+    dot.hidden = !n;
+    dot.setAttribute('aria-label', `${n} 則新通知`);
+  } catch (e) { console.warn('notices', e?.message); } // 讀不到就不顯示
 }
 
 function demoBanner() {
@@ -59,6 +75,7 @@ async function route() {
   const { path, params } = parseHash();
   const main = h('main', { class: 'hp-main' });
   app.replaceChildren(demoBanner() || '', header(path), main);
+  if (path !== '/notices') refreshUnread();
   window.scrollTo(0, 0);
 
   const needLogin = (next) => ctx.go(`/login?next=${encodeURIComponent(next)}`);
@@ -75,6 +92,7 @@ async function route() {
       if (path === '/') return renderHome(main, ctx);
       return needLogin(path);
     }
+    if (path === '/notices') return await renderNotices(main, ctx);
     if (path === '/me') return await renderProfile(main, ctx, params);
     if (path === '/new') return await renderNewPlan(main, ctx);
     return await renderHome(main, ctx);
@@ -92,3 +110,4 @@ store.onAuth(async (u) => {
 });
 window.addEventListener('hashchange', route);
 handleAddHomeParam();
+if (!store.isDemo && 'Notification' in window && Notification.permission === 'granted') registerSw();

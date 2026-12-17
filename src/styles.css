@@ -295,6 +295,19 @@ a.hp-social:hover { text-decoration: underline; }
 .hp-a2h-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .hp-a2h-card p { margin: 0; }
 
+/* 通知（第 6 階段） */
+.hp-nav__notices { position: relative; }
+.hp-dot { position: absolute; top: -2px; right: -9px; width: 8px; height: 8px; border-radius: 50%; background: var(--coral-ink); }
+[hidden] { display: none !important; } /* 有 display 的元件（按鈕、紅點）也要能藏起來 */
+.hp-notices { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.hp-notice a { display: grid; gap: 4px; padding: var(--space-3); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-card); color: var(--ink); text-decoration: none; }
+.hp-notice--new a { border-left: 4px solid var(--leaf); }
+.hp-notice__title { font-weight: 700; }
+.hp-notice__body { white-space: pre-line; line-height: 1.7; overflow-wrap: anywhere; }
+.hp-notice__time { font-size: .85rem; }
+.hp-push-hint a { color: var(--leaf); font-weight: 700; }
+.hp-push-status { margin: 0; }
+
 /* font 簡寫會把數字樣式重設回古典數字，所以最後再統一設一次等高數字 */
 h1, h2, strong, .hp-id, .hp-logo, .hp-style__code, .hp-steps li::before, .hp-seal,
 .hp-plan-card strong, .hp-postcard figcaption strong, .hp-overview__who strong { font-variant-numeric: lining-nums; }

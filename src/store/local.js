@@ -1,9 +1,10 @@
 // 展示模式：所有資料存在這台瀏覽器的 localStorage，不連任何伺服器。
 // 用途：預覽網址、自動測試、還沒設定 Firebase 前先試玩。
 import { lowestFreeNumber, signupState, cardId, canCancel } from '../logic/slots.js';
+import { buildNotice } from '../logic/notice.js';
 
 const KEY = 'hp-demo-db';
-const empty = () => ({ users: {}, session: null, profiles: {}, handles: {}, privates: {}, plans: {} });
+const empty = () => ({ users: {}, session: null, profiles: {}, handles: {}, privates: {}, plans: {}, notices: {} });
 // 有些環境（例如嵌在別的網站裡）不能用 localStorage，就只存在記憶體，重新整理會清空
 let memory = null;
 const load = () => {
@@ -85,8 +86,23 @@ export async function savePrivate(data) {
   save(db);
 }
 
-/** 展示模式不寄信 */
+/** 展示模式沒有伺服器：不推播，站內通知直接寫在本機 */
 export async function idToken() { return null; }
+
+function addNotice(db, uid, type, data) {
+  db.notices ||= {};
+  const list = (db.notices[uid] ||= []);
+  list.unshift({ id: newId(), type, ...buildNotice(type, data), read: false, at: Date.now() });
+  list.length = Math.min(list.length, 50);
+}
+export async function listNotices() { return [...(load().notices?.[me().uid] || [])]; }
+export async function markNoticesRead(ids) {
+  const db = load();
+  (db.notices?.[me().uid] || []).forEach((n) => { if (ids.includes(n.id)) n.read = true; });
+  save(db);
+}
+export async function savePushSub() { throw new Error('展示模式不能開推播'); }
+export async function deletePushSub() {}
 
 export async function createPlan(plan, images) {
   const u = me();
@@ -135,6 +151,7 @@ export async function signup(id, { styles, raincoat, address, note }) {
   picks.forEach((sid) => { p.slots[sid] = u.uid; });
   p.entries[u.uid] = { uid: u.uid, handle: prof.handle, picks, raincoat: !!raincoat, createdAt: Date.now() };
   p.addresses[u.uid] = { ...address, note: note || '' };
+  addNotice(db, p.hostUid, 'signup', { plan: p, planId: id, who: prof.handle, slots: picks });
   save(db);
   return picks;
 }
@@ -208,6 +225,9 @@ export async function markSent(id, items, { date, photo }) {
     if (p.cards[cardId(it.slot, it.dir)]) throw new Error(`${it.slot} 已經回報過了`);
     p.cards[cardId(it.slot, it.dir)] = { slot: it.slot, dir: it.dir, from, to, status: 'sent', sentAt: date, sentPhotoId: photoId, receivedAt: null, receivedPhotoId: null, message: '' };
   }
+  const byTo = new Map();
+  for (const it of items) { const { to } = cardParties(p, it.slot, it.dir); byTo.set(to, [...(byTo.get(to) || []), it.slot]); }
+  for (const [to, slots] of byTo) addNotice(db, to, 'sent', { plan: p, planId: id, who: db.profiles[u.uid]?.handle || '片友', slots, date });
   save(db);
 }
 
@@ -236,6 +256,7 @@ export async function markReceived(id, item, { date, photo, message }) {
     slot: item.slot, dir: item.dir, from, to, sentAt: prev?.sentAt || null, sentPhotoId: prev?.sentPhotoId || null,
     status: 'received', receivedAt: date, receivedPhotoId: photoId, message: message || '',
   };
+  addNotice(db, from, 'received', { plan: p, planId: id, who: db.profiles[u.uid]?.handle || '片友', slots: [item.slot], date, message });
   save(db);
 }
 

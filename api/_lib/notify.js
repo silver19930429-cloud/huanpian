@@ -1,6 +1,7 @@
-// 寄 email 通知的主要邏輯。所有資料都從資料庫重新讀過，不相信前端送來的內容。
-// deps: { db (firebase-admin Firestore), auth (firebase-admin Auth), send({to,subject,html,text,attachments}), baseUrl }
-import { buildMail, wantsMail, NOTIFY_TYPES } from '../../src/logic/mail.js';
+// 通知對方（站內通知＋推播）的主要邏輯。所有資料都從資料庫重新讀過，不相信前端送來的內容。
+// deps: { db (firebase-admin Firestore), push(sub, payload), now() }
+import { buildNotice, NOTIFY_TYPES } from '../../src/logic/notice.js';
+import { deliverNotice } from './deliver.js';
 
 export class NotifyError extends Error {
   constructor(code, status = 400) { super(code); this.code = code; this.status = status; }
@@ -8,31 +9,19 @@ export class NotifyError extends Error {
 
 const ID = /^[\w-]{1,64}$/;
 
-async function emailOf(auth, uid) {
-  try {
-    const u = await auth.getUser(uid);
-    return u.email && (u.emailVerified || u.providerData?.some((p) => p.providerId === 'google.com')) ? u.email : null;
-  } catch { return null; }
-}
-
-/** 同一件事只寄一次：在 plans/{id}/mails/{key} 記錄（只有伺服器能寫） */
+/** 同一件事只通知一次：在 plans/{id}/notified/{key} 記錄（只有伺服器能寫） */
 async function once(db, planId, key) {
-  const ref = db.doc(`plans/${planId}/mails/${key}`);
+  const ref = db.doc(`plans/${planId}/notified/${key}`);
   try { await ref.create({ at: Date.now() }); return ref; } catch { return null; }
 }
 
-async function deliver(deps, { planId, plan, to, type, key, data, attachments }) {
+async function deliver(deps, { planId, plan, to, type, key, data }) {
   const mark = await once(deps.db, planId, key);
   if (!mark) return 'duplicate';
-  const priv = (await deps.db.doc(`privates/${to}`).get()).data();
-  if (!wantsMail(priv, type)) return 'opted-out';
-  const email = await emailOf(deps.auth, to);
-  if (!email) return 'no-email';
-  const mail = buildMail(type, { plan, ...data }, `${deps.baseUrl}/#/p/${planId}`);
   try {
-    await deps.send({ to: email, ...mail, attachments });
+    await deliverNotice(deps, to, type, buildNotice(type, { plan, planId, ...data }), { planId });
   } catch (err) {
-    await mark.delete().catch(() => {}); // 沒寄成功就讓下次可以重寄
+    await mark.delete().catch(() => {}); // 沒送成功就讓下次可以重送
     throw err;
   }
   return 'sent';
@@ -92,15 +81,9 @@ export async function handleNotify(uid, body, deps) {
   // received
   const c = cards[0];
   if (c.to !== uid || c.status !== 'received') throw new NotifyError('not-yours', 403);
-  let attachments;
-  if (c.receivedPhotoId) {
-    const ph = (await deps.db.doc(`plans/${planId}/photos/${c.receivedPhotoId}`).get()).data();
-    const m = /^data:image\/jpeg;base64,(.+)$/.exec(ph?.dataUrl || '');
-    if (m) attachments = [{ filename: `${c.slot}.jpg`, content: m[1] }];
-  }
   const r = await deliver(deps, {
     planId, plan, to: c.from, type, key: `received-${c.cid}`,
-    data: { who, slots: [c.slot], date: c.receivedAt, message: c.message }, attachments,
+    data: { who, slots: [c.slot], date: c.receivedAt, message: c.message },
   });
   return { results: [r] };
 }

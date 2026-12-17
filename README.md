@@ -12,9 +12,10 @@
 | 1 | 登入、ID 與地址、建立計畫、報名、總表 | 完成 |
 | 2 | 寄出／收到回報、拍照上傳、批次勾選 | 完成 |
 | 2.5 | 加到裝置主畫面（PWA） | 完成 |
-| 3 | email 通知（報名、寄出、收到；可在個人資料關掉） | 完成 |
+| 3 | ~~email 通知~~ → 改成第 6 階段的推播＋站內通知（不用買網域） | 已取代 |
 | 4 | 自動提醒（每天早上 9 點）、延期、可能遺失 | 完成 |
-| 5 | 收片相簿、複製 PTT 收寄回報文字、計畫完成標示 | 本版 |
+| 5 | 收片相簿、複製 PTT 收寄回報文字、計畫完成標示 | 完成 |
+| 6 | 手機推播＋站內通知（報名、寄出、收到、每天提醒；可在個人資料關掉推播） | 本版 |
 
 ## 兩種模式
 
@@ -43,44 +44,25 @@
 3. 改完環境變數要「Redeploy」才會生效。
 4. Google Cloud console →「API 和服務」→「憑證」→ Firebase 自動建立的「Web client」→「已授權的重新導向 URI」加上 `https://<正式網域>/__/auth/handler`，不然 Google 登入會出現 `redirect_uri_mismatch`。換網域時這三處（authDomain、授權網域、重新導向 URI）要一起改。
 
-### 3. 寄 email（第 3 階段起需要）
+### 3. 通知（推播＋站內通知）
 
-寄信用 [Resend](https://resend.com)（免費方案每月 3,000 封、每天 100 封）。**一定要有自己的網域**才能寄給別人。
+不用買網域，也不用寄信服務。所有通知都會出現在網站上方的「通知」頁（有新的會亮紅點）；使用者在「個人資料」按「開啟這台裝置的推播」後，手機或電腦也會直接跳出通知。iPhone 要先把幻片「加到主畫面」、從主畫面打開才能開推播（iOS 16.4 以後）。
 
-1. 買一個網域（例如在 Cloudflare、GoDaddy、Gandi），或用你已經有的。
-2. Resend 註冊 →「Domains」→「Add Domain」填網域 → 照畫面把幾筆 DNS 紀錄加到買網域的地方 → 等它變成 Verified。
-3. Resend →「API Keys」→「Create API Key」（權限選 Sending access）→ 複製。
-4. Firebase 專案設定（齒輪）→「服務帳戶」→「產生新的私密金鑰」→ 下載一個 JSON 檔。**這個檔案等於管理員鑰匙，不要傳給任何人、不要放進 GitHub。**
-5. Vercel → Settings → Environment Variables，新增下面幾個，**Production 和 Preview 都要勾**：
-   - `RESEND_API_KEY`：第 3 步的金鑰
-   - `MAIL_FROM`：寄件人，例如 `幻片 <notify@你的網域>`
-   - `FIREBASE_SERVICE_ACCOUNT`：第 4 步 JSON 檔的**全部內容**（用記事本打開、全選、複製貼上）
-   - `SITE_URL`（選填）：正式網址，例如 `https://huanpian.vercel.app`，信裡的連結會用它
+1. Firebase 專案設定（齒輪）→「服務帳戶」→「產生新的私密金鑰」→ 下載一個 JSON 檔。**這個檔案等於管理員鑰匙，不要傳給任何人、不要放進 GitHub。**
+2. Vercel → Settings → Environment Variables，新增下面幾個，**Production 和 Preview 都要勾**：
+   - `FIREBASE_SERVICE_ACCOUNT`：第 1 步 JSON 檔的**全部內容**（用記事本打開、全選、複製貼上）
+   - `VAPID_PRIVATE_KEY`：推播的私密金鑰。公開金鑰寫在 `src/logic/pushKey.js`，兩個是一對，要換就一起換（產生方法：`npx web-push generate-vapid-keys`）。
    - `CRON_SECRET`：自己打一串 20 個字以上的亂碼（英文數字），每天自動提醒要用；Vercel 會自動帶給 `/api/cron`
-6. Redeploy。
+3. Redeploy。
 
-每天台灣時間早上 9 點（`vercel.json` 的 crons），網站會檢查所有計畫，把下面這些事每人合成一封提醒信（同一件事只提醒一次）：
+每天台灣時間早上 9 點（`vercel.json` 的 crons），網站會檢查所有計畫，把下面這些事每人合成一則提醒（同一件事只提醒一次）：
 - 寄出期限前 2 天還沒寄、已經逾期（逾期時寄件人可以按「延期 2 週」，每張最多 2 次）
 - 對方寄出滿 2 週還沒回報收到 → 問收件人「收到了嗎？」
-- 收到回報期限過了 → 給主揪一封總結（還差幾張沒寄、沒收到）
+- 收到回報期限過了 → 給主揪一則總結（還差幾張沒寄、沒收到）
 
 寄出滿 1 個月還沒收到，雙方都可以在網站上標記「可能遺失」，之後收到還是可以回報；寄件人也可以「重寄一張」。
 
-沒設定這些時網站照常運作，只是不會寄信。寄信出錯時 `/api/notify` 會回傳簡短原因（例如 `no-service-account`、`no-mail-config`）。
-
-## 開發
-
-```bash
-npm install
-npm run dev            # 本機開發（沒設定 .env 就是展示模式）
-npm test               # 邏輯單元測試
-npm run test:e2e       # 主要流程（展示模式，手機 375px＋桌機 1366px）
-npm run test:rules     # Firestore 權限規則（需要 Java 25 以上）
-npm run test:e2e:firebase  # 真正的 Firebase 版本，跑在模擬器上（需要 Java 25 以上）
-npm run build:preview  # 展示模式預覽版（相對路徑、Google Fonts），輸出到 dist-preview/
-```
-
-預覽版放在 Claude Artifact：https://claude.ai/artifact/XHp3TRC8gmfr1EQHaKWCyW（只有 Eden 看得到，可從頁面分享）。
+沒設定這些時網站照常運作，只是不會有通知。出錯時 `/api/notify` 會回傳簡短原因（例如 `no-service-account`、`no-vapid-key`）。
 
 ## 資料與權限
 
@@ -93,8 +75,10 @@ npm run build:preview  # 展示模式預覽版（相對路徑、Google Fonts）�
 | 某計畫裡的收件地址 | 本人、主揪；主揪的地址給有報名的片友 |
 | 寄出／收到狀態、日期、收片留言 | 所有人（總表上的狀態） |
 | 寄出／收到時拍的照片 | 主揪和有報名的片友 |
-| email 與通知設定 | 只有本人；寄信由伺服器做，誰都看不到對方 email |
-| 寄信紀錄（避免重複寄） | 只有伺服器 |
+| email 與推播設定 | 只有本人 |
+| 站內通知 | 只有本人（伺服器寫入，本人只能標記已讀） |
+| 推播訂閱（每台裝置一筆） | 只有本人 |
+| 已通知紀錄（避免重複通知） | 只有伺服器 |
 | 延期次數、可能遺失標記 | 所有人（總表上的狀態） |
 
 明信片圖縮小後直接存在 Firestore（每張 < 600KB），所以不需要 Firebase Storage，也就不用升級付費方案。

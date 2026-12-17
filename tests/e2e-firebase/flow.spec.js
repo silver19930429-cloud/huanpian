@@ -1,7 +1,6 @@
 // 真正的 Firebase 版本（Auth + Firestore 模擬器 + 正式權限規則）
 import { test, expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
-import { readMails } from './mailbox.js';
 
 const IMG = fileURLToPath(new URL('../e2e/fixtures/postcard.jpg', import.meta.url));
 const AUTH = 'http://127.0.0.1:9099';
@@ -20,10 +19,22 @@ async function verifyAllEmails() {
   }
 }
 
-/** 等某封信出現在測試信箱 */
-async function expectMail(match) {
-  await expect.poll(async () => (await readMails()).filter(match).length, { timeout: 10_000 }).toBeGreaterThan(0);
-  return (await readMails()).filter(match).at(-1);
+/** 從模擬器讀出所有站內通知（不經過權限規則） */
+async function readNotices() {
+  const res = await fetch(`http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents:runQuery`, {
+    method: 'POST', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'notices', allDescendants: true }] } }),
+  });
+  return (await res.json()).filter((r) => r.document).map((r) => ({
+    uid: r.document.name.split('/users/')[1].split('/')[0],
+    title: r.document.fields.title.stringValue,
+    body: r.document.fields.body.stringValue,
+  }));
+}
+/** 等某則通知出現 */
+async function expectNotice(match) {
+  await expect.poll(async () => (await readNotices()).filter(match).length, { timeout: 10_000 }).toBeGreaterThan(0);
+  return (await readNotices()).filter(match).at(-1);
 }
 
 async function register(page, email, handle, addressLine) {
@@ -81,9 +92,9 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   await page.getByRole('button', { name: '確認報名' }).click();
   await expect(page.getByRole('heading', { name: '你已報名：A1' })).toBeVisible();
   await expect(page.getByText('台北市主揪路 1 號')).toBeVisible();
-  // email：主揪收到報名通知
-  const signupMail = await expectMail((m) => m.to === `host-${run}@example.com` && m.subject.includes('報名了'));
-  expect(signupMail.subject).toBe(`【幻片】amy_${run} 報名了「模擬器換片」：A1`);
+  // 通知：主揪收到報名通知
+  const signupNotice = await expectNotice((n) => n.title === `amy_${run} 報名了「模擬器換片」`);
+  expect(signupNotice.body).toContain('A1');
   await expect(page.locator('.hp-badge')).toHaveText('額滿');
   await expect(page.locator('.hp-overview__row').getByRole('link', { name: 'Threads：amy.cards' })).toBeVisible();
 
@@ -110,8 +121,8 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   await page.getByRole('button', { name: '回報寄出（1 張）' }).click();
   await expect(page.getByText('都寄出了，辛苦了！')).toBeVisible();
   await expect(page.getByRole('button', { name: '取消報名' })).toHaveCount(0);
-  // email：主揪收到「已經寄出」
-  await expectMail((m) => m.to === `host-${run}@example.com` && m.subject === `【幻片】amy_${run} 已經寄出給你了（A1）`);
+  // 通知：主揪收到「已經寄出」
+  await expectNotice((n) => n.title === `amy_${run} 已經寄出給你了` && n.body.includes('A1'));
 
   // 主揪：回報收到（留言）、回報寄出；看得到片友的寄出照片
   await page.getByRole('link', { name: `amy_${run}` }).click();
@@ -122,20 +133,28 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   await page.getByLabel('密碼').fill('secret123');
   await page.locator('form').getByRole('button', { name: '登入' }).click();
   await expect(page.getByRole('heading', { name: '模擬器換片' })).toBeVisible();
+  // 站內通知：標頭有紅點，通知頁看得到報名和寄出，看過後紅點消失
+  await expect(page.locator('.hp-nav__notices .hp-dot')).toBeVisible();
+  await page.getByRole('link', { name: '通知' }).click();
+  await expect(page.getByText(`amy_${run} 報名了「模擬器換片」`).first()).toBeVisible();
+  await expect(page.getByText(`amy_${run} 已經寄出給你了`)).toBeVisible();
+  await page.getByText(`amy_${run} 已經寄出給你了`).click();
+  await expect(page.getByRole('heading', { name: '模擬器換片' })).toBeVisible();
+  await expect(page.locator('.hp-nav__notices .hp-dot')).toBeHidden();
   await page.getByRole('button', { name: '收到了' }).click();
   await page.getByLabel('留言').fill('收到囉');
   await page.getByRole('button', { name: '確認收到' }).click();
   await expect(page.getByText('全部收到了！')).toBeVisible();
-  // email：片友收到「主揪收到了」，帶留言
-  const recvMail = await expectMail((m) => m.to === `amy-${run}@example.com` && m.subject.includes('收到你的片了'));
-  expect(recvMail.text).toContain('對方說：「收到囉」');
+  // 通知：片友收到「主揪收到了」，帶留言
+  const recvNotice = await expectNotice((n) => n.title === `host_${run} 收到你的片了`);
+  expect(recvNotice.body).toContain('對方說：「收到囉」');
   await page.getByLabel(/A1 寄給 amy/).check();
   await page.getByRole('button', { name: '回報寄出（1 張）' }).click();
   await expect(page.getByTestId('progress')).toHaveText('整個計畫共 2 張：已寄出 2 張、已收到 1 張');
   await page.getByRole('button', { name: '寄出照片' }).click();
   await expect(page.locator('img.hp-photo')).toBeVisible();
-  // email：片友收到「主揪寄出了」
-  await expectMail((m) => m.to === `amy-${run}@example.com` && m.subject === `【幻片】host_${run} 已經寄出給你了（A1）`);
+  // 通知：片友收到「主揪寄出了」
+  await expectNotice((n) => n.title === `host_${run} 已經寄出給你了`);
 
   expect(errors).toEqual([]);
 });

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { dueDate, displayStatus, canDelay, canMarkLost, computeReminders } from '../../src/logic/deadlines.js';
 import { addDays, daysBetween, todayTaipei } from '../../src/logic/date.js';
 import { runReminders } from '../../api/_lib/cron.js';
+import { fakeDb } from './fakeDb.js';
 
 const plan = { title: '聖誕換片', hostUid: 'host', hostHandle: 'hostie', sendBy: '2026-12-24', receiveWithinDays: 30 };
 const entries = [{ uid: 'amy', handle: 'amy', picks: ['A1'] }];
@@ -61,39 +62,29 @@ describe('自動提醒', () => {
   });
 });
 
-// 假的 Firestore（collection().get、doc().get/create/delete）
-function fakeDb(data) {
-  const store = new Map(Object.entries(data));
-  const snap = (prefix) => ({ docs: [...store].filter(([k]) => k.startsWith(prefix + '/') && !k.slice(prefix.length + 1).includes('/')).map(([k, v]) => ({ id: k.split('/').pop(), data: () => v })) });
-  return {
-    store,
-    collection: (p) => ({ get: async () => snap(p) }),
-    doc: (p) => ({
-      get: async () => ({ exists: store.has(p), data: () => store.get(p) }),
-      create: async (v) => { if (store.has(p)) throw new Error('exists'); store.set(p, v); },
-      delete: async () => { store.delete(p); },
-    }),
-  };
-}
-
-describe('每天的提醒信', () => {
-  it('每人合成一封、同一件事只提醒一次、關掉就不寄', async () => {
+describe('每天的提醒', () => {
+  it('每人合成一則、同一件事只提醒一次、關掉推播時只留站內通知', async () => {
     const db = fakeDb({
       'plans/p1': plan,
       'plans/p1/entries/amy': entries[0],
       'plans/p2': { ...plan, title: '第二團' },
       'plans/p2/entries/amy': entries[0],
       'privates/host': { notify: { remind: false } },
+      'users/host/pushSubs/s1': { endpoint: 'https://push.example.com/host' },
+      'users/amy/pushSubs/s1': { endpoint: 'https://push.example.com/amy' },
     });
-    const sent = [];
-    const deps = { db, auth: { getUser: async (u) => ({ email: `${u}@e.test`, emailVerified: true }) }, send: async (m) => sent.push(m), baseUrl: 'https://e.test', today: '2026-12-22' };
+    const pushed = [];
+    const deps = { db, push: async (sub, m) => { pushed.push({ to: sub.endpoint, ...m }); return 'ok'; }, now: () => 1, today: '2026-12-22' };
     const r = await runReminders(deps);
-    expect(r).toEqual({ users: 2, sent: 1, skipped: 1, failed: 0 });
-    expect(sent[0].to).toBe('amy@e.test');
-    expect(sent[0].subject).toBe('【幻片】你有 2 件明信片待辦');
-    expect(sent[0].text).toContain('「第二團」A1 要寄給 hostie，寄出期限是 12/24，快到囉。');
-    sent.length = 0;
+    expect(r).toEqual({ users: 2, notices: 2, pushed: 1, failed: 0 });
+    expect(pushed[0].to).toBe('https://push.example.com/amy');
+    expect(pushed[0].title).toBe('你有 2 件明信片待辦');
+    expect(pushed[0].body).toContain('「第二團」A1 要寄給 hostie，寄出期限是 12/24，快到囉。');
+    expect(pushed[0].url).toBe('#/notices');
+    expect(db.notices('host')).toHaveLength(1);
+    pushed.length = 0;
     await runReminders(deps);
-    expect(sent).toEqual([]);
+    expect(pushed).toEqual([]);
+    expect(db.notices('amy')).toHaveLength(1);
   });
 });

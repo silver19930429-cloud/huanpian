@@ -1,8 +1,10 @@
-// firebase-admin 與寄信工具（伺服器端用）
+// firebase-admin 與推播工具（伺服器端用）
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { appendFile } from 'node:fs/promises';
+import { setVapidDetails, sendNotification } from 'web-push';
+import { VAPID_PUBLIC_KEY } from '../../src/logic/pushKey.js';
 
 const env = (k) => (process.env[k] || '').trim();
 
@@ -16,23 +18,27 @@ export function admin() {
       initializeApp({ credential: cert(JSON.parse(raw)) });
     }
   }
-  return { db: getFirestore(), auth: getAuth() };
+  return { db: getFirestore(), auth: getAuth(), serverTime: () => FieldValue.serverTimestamp() };
 }
 
-/** 寄信：有 MAIL_DRY_RUN（檔案路徑）時只寫進檔案，測試用 */
-export async function sendMail({ to, subject, html, text, attachments }) {
-  const dry = env('MAIL_DRY_RUN');
+/**
+ * 送一則推播到一台裝置。回傳 'ok' | 'gone'（裝置取消訂閱了，要刪掉）。
+ * 有 PUSH_DRY_RUN（檔案路徑）時只寫進檔案，測試用。
+ */
+export async function sendPush(sub, payload) {
+  const dry = env('PUSH_DRY_RUN');
   if (dry) {
-    await appendFile(dry, JSON.stringify({ to, subject, text, attachments: (attachments || []).map((a) => a.filename) }) + '\n');
-    return;
+    await appendFile(dry, JSON.stringify({ endpoint: sub.endpoint, ...payload }) + '\n');
+    return 'ok';
   }
-  const key = env('RESEND_API_KEY');
-  const from = env('MAIL_FROM');
-  if (!key || !from) throw Object.assign(new Error('no-mail-config'), { status: 500 });
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from, to: [to], subject, html, text, attachments }),
-  });
-  if (!res.ok) throw Object.assign(new Error(`resend-${res.status}`), { status: 502 });
+  const priv = env('VAPID_PRIVATE_KEY');
+  if (!priv) throw Object.assign(new Error('no-vapid-key'), { status: 500 });
+  setVapidDetails(env('VAPID_SUBJECT') || 'https://huanpian.vercel.app', VAPID_PUBLIC_KEY, priv);
+  try {
+    await sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, JSON.stringify(payload), { TTL: 86400 });
+    return 'ok';
+  } catch (err) {
+    if (err.statusCode === 404 || err.statusCode === 410) return 'gone';
+    throw err;
+  }
 }

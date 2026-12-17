@@ -192,9 +192,18 @@ test('寄出／收到回報', async ({ page }) => {
   await page.getByRole('button', { name: '回報寄出（1 張）' }).click();
   await expect(page.getByText('都寄出了，辛苦了！')).toBeVisible();
 
-  // amy：看到主揪寄出了，回報收到（照片＋留言），也回報自己寄出
+  // amy：通知頁看到「主揪寄出了」（兩張分別回報，所以有兩則），點進計畫
   await switchTo('amy@example.com');
-  await page.goto(planUrl);
+  await expect(page.locator('.hp-nav__notices .hp-dot')).toBeVisible();
+  await page.getByRole('link', { name: '通知' }).click();
+  await expect(page.getByRole('heading', { name: '通知' })).toBeVisible();
+  await expect(page.locator('.hp-notice--new')).toHaveCount(1);
+  await expect(page.locator('.hp-notice').first()).toContainText('hostie 已經寄出給你了');
+  await expect(page.getByText('展示模式')).toBeVisible();
+  await shot(page, '17-notices');
+  await page.locator('.hp-notice').first().click();
+  await expect(page.getByRole('heading', { name: '寄收測試' })).toBeVisible();
+  await expect(page.locator('.hp-nav__notices .hp-dot')).toBeHidden();
   await expect(page.locator('.hp-mycards').getByText(/對方 \d+\/\d+ 寄出/)).toBeVisible();
   await page.getByRole('button', { name: '收到了' }).click();
   await page.getByLabel(/拍一張收到的明信片/).setInputFiles(IMG);
@@ -213,6 +222,10 @@ test('寄出／收到回報', async ({ page }) => {
   await page.locator('.hp-donelist li', { hasText: 'A1 來自 amy' }).getByRole('button', { name: '收到了' }).click();
   await page.getByRole('button', { name: '確認收到' }).click();
   await expect(page.getByTestId('progress')).toHaveText('整個計畫共 4 張：已寄出 3 張、已收到 2 張');
+  // 主揪的通知：兩人報名、amy 收到、amy 寄出
+  await page.getByRole('link', { name: '通知' }).click();
+  await expect(page.locator('.hp-notice')).toHaveText([/amy 已經寄出給你了/, /amy 收到你的片了.*好漂亮，謝謝！/, /bob 報名了「寄收測試」/, /amy 報名了「寄收測試」/]);
+  await page.goto(planUrl);
   const amyRow = page.locator('.hp-overview__row', { hasText: 'amy' });
   await expect(amyRow.locator('.hp-status')).toHaveText([/已收到/, /已收到/]);
   await expect(amyRow.getByText('「好漂亮，謝謝！」')).toBeVisible();
@@ -246,11 +259,12 @@ test('寄出／收到回報', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('email 通知設定可以關掉、存檔後還記得', async ({ page }) => {
+test('推播設定可以關掉、存檔後還記得；沒有通知時有說明', async ({ page }) => {
   await page.goto('/?demo=1#/login');
   await loginAs(page, 'nina@example.com');
   await setup(page, 'nina', '台南市片友路 9 號');
-  await expect(page.getByRole('heading', { name: 'Email 通知' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '通知', exact: true })).toBeVisible();
+  await expect(page.getByText('展示模式不能開推播')).toBeVisible();
   await expect(page.getByLabel('對方寄出要給我的片')).toBeChecked();
   await page.getByLabel('對方寄出要給我的片').uncheck();
   await page.getByRole('button', { name: '儲存通知設定' }).click();
@@ -259,6 +273,9 @@ test('email 通知設定可以關掉、存檔後還記得', async ({ page }) => 
   await expect(page.getByLabel('對方寄出要給我的片')).not.toBeChecked();
   await expect(page.getByLabel('有人報名我開的計畫')).toBeChecked();
   await expect(page.getByLabel('地址', { exact: true })).toHaveValue('台南市片友路 9 號'); // 存通知不會洗掉地址
+  await page.getByRole('link', { name: '通知' }).click();
+  await expect(page.getByText('還沒有通知。')).toBeVisible();
+  await shot(page, '18-notices-empty');
 });
 
 // 第 4 階段：延期、逾期、可能遺失
