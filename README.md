@@ -1,0 +1,64 @@
+# 幻片
+
+PTT 明信片交換的收寄回報工具：主揪開團、片友報名自動拿編號、配對雙方互看地址、收寄總表。
+彼此只看得到 ID，email 和地址不公開。
+
+規劃文件：[明信片交換網頁工具：流程規劃](https://claude.ai/artifact/DRFuKA6W44DYVsEKgiFy4v)
+
+## 進度
+
+| 階段 | 內容 | 狀態 |
+| --- | --- | --- |
+| 1 | 登入、ID 與地址、建立計畫、報名、總表 | 本版 |
+| 2 | 寄出／收到回報、拍照上傳、批次勾選 | 下一版 |
+| 3 | email 通知 | |
+| 4 | 自動提醒、延期、可能遺失 | |
+| 5 | 收片相簿、複製 PTT 回報文字 | |
+
+## 兩種模式
+
+- **展示模式**：沒有設定 Firebase（或網址加 `?demo=1`）時自動啟用。資料只存在這台瀏覽器，上方有黃色提示條，可以「換一個身分」模擬主揪和片友。
+- **正式模式**：設定好下面四個環境變數後啟用，資料存在 Firebase。
+
+## 第一次上線要做的設定
+
+### 1. Firebase（免費的 Spark 方案就夠，不用綁信用卡）
+
+1. 到 [Firebase console](https://console.firebase.google.com/) 新增專案（名稱例如 `huanpian`，Google Analytics 可以關掉）。
+2. 左邊「Build → Authentication」→ 開始使用 → 「Sign-in method」開啟 **電子郵件/密碼** 和 **Google**。
+3. 「Build → Firestore Database」→ 建立資料庫 → 位置選 `asia-east1 (台灣)` → 選「正式版模式」。
+4. Firestore 的「規則」分頁：把本 repo 的 `firestore.rules` 全部貼上，按「發布」。
+5. 專案設定（齒輪）→「一般」→ 下方「你的應用程式」按 `</>` 新增網頁應用程式，複製 `apiKey`、`authDomain`、`projectId`、`appId` 四個值。
+6. 網站上線後：Authentication →「設定」→「授權網域」加入 Vercel 網址（例如 `huanpian.vercel.app`）。
+
+### 2. Vercel
+
+1. [Vercel](https://vercel.com/new) 匯入這個 repo，Framework 選 Vite（會自動偵測）。
+2. Settings → Environment Variables，新增下面四個，**Production 和 Preview 都要勾**：
+   - `VITE_FIREBASE_API_KEY`
+   - `VITE_FIREBASE_AUTH_DOMAIN`
+   - `VITE_FIREBASE_PROJECT_ID`
+   - `VITE_FIREBASE_APP_ID`
+3. 改完環境變數要「Redeploy」才會生效。
+
+## 開發
+
+```bash
+npm install
+npm run dev            # 本機開發（沒設定 .env 就是展示模式）
+npm test               # 邏輯單元測試
+npm run test:e2e       # 主要流程（展示模式，手機 375px＋桌機 1366px）
+npm run test:rules     # Firestore 權限規則（需要 Java 25 以上）
+npm run test:e2e:firebase  # 真正的 Firebase 版本，跑在模擬器上（需要 Java 25 以上）
+```
+
+## 資料與權限
+
+| 資料 | 誰看得到 |
+| --- | --- |
+| 計畫內容、明信片圖、報名名單（ID、編號、雨衣） | 所有人 |
+| email | 只有本人（存在 Firebase Auth，不在資料庫） |
+| 個人預設地址 | 只有本人 |
+| 某計畫裡的收件地址 | 本人、主揪；主揪的地址給有報名的片友 |
+
+明信片圖縮小後直接存在 Firestore（每張 < 600KB），所以不需要 Firebase Storage，也就不用升級付費方案。
