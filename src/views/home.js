@@ -1,11 +1,9 @@
 import { h, fmtDate } from '../ui.js';
-import logoUrl from '../assets/logo.png';
 import { a2hButton, a2hInstalled } from '../a2h.js';
 
 export async function renderHome(main, ctx) {
   if (!ctx.user) {
-    main.append(h('section', { class: 'hp-hero' },
-      h('img', { class: 'hp-hero__cat', src: logoUrl, alt: '幻片的貓咪郵票', width: 120, height: 140 }),
+    main.append(h('section', { class: 'hp-hero hp-letter' },
       h('p', { class: 'hp-script' }, 'Hello from'),
       h('h1', {}, '明信片交換，不用再翻留言'),
       h('p', {}, '開團、報名、交換地址、寄出和收到回報，都在同一個地方。大家只看得到彼此的 ID。'),

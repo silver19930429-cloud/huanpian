@@ -31,14 +31,14 @@ function parseHash() {
   return { path, params: new URLSearchParams(qs || '') };
 }
 
-function header() {
+function header(path) {
   const nav = user
     ? [
         h('a', { href: '#/' }, '我的計畫'),
         h('a', { href: '#/new' }, '開新計畫'),
         h('a', { href: '#/me', class: 'hp-nav__me' }, profile ? profile.handle : '個人資料'),
       ]
-    : [h('a', { href: '#/login' }, '登入')];
+    : path === '/' ? [] : [h('a', { href: '#/login' }, '登入')]; // 首頁封面已經有「登入開始」
   return h('header', { class: 'hp-header' },
     h('a', { href: '#/', class: 'hp-logo' }, h('img', { class: 'hp-logo__img', src: logoUrl, alt: '', width: 44, height: 52 }), '幻片'),
     h('nav', { class: 'hp-nav' }, nav),
@@ -57,7 +57,7 @@ async function route() {
   if (!authReady) return;
   const { path, params } = parseHash();
   const main = h('main', { class: 'hp-main' });
-  app.replaceChildren(demoBanner() || '', header(), main);
+  app.replaceChildren(demoBanner() || '', header(path), main);
   window.scrollTo(0, 0);
 
   const needLogin = (next) => ctx.go(`/login?next=${encodeURIComponent(next)}`);
