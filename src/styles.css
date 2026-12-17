@@ -228,3 +228,9 @@ a.hp-social:hover { text-decoration: underline; }
 .hp-segment { display: flex; gap: var(--space-1); padding: var(--space-1); background: var(--blush); border-radius: var(--radius-oval); margin-bottom: var(--space-2); }
 .hp-segment__btn { flex: 1; min-height: 36px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-oval); background: none; cursor: pointer; font-size: .85rem; color: var(--ink-muted); }
 .hp-segment__btn.is-active { background: var(--paper); color: var(--ink); font-weight: 700; box-shadow: 0 1px 3px rgba(59, 47, 44, .12); }
+
+/* 確認視窗 */
+.hp-dialog { border: 0; border-radius: var(--radius-card); padding: var(--space-4); max-width: min(360px, calc(100% - 32px)); background: var(--paper); color: var(--ink); box-shadow: var(--shadow-card); }
+.hp-dialog::backdrop { background: rgba(59, 47, 44, .4); }
+.hp-dialog__actions { justify-content: flex-end; margin-bottom: 0; }
+.hp-btn--danger { background: var(--coral-ink); border-color: var(--coral-ink); color: #fff; font-weight: 700; }

@@ -50,7 +50,10 @@ npm test               # 邏輯單元測試
 npm run test:e2e       # 主要流程（展示模式，手機 375px＋桌機 1366px）
 npm run test:rules     # Firestore 權限規則（需要 Java 25 以上）
 npm run test:e2e:firebase  # 真正的 Firebase 版本，跑在模擬器上（需要 Java 25 以上）
+npm run build:preview  # 展示模式預覽版（相對路徑、Google Fonts），輸出到 dist-preview/
 ```
+
+預覽版放在 Claude Artifact：https://claude.ai/artifact/XHp3TRC8gmfr1EQHaKWCyW（只有 Eden 看得到，可從頁面分享）。
 
 ## 資料與權限
 

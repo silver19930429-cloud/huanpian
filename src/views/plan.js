@@ -1,4 +1,4 @@
-import { h, field, toast, fmtDate } from '../ui.js';
+import { h, field, toast, fmtDate, askConfirm } from '../ui.js';
 import {
   remainingByStyle, signupState, buildOverview, STATUS_LABEL,
 } from '../logic/slots.js';
@@ -127,7 +127,7 @@ async function joinedBox(box, ctx, plan, entry) {
     h('button', {
       class: 'hp-linkbtn hp-linkbtn--danger',
       onclick: async () => {
-        if (!confirm('確定要取消報名嗎？你的編號會讓給下一位。')) return;
+        if (!(await askConfirm('確定要取消報名嗎？你的編號會讓給下一位。', '取消報名'))) return;
         try { await ctx.store.cancelSignup(plan.id, entry.uid); toast('已取消報名'); ctx.rerender(); }
         catch (err) { toast(err.message, 'error'); }
       },
@@ -223,7 +223,7 @@ function overviewTable(ctx, plan, entries, isHost, profiles) {
         h('button', {
           class: 'hp-linkbtn hp-linkbtn--danger',
           onclick: async () => {
-            if (!confirm(`確定要移除 ${r.handle} 的報名嗎？`)) return;
+            if (!(await askConfirm(`確定要移除 ${r.handle} 的報名嗎？`, '移除'))) return;
             try { await ctx.store.cancelSignup(plan.id, r.uid); toast('已移除'); ctx.rerender(); }
             catch (err) { toast(err.message, 'error'); }
           },
