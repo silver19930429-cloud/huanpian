@@ -124,5 +124,5 @@ export async function renderNewPlan(main, ctx) {
     submit,
   );
 
-  main.append(h('h1', {}, '開新計畫'), form);
+  main.append(h('span', { class: 'hp-eyebrow' }, '· New swap ·'), h('h1', {}, '開新計畫'), form);
 }

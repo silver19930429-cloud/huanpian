@@ -3,6 +3,8 @@ import { h, fmtDate } from '../ui.js';
 export async function renderHome(main, ctx) {
   if (!ctx.user) {
     main.append(h('section', { class: 'hp-hero' },
+      h('div', { class: 'hp-hero__decor', 'aria-hidden': 'true' }),
+      h('p', { class: 'hp-script' }, 'Hello from'),
       h('h1', {}, '明信片交換，不用再翻推文'),
       h('p', {}, '開團、報名、交換地址、寄出和收到回報，都在同一個地方。大家只看得到彼此的 ID。'),
       h('ol', { class: 'hp-steps' },
@@ -20,12 +22,13 @@ export async function renderHome(main, ctx) {
   const [hosting, joined] = await Promise.all([
     ctx.store.listHosting(ctx.user.uid), ctx.store.listJoined(ctx.user.uid),
   ]);
-  const card = (p, role) => h('a', { class: 'hp-plan-card', href: `#/p/${p.id}` },
+  const card = (p, role) => h('a', { class: `hp-plan-card${role === '主揪' ? ' hp-plan-card--host' : ''}`, href: `#/p/${p.id}` },
     h('span', { class: 'hp-tag' }, role),
     h('strong', {}, p.title),
     h('span', { class: 'hp-muted' }, `主揪 ${p.hostHandle} · ${fmtDate(p.sendBy)} 前寄出${p.closed ? ' · 已截止' : ''}`),
   );
   main.append(
+    h('span', { class: 'hp-eyebrow' }, '· My postcards ·'),
     h('h1', {}, '我的計畫'),
     h('section', { class: 'hp-card' },
       h('h2', {}, `我開的（${hosting.length}）`),

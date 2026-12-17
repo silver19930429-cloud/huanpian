@@ -1,3 +1,4 @@
+import './fonts.js';
 import './styles.css';
 import { store } from './store/index.js';
 import { h } from './ui.js';
