@@ -43,6 +43,23 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/plans/$(planId)/entries/$(uid));
     }
 
+    // 站內通知：伺服器寫入；本人只能讀、標記已讀
+    match /users/{uid}/notices/{nid} {
+      allow read: if isMe(uid);
+      allow update: if isMe(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+        && request.resource.data.read == true;
+    }
+
+    // 推播訂閱：每台裝置一筆，只有本人能看、能寫
+    match /users/{uid}/pushSubs/{sid} {
+      allow read, delete: if isMe(uid);
+      allow create, update: if verified() && isMe(uid)
+        && request.resource.data.keys().hasOnly(['endpoint', 'keys', 'at'])
+        && request.resource.data.endpoint is string && request.resource.data.endpoint.matches('^https://.{10,900}$')
+        && request.resource.data.keys is map;
+    }
+
     match /plans/{planId} {
       function plan() { return get(/databases/$(database)/documents/plans/$(planId)).data; }
       function isHost() { return signedIn() && plan().hostUid == request.auth.uid; }

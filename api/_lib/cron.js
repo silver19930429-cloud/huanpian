@@ -1,21 +1,15 @@
-// 每天跑一次：找出今天要提醒的事，每個人合成一封信寄出。
+// 每天跑一次：找出今天要提醒的事，每個人合成一則通知（站內＋推播）。
 import { computeReminders } from '../../src/logic/deadlines.js';
-import { buildDigest, wantsMail } from '../../src/logic/mail.js';
+import { buildDigest } from '../../src/logic/notice.js';
+import { deliverNotice } from './deliver.js';
 
 const toMap = (snap) => Object.fromEntries(snap.docs.map((d) => [d.id, d.data()]));
 
-async function emailOf(auth, uid) {
-  try {
-    const u = await auth.getUser(uid);
-    return u.email && (u.emailVerified || u.providerData?.some((p) => p.providerId === 'google.com')) ? u.email : null;
-  } catch { return null; }
-}
-
-/** deps: { db, auth, send, baseUrl, today } */
+/** deps: { db, push, now, today } */
 export async function runReminders(deps) {
   const { db, today } = deps;
   const plans = await db.collection('plans').get();
-  const byUser = new Map(); // uid → [{ item, mark }]
+  const byUser = new Map(); // uid → [{ item, ref }]
   for (const p of plans.docs) {
     const plan = p.data();
     const [entries, cards, delays] = await Promise.all([
@@ -28,20 +22,18 @@ export async function runReminders(deps) {
     });
     for (const item of items) {
       // 同一件事只提醒一次
-      const ref = db.doc(`plans/${p.id}/mails/${item.key}`);
+      const ref = db.doc(`plans/${p.id}/notified/${item.key}`);
       try { await ref.create({ at: Date.now() }); } catch { continue; }
       byUser.set(item.to, [...(byUser.get(item.to) || []), { item: { ...item, planId: p.id, planTitle: plan.title }, ref }]);
     }
   }
 
-  const result = { users: byUser.size, sent: 0, skipped: 0, failed: 0 };
+  const result = { users: byUser.size, notices: 0, pushed: 0, failed: 0 };
   for (const [uid, list] of byUser) {
-    const priv = (await db.doc(`privates/${uid}`).get()).data();
-    const email = wantsMail(priv, 'remind') ? await emailOf(deps.auth, uid) : null;
-    if (!email) { result.skipped += 1; continue; }
     try {
-      await deps.send({ to: email, ...buildDigest(list.map((x) => x.item), `${deps.baseUrl}/#/`) });
-      result.sent += 1;
+      const r = await deliverNotice(deps, uid, 'remind', buildDigest(list.map((x) => x.item)));
+      result.notices += 1;
+      result.pushed += r.push;
     } catch {
       result.failed += 1;
       await Promise.all(list.map((x) => x.ref.delete().catch(() => {}))); // 明天再試

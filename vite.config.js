@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 
-/** 測試用：在開發伺服器上也提供 /api/notify（正式環境由 Vercel 跑 api/ 資料夾） */
+/** 測試用：在開發伺服器上也提供 /api/notify（正式環境由 Vercel 跑 api/ 資料夾）。PUSH_DRY_RUN 時推播只寫進檔案 */
 const devApi = {
   name: 'hp-dev-api',
   configureServer(server) {

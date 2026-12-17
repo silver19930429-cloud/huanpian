@@ -1,4 +1,5 @@
-import { NOTIFY_TYPES, wantsMail } from '../logic/mail.js';
+import { NOTIFY_TYPES, wantsPush } from '../logic/notice.js';
+import { pushState, enablePush, disablePush } from '../push.js';
 import { h, field, toast } from '../ui.js';
 import { validateHandle } from '../logic/slots.js';
 import { socialsEditor, socialChips } from './socials.js';
@@ -94,10 +95,37 @@ export async function renderProfile(main, ctx, params) {
   );
 }
 
-/** Email 通知開關（預設全開） */
+const PUSH_TEXT = {
+  demo: '展示模式不能開推播，站內通知照常會出現在「通知」頁。',
+  'need-install': 'iPhone 要先把幻片「加到主畫面」，再從主畫面的圖示打開，才能開推播。',
+  unsupported: '這個瀏覽器不支援推播。通知一樣會出現在「通知」頁。',
+  denied: '通知被封鎖了。要到瀏覽器或手機的設定裡，允許幻片傳送通知。',
+  off: '這台裝置還沒開推播。',
+  on: '這台裝置已經開啟推播。',
+};
+
+/** 通知設定：這台裝置的推播開關＋每一類要不要推播（站內通知一律保留） */
 function notifyForm(ctx, priv) {
+  const status = h('p', { class: 'hp-muted hp-push-status' }, '檢查中…');
+  const pushBtn = h('button', { class: 'hp-btn', type: 'button', hidden: true });
+  const refresh = async () => {
+    const st = await pushState().catch(() => 'unsupported');
+    status.textContent = PUSH_TEXT[st];
+    pushBtn.hidden = !['off', 'on'].includes(st);
+    pushBtn.textContent = st === 'on' ? '關閉這台裝置的推播' : '開啟這台裝置的推播';
+    pushBtn.className = st === 'on' ? 'hp-btn' : 'hp-btn hp-btn--primary';
+    pushBtn.dataset.state = st;
+  };
+  pushBtn.onclick = async () => {
+    pushBtn.disabled = true;
+    try {
+      if (pushBtn.dataset.state === 'on') { await disablePush(); toast('已關閉推播'); } else { await enablePush(); toast('已開啟推播'); }
+    } catch (e) { toast(e.message, 'error'); } finally { pushBtn.disabled = false; refresh(); }
+  };
+  refresh();
+
   const boxes = Object.entries(NOTIFY_TYPES).map(([k, label]) => {
-    const cb = h('input', { type: 'checkbox', checked: wantsMail(priv, k) });
+    const cb = h('input', { type: 'checkbox', checked: wantsPush(priv, k) });
     return { k, cb, el: h('label', { class: 'hp-check' }, cb, label) };
   });
   const btn = h('button', { class: 'hp-btn hp-btn--primary', type: 'submit' }, '儲存通知設定');
@@ -112,9 +140,11 @@ function notifyForm(ctx, priv) {
       } catch (e2) { toast(e2.message, 'error'); } finally { btn.disabled = false; }
     },
   },
-    h('h2', {}, 'Email 通知'),
-    h('p', { class: 'hp-muted' }, `通知會寄到 ${ctx.user.email}。對方看不到你的 email。${ctx.store.isDemo ? '（展示模式不會真的寄信）' : ''}`),
-    h('fieldset', {}, h('legend', {}, '這些事發生時寄信給我：'), boxes.map((b) => b.el)),
+    h('h2', {}, '通知'),
+    h('p', { class: 'hp-muted' }, '所有通知都會出現在上方的「通知」頁。開啟推播後，手機或電腦也會直接跳出通知。'),
+    status,
+    pushBtn,
+    h('fieldset', {}, h('legend', {}, '這些事發生時推播給我：'), boxes.map((b) => b.el)),
     btn,
   );
 }

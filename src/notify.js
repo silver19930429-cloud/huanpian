@@ -1,4 +1,4 @@
-// 通知對方：呼叫伺服器寄 email。寄不出去不影響網站操作（展示模式不寄）。
+// 通知對方：呼叫伺服器送站內通知和推播。送不出去不影響網站操作（展示模式不送）。
 import { store } from './store/index.js';
 
 export async function notify(type, planId, extra = {}) {

@@ -8,7 +8,7 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, setDoc, collection, query, where,
-  writeBatch, updateDoc, serverTimestamp, orderBy, deleteDoc,
+  writeBatch, updateDoc, serverTimestamp, orderBy, deleteDoc, limit,
 } from 'firebase/firestore';
 import { connectAuthEmulator } from 'firebase/auth';
 import { firebaseConfig } from '../config.js';
@@ -106,8 +106,27 @@ export async function savePrivate(data) {
   await setDoc(doc(db, 'privates', me().uid), data, { merge: true });
 }
 
-/** 呼叫寄信 API 用的登入證明 */
+/** 呼叫通知 API 用的登入證明 */
 export async function idToken() { return auth.currentUser ? auth.currentUser.getIdToken() : null; }
+
+/** 站內通知：只有本人看得到，新的在上，最多 50 則 */
+export async function listNotices() {
+  const snap = await getDocs(query(collection(db, 'users', me().uid, 'notices'), orderBy('at', 'desc'), limit(50)));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+export async function markNoticesRead(ids) {
+  if (!ids.length) return;
+  const batch = writeBatch(db);
+  ids.forEach((id) => batch.update(doc(db, 'users', me().uid, 'notices', id), { read: true }));
+  await batch.commit();
+}
+/** 這台裝置的推播訂閱（伺服器用它來推通知） */
+export async function savePushSub(id, sub) {
+  await setDoc(doc(db, 'users', me().uid, 'pushSubs', id), sub);
+}
+export async function deletePushSub(id) {
+  await deleteDoc(doc(db, 'users', me().uid, 'pushSubs', id));
+}
 
 export async function createPlan(plan, images) {
   const u = me();

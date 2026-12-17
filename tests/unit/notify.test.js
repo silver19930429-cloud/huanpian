@@ -1,84 +1,91 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { handleNotify } from '../../api/_lib/notify.js';
-import { buildMail, wantsMail } from '../../src/logic/mail.js';
+import { buildNotice, wantsPush } from '../../src/logic/notice.js';
+import { fakeDb } from './fakeDb.js';
 
-// 假的 Firestore（只做 doc().get/create/delete）
-function fakeDb(data) {
-  const store = new Map(Object.entries(data));
-  return {
-    store,
-    doc(path) {
-      return {
-        async get() { const v = store.get(path); return { exists: v !== undefined, data: () => v }; },
-        async create(v) { if (store.has(path)) throw new Error('exists'); store.set(path, v); },
-        async delete() { store.delete(path); },
-      };
-    },
-  };
-}
-const auth = { async getUser(uid) { return { email: `${uid}@example.com`, emailVerified: uid !== 'unverified' }; } };
+const SUB = (id) => ({ endpoint: `https://push.example.com/${id}`, keys: { p256dh: 'k', auth: 'a' } });
 
-let db, sent, deps;
+let db, pushed, deps;
 beforeEach(() => {
   db = fakeDb({
     'plans/p1': { title: '聖誕換片', hostUid: 'host' },
     'profiles/host': { handle: 'hostie' },
     'profiles/amy': { handle: 'amy' },
     'profiles/bob': { handle: 'bob' },
+    'users/host/pushSubs/s1': SUB('host-phone'),
+    'users/amy/pushSubs/s1': SUB('amy-phone'),
+    'users/amy/pushSubs/s2': SUB('amy-old'),
     'plans/p1/entries/amy': { picks: ['A1', 'B2'], createdAt: 5 },
     'plans/p1/cards/A1-h2m': { slot: 'A1', dir: 'h2m', from: 'host', to: 'amy', status: 'sent', sentAt: '2026-12-09' },
     'plans/p1/cards/B2-h2m': { slot: 'B2', dir: 'h2m', from: 'host', to: 'amy', status: 'sent', sentAt: '2026-12-09' },
     'plans/p1/cards/A3-h2m': { slot: 'A3', dir: 'h2m', from: 'host', to: 'bob', status: 'sent', sentAt: '2026-12-09' },
-    'plans/p1/cards/A1-m2h': { slot: 'A1', dir: 'm2h', from: 'amy', to: 'host', status: 'received', receivedAt: '2026-12-14', receivedPhotoId: 'ph1', message: '好可愛' },
-    'plans/p1/photos/ph1': { dataUrl: 'data:image/jpeg;base64,QUJD' },
+    'plans/p1/cards/A1-m2h': { slot: 'A1', dir: 'm2h', from: 'amy', to: 'host', status: 'received', receivedAt: '2026-12-14', message: '好可愛' },
   });
-  sent = [];
-  deps = { db, auth, send: async (m) => { sent.push(m); }, baseUrl: 'https://example.test' };
+  pushed = [];
+  deps = {
+    db,
+    now: () => 1000,
+    push: async (sub, payload) => {
+      if (sub.endpoint.endsWith('amy-old')) return 'gone'; // 這台裝置已經取消訂閱
+      pushed.push({ to: sub.endpoint.split('/').pop(), ...payload });
+      return 'ok';
+    },
+  };
 });
 
-describe('email 通知', () => {
-  it('報名：寄給主揪，同一次報名只寄一次', async () => {
+describe('通知（站內＋推播）', () => {
+  it('報名：通知主揪，同一次報名只通知一次', async () => {
     expect((await handleNotify('amy', { type: 'signup', planId: 'p1' }, deps)).results).toEqual(['sent']);
-    expect(sent[0].to).toBe('host@example.com');
-    expect(sent[0].subject).toBe('【幻片】amy 報名了「聖誕換片」：A1、B2');
-    expect(sent[0].text).toContain('https://example.test/#/p/p1');
+    expect(db.notices('host')).toEqual([expect.objectContaining({
+      type: 'signup', title: 'amy 報名了「聖誕換片」', url: '#/p/p1', read: false, at: 1000, planId: 'p1',
+    })]);
+    expect(db.notices('host')[0].body).toContain('A1、B2');
+    expect(pushed).toEqual([expect.objectContaining({ to: 'host-phone', title: 'amy 報名了「聖誕換片」', url: '#/p/p1' })]);
     expect((await handleNotify('amy', { type: 'signup', planId: 'p1' }, deps)).results).toEqual(['duplicate']);
-    expect(sent).toHaveLength(1);
+    expect(db.notices('host')).toHaveLength(1);
   });
 
-  it('沒報名的人不能叫伺服器寄報名信', async () => {
+  it('沒報名的人不能叫伺服器送報名通知', async () => {
     await expect(handleNotify('bob', { type: 'signup', planId: 'p1' }, deps)).rejects.toThrow('no-entry');
   });
 
-  it('批次寄出：同一位收件人合成一封，不同人各一封', async () => {
+  it('批次寄出：同一位收件人合成一則，不同人各一則', async () => {
     const r = await handleNotify('host', { type: 'sent', planId: 'p1', cards: ['A1-h2m', 'B2-h2m', 'A3-h2m'] }, deps);
     expect(r.results).toEqual(['sent', 'sent']);
-    expect(sent.map((m) => m.to).sort()).toEqual(['amy@example.com', 'bob@example.com']);
-    expect(sent.find((m) => m.to === 'amy@example.com').subject).toBe('【幻片】hostie 已經寄出給你了（A1、B2）');
+    expect(db.notices('amy').map((n) => n.title)).toEqual(['hostie 已經寄出給你了']);
+    expect(db.notices('amy')[0].body).toContain('A1、B2');
+    expect(db.notices('bob')).toHaveLength(1);
+  });
+
+  it('沒開推播的人照樣收到站內通知；取消訂閱的裝置會被清掉', async () => {
+    await handleNotify('host', { type: 'sent', planId: 'p1', cards: ['A3-h2m', 'A1-h2m'] }, deps);
+    expect(db.notices('bob')).toHaveLength(1);
+    expect(pushed.map((p) => p.to)).toEqual(['amy-phone']);
+    expect(db.store.has('users/amy/pushSubs/s2')).toBe(false);
+    expect(db.store.has('users/amy/pushSubs/s1')).toBe(true);
   });
 
   it('不能替別人回報寄出', async () => {
     await expect(handleNotify('amy', { type: 'sent', planId: 'p1', cards: ['A1-h2m'] }, deps)).rejects.toThrow('not-yours');
   });
 
-  it('收到：寄給寄件人，附照片和留言', async () => {
+  it('收到：通知寄件人，帶留言', async () => {
     await handleNotify('host', { type: 'received', planId: 'p1', card: 'A1-m2h' }, deps);
-    expect(sent[0].to).toBe('amy@example.com');
-    expect(sent[0].text).toContain('對方說：「好可愛」');
-    expect(sent[0].attachments).toEqual([{ filename: 'A1.jpg', content: 'QUJD' }]);
+    expect(db.notices('amy')[0].title).toBe('hostie 收到你的片了');
+    expect(db.notices('amy')[0].body).toContain('對方說：「好可愛」');
   });
 
-  it('關掉通知就不寄', async () => {
+  it('關掉某類推播：不推，但站內通知還在', async () => {
     db.store.set('privates/host', { notify: { signup: false } });
-    expect((await handleNotify('amy', { type: 'signup', planId: 'p1' }, deps)).results).toEqual(['opted-out']);
-    expect(sent).toHaveLength(0);
+    expect((await handleNotify('amy', { type: 'signup', planId: 'p1' }, deps)).results).toEqual(['sent']);
+    expect(pushed).toHaveLength(0);
+    expect(db.notices('host')).toHaveLength(1);
   });
 
-  it('寄信失敗時可以重寄', async () => {
-    deps.send = async () => { throw new Error('boom'); };
-    await expect(handleNotify('amy', { type: 'signup', planId: 'p1' }, deps)).rejects.toThrow('boom');
-    deps.send = async (m) => { sent.push(m); };
+  it('某台裝置推播失敗不影響通知', async () => {
+    deps.push = async () => { throw new Error('boom'); };
     expect((await handleNotify('amy', { type: 'signup', planId: 'p1' }, deps)).results).toEqual(['sent']);
+    expect(db.notices('host')).toHaveLength(1);
   });
 
   it('擋掉奇怪的輸入', async () => {
@@ -87,11 +94,10 @@ describe('email 通知', () => {
     await expect(handleNotify('host', { type: 'sent', planId: 'p1', cards: ['../../x'] }, deps)).rejects.toThrow('bad-cards');
   });
 
-  it('信件內容會跳脫 HTML、預設通知全開', () => {
-    const m = buildMail('received', { plan: { title: '<b>x</b>' }, who: 'a', slots: ['A1'], date: '2026-12-01', message: '<script>' }, 'https://e.test');
-    expect(m.html).not.toContain('<script>');
-    expect(m.html).toContain('&lt;b&gt;');
-    expect(wantsMail(null, 'sent')).toBe(true);
-    expect(wantsMail({ notify: { sent: false } }, 'sent')).toBe(false);
+  it('通知內容與預設推播全開', () => {
+    const n = buildNotice('received', { plan: { title: '換片' }, planId: 'p9', who: 'a', slots: ['A1'], date: '2026-12-01', message: '' });
+    expect(n).toEqual({ title: 'a 收到你的片了', body: '「換片」的 A1，在 12/1 收到。', url: '#/p/p9' });
+    expect(wantsPush(null, 'sent')).toBe(true);
+    expect(wantsPush({ notify: { sent: false } }, 'sent')).toBe(false);
   });
 });

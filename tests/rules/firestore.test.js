@@ -231,10 +231,28 @@ describe('寄出／收到', () => {
   });
 });
 
-describe('寄信紀錄（只有伺服器能用）', () => {
-  it('網站使用者讀不到也寫不了', async () => {
-    await assertFails(setDoc(doc(verified('host'), 'plans', P, 'mails', 'signup-amy-1'), { at: 1 }));
-    await assertFails(getDoc(doc(verified('host'), 'plans', P, 'mails', 'signup-amy-1')));
+describe('通知（站內通知、推播訂閱）', () => {
+  it('「已通知過」紀錄只有伺服器能用', async () => {
+    await assertFails(setDoc(doc(verified('host'), 'plans', P, 'notified', 'signup-amy-1'), { at: 1 }));
+    await assertFails(getDoc(doc(verified('host'), 'plans', P, 'notified', 'signup-amy-1')));
+  });
+  it('站內通知只有本人讀得到，只能標記已讀，不能自己新增', async () => {
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'users', 'amy', 'notices', 'n1'), { title: 't', body: 'b', url: '#/', read: false, at: 1 }));
+    await assertSucceeds(getDoc(doc(verified('amy'), 'users', 'amy', 'notices', 'n1')));
+    await assertFails(getDoc(doc(verified('host'), 'users', 'amy', 'notices', 'n1')));
+    await assertFails(updateDoc(doc(verified('amy'), 'users', 'amy', 'notices', 'n1'), { title: '改標題' }));
+    await assertSucceeds(updateDoc(doc(verified('amy'), 'users', 'amy', 'notices', 'n1'), { read: true }));
+    await assertFails(setDoc(doc(verified('amy'), 'users', 'amy', 'notices', 'n2'), { title: '假通知', read: false, at: 1 }));
+    await assertFails(setDoc(doc(verified('host'), 'users', 'amy', 'notices', 'n3'), { title: '假通知', read: false, at: 1 }));
+  });
+  it('推播訂閱只有本人能存、能看', async () => {
+    const sub = { endpoint: 'https://push.example.com/abc123456789', keys: { p256dh: 'x', auth: 'y' }, at: 1 };
+    await assertSucceeds(setDoc(doc(verified('amy'), 'users', 'amy', 'pushSubs', 's1'), sub));
+    await assertFails(setDoc(doc(verified('host'), 'users', 'amy', 'pushSubs', 's2'), sub));
+    await assertFails(getDoc(doc(verified('host'), 'users', 'amy', 'pushSubs', 's1')));
+    await assertFails(setDoc(doc(verified('amy'), 'users', 'amy', 'pushSubs', 's3'), { ...sub, extra: 1 }));
+    await assertFails(setDoc(doc(verified('amy'), 'users', 'amy', 'pushSubs', 's4'), { ...sub, endpoint: 'http://evil' }));
+    await assertSucceeds(deleteDoc(doc(verified('amy'), 'users', 'amy', 'pushSubs', 's1')));
   });
   it('通知設定存在自己的私人資料，別人看不到', async () => {
     await assertSucceeds(setDoc(doc(verified('amy'), 'privates', 'amy'), { notify: { sent: false } }, { merge: true }));

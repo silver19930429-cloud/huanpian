@@ -1,0 +1,57 @@
+// 通知的內容（站內通知＋手機推播共用；放在 logic 方便測試）
+import { fmtDate } from './date.js';
+
+/** 可以在個人資料裡個別關掉「推播」的通知種類（站內通知一律保留） */
+export const NOTIFY_TYPES = {
+  signup: '有人報名我開的計畫',
+  sent: '對方寄出要給我的片',
+  received: '對方收到我寄的片',
+  remind: '期限快到、逾期、問我收到了沒（每天最多一則）',
+};
+
+/** 使用者的推播設定：沒設定就是全部開啟 */
+export function wantsPush(priv, type) {
+  return priv?.notify?.[type] !== false;
+}
+
+/**
+ * 組一則通知：{ title, body, url }。url 是站內路徑（#/…）。
+ * signup：{ plan, who, slots }    給主揪
+ * sent：{ plan, who, slots, date } 給收件人
+ * received：{ plan, who, slots, date, message } 給寄件人
+ */
+export function buildNotice(type, { plan, planId, who, slots, date, message }) {
+  const list = slots.join('、');
+  const url = `#/p/${planId}`;
+  if (type === 'signup') {
+    return { title: `${who} 報名了「${plan.title}」`, body: `拿到的編號是 ${list}。對方的收件資料在收寄總表裡。`, url };
+  }
+  if (type === 'sent') {
+    return { title: `${who} 已經寄出給你了`, body: `「${plan.title}」的 ${list}，在 ${fmtDate(date)} 寄出。收到後記得按「收到了」。`, url };
+  }
+  if (type === 'received') {
+    const says = message ? `對方說：「${message}」` : '';
+    return { title: `${who} 收到你的片了`, body: `「${plan.title}」的 ${list}，在 ${fmtDate(date)} 收到。${says}`, url };
+  }
+  throw new Error(`unknown notice type ${type}`);
+}
+
+/** 一件提醒的一句話 */
+export function reminderLine(r) {
+  const t = `「${r.planTitle}」`;
+  if (r.kind === 'before') return `${t}${r.slot} 要寄給 ${r.peer}，寄出期限是 ${fmtDate(r.due)}，快到囉。`;
+  if (r.kind === 'overdue') return `${t}${r.slot} 要寄給 ${r.peer}，已經過了寄出期限 ${fmtDate(r.due)}。${r.canDelay ? '來不及的話可以按「延期 2 週」。' : '已經延期兩次了，請盡快寄出或聯絡對方。'}`;
+  if (r.kind === 'askrecv') return `${t}${r.slot}：${r.peer} 在 ${fmtDate(r.sentAt)} 寄出了，你收到了嗎？收到的話按「收到了」。`;
+  if (r.kind === 'summary') return `${t}收到回報期限已過：共 ${r.total} 張，還有 ${r.unsent} 張沒寄出、${r.unreceived} 張寄出了但還沒收到。`;
+  return '';
+}
+
+/** 每天的提醒：一則通知，內文列出每件事；只有一個計畫時直接連到那個計畫 */
+export function buildDigest(items) {
+  const plans = [...new Set(items.map((i) => i.planId))];
+  return {
+    title: `你有 ${items.length} 件明信片待辦`,
+    body: items.map(reminderLine).join('\n'),
+    url: plans.length === 1 ? `#/p/${plans[0]}` : '#/notices',
+  };
+}
