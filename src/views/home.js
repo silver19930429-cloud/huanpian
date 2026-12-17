@@ -5,10 +5,10 @@ export async function renderHome(main, ctx) {
     main.append(h('section', { class: 'hp-hero' },
       h('div', { class: 'hp-hero__decor', 'aria-hidden': 'true' }),
       h('p', { class: 'hp-script' }, 'Hello from'),
-      h('h1', {}, '明信片交換，不用再翻推文'),
+      h('h1', {}, '明信片交換，不用再翻留言'),
       h('p', {}, '開團、報名、交換地址、寄出和收到回報，都在同一個地方。大家只看得到彼此的 ID。'),
       h('ol', { class: 'hp-steps' },
-        h('li', {}, '主揪開計畫，把連結貼到 PTT'),
+        h('li', {}, '主揪開計畫，把連結分享到 PTT、IG、Threads 等社群'),
         h('li', {}, '片友點連結報名，自動拿到編號'),
         h('li', {}, '雙方看得到對方地址，寄出'),
         h('li', {}, '收到後拍照回報（下一版）'),
@@ -40,7 +40,7 @@ export async function renderHome(main, ctx) {
       h('h2', {}, `我參加的（${joined.length}）`),
       joined.length
         ? h('div', { class: 'hp-plan-list' }, joined.map((p) => card(p, '片友')))
-        : h('p', { class: 'hp-empty' }, '還沒參加任何計畫。從 PTT 上的連結點進來就能報名。'),
+        : h('p', { class: 'hp-empty' }, '還沒參加任何計畫。從主揪分享的連結點進來就能報名。'),
     ),
   );
 }

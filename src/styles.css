@@ -115,7 +115,7 @@ input, textarea, select, button { font: inherit; color: inherit; }
   width: 100%; min-height: 44px; padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line); border-radius: var(--radius-card); background: #fff;
 }
-.hp-check { display: flex; gap: var(--space-2); align-items: flex-start; flex-wrap: wrap; padding: var(--space-1) 0; }
+.hp-check { display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-1) 0; }
 .hp-check input { width: 20px; height: 20px; margin-top: 4px; accent-color: var(--leaf); }
 fieldset { border: 0; padding: 0; margin: 0; }
 legend { font-weight: 700; margin-bottom: var(--space-1); }
@@ -214,3 +214,17 @@ legend { font-weight: 700; margin-bottom: var(--space-1); }
 }
 .hp-toast.is-shown { opacity: 1; transform: translate(-50%, 0); }
 .hp-toast--error { background: var(--coral-ink); }
+
+/* 社群帳號 */
+.hp-socials { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
+.hp-social { font-size: .75rem; padding: 1px 10px; border-radius: var(--radius-oval); background: var(--sage-soft); color: var(--leaf); text-decoration: none; overflow-wrap: anywhere; }
+a.hp-social:hover { text-decoration: underline; }
+.hp-host { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-1); }
+.hp-social-rows { display: grid; gap: var(--space-2); }
+.hp-social-row { display: grid; grid-template-columns: 7.5em 1fr auto; gap: var(--space-2); align-items: center; }
+.hp-social-row select, .hp-social-row input { min-height: 44px; min-width: 0; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-card); background: #fff; }
+
+/* 分享格式切換 */
+.hp-segment { display: flex; gap: var(--space-1); padding: var(--space-1); background: var(--blush); border-radius: var(--radius-oval); margin-bottom: var(--space-2); }
+.hp-segment__btn { flex: 1; min-height: 36px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-oval); background: none; cursor: pointer; font-size: .85rem; color: var(--ink-muted); }
+.hp-segment__btn.is-active { background: var(--paper); color: var(--ink); font-weight: 700; box-shadow: 0 1px 3px rgba(59, 47, 44, .12); }

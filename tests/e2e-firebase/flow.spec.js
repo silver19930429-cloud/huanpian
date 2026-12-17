@@ -33,7 +33,7 @@ async function register(page, email, handle, addressLine) {
   await page.getByLabel('收件人姓名').fill(`${handle} 本人`);
   await page.getByLabel('郵遞區號').fill('100');
   await page.getByLabel('地址', { exact: true }).fill(addressLine);
-  await page.getByRole('button', { name: '儲存' }).click();
+  await page.getByRole('button', { name: '儲存收件資料' }).click();
   await expect(page.getByText('已儲存')).toBeVisible();
 }
 
@@ -59,15 +59,24 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   // 片友
   await page.getByRole('link', { name: `host_${run}` }).click();
   await page.getByRole('button', { name: '登出' }).click();
-  await expect(page.getByRole('heading', { name: '明信片交換，不用再翻推文' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '明信片交換，不用再翻留言' })).toBeVisible();
   await page.goto(`/#/login?next=${encodeURIComponent('/p/' + planUrl.split('/p/')[1])}`);
   await register(page, `amy-${run}@example.com`, `amy_${run}`, '新北市片友街 2 號');
+  // 社群帳號（Firebase 權限：只能改 socials）
+  await page.getByRole('link', { name: `amy_${run}` }).click();
+  await page.getByRole('button', { name: '＋ 新增社群帳號' }).click();
+  await page.getByLabel('平台').selectOption('threads');
+  await page.getByLabel('帳號', { exact: true }).fill('@amy.cards');
+  await page.getByRole('button', { name: '儲存社群帳號' }).click();
+  await expect(page.getByRole('link', { name: 'Threads：amy.cards' })).toBeVisible();
+
   await page.goto(planUrl);
   await page.getByLabel(/A 款/).check();
   await page.getByRole('button', { name: '確認報名' }).click();
   await expect(page.getByRole('heading', { name: '你已報名：A1' })).toBeVisible();
   await expect(page.getByText('台北市主揪路 1 號')).toBeVisible();
   await expect(page.locator('.hp-badge')).toHaveText('額滿');
+  await expect(page.locator('.hp-overview__row').getByRole('link', { name: 'Threads：amy.cards' })).toBeVisible();
 
   await page.getByRole('link', { name: '我的計畫' }).click();
   await expect(page.getByText('我參加的（1）')).toBeVisible();

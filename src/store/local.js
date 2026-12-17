@@ -62,6 +62,17 @@ export async function claimHandle(handle) {
   db.profiles[u.uid] = { handle, createdAt: Date.now() };
   save(db);
 }
+export async function saveSocials(socials) {
+  const u = me();
+  const db = load();
+  if (!db.profiles[u.uid]) throw new Error('請先設定 ID');
+  db.profiles[u.uid].socials = socials;
+  save(db);
+}
+export async function getProfiles(uids) {
+  const db = load();
+  return Object.fromEntries(uids.map((id) => [id, db.profiles[id] || null]));
+}
 export async function getPrivate() { return load().privates[me().uid] || null; }
 export async function savePrivate(data) {
   const db = load();

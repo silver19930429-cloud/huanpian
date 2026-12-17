@@ -1,5 +1,6 @@
 import { h, field, toast } from '../ui.js';
 import { validateHandle } from '../logic/slots.js';
+import { socialsEditor, socialChips } from './socials.js';
 
 export function addressInputs(addr = {}) {
   const inputs = {
@@ -31,10 +32,11 @@ export async function renderProfile(main, ctx, params) {
     idSection = h('section', { class: 'hp-card' },
       h('h2', {}, '你的 ID'),
       h('p', { class: 'hp-id' }, ctx.profile.handle),
-      h('p', { class: 'hp-muted' }, `別人只會看到這個 ID。登入帳號：${ctx.user.email}（不公開）`),
+      socialChips(ctx.profile.socials),
+      h('p', { class: 'hp-muted' }, `別人會看到你的 ID 和你選擇公開的社群帳號。登入帳號：${ctx.user.email}（不公開）`),
     );
   } else {
-    const input = h('input', { required: true, maxLength: 20, autocapitalize: 'off', placeholder: '例如你的 PTT ID' });
+    const input = h('input', { required: true, maxLength: 20, autocapitalize: 'off', placeholder: '例如 huanpian_2026' });
     const btn = h('button', { class: 'hp-btn hp-btn--primary', type: 'submit' }, '設定 ID');
     idSection = h('form', {
       class: 'hp-card hp-form',
@@ -52,7 +54,7 @@ export async function renderProfile(main, ctx, params) {
       },
     },
       h('h2', {}, '第一步：設定你的 ID'),
-      field('ID', input, '英文、數字、底線，2–20 字。設定後不能改，建議用 PTT ID。'),
+      field('ID', input, '英文、數字、底線，2–20 字。設定後不能改，可以用你在 PTT、IG 等社群常用的名字。'),
       btn,
     );
   }
@@ -60,7 +62,7 @@ export async function renderProfile(main, ctx, params) {
   // 2. 預設收件資料
   const addr = addressInputs(priv.address);
   const raincoat = h('input', { type: 'checkbox', checked: !!priv.raincoat });
-  const saveBtn = h('button', { class: 'hp-btn hp-btn--primary', type: 'submit', disabled: !ctx.profile }, '儲存');
+  const saveBtn = h('button', { class: 'hp-btn hp-btn--primary', type: 'submit', disabled: !ctx.profile }, '儲存收件資料');
   const addrForm = h('form', {
     class: 'hp-card hp-form',
     onsubmit: async (e) => {
@@ -84,6 +86,7 @@ export async function renderProfile(main, ctx, params) {
     h('span', { class: 'hp-eyebrow' }, '· Profile ·'),
     h('h1', {}, '個人資料'),
     idSection,
+    ctx.profile ? socialsEditor(ctx) : null,
     addrForm,
     h('button', { class: 'hp-linkbtn', onclick: async () => { await ctx.store.signOut(); ctx.go('/'); } }, '登出'),
   );

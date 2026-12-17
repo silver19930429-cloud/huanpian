@@ -81,3 +81,17 @@ describe('PTT 發文文字', () => {
     expect(t).toContain('https://example.com/#/p/x');
   });
 });
+
+import { socialShareText } from '../../src/logic/pttText.js';
+describe('一般社群分享文字', () => {
+  it('短版，含款式、期限和連結', () => {
+    const t = socialShareText({
+      title: '聖誕換片', styles: [{ code: 'A', quantity: 15 }, { code: 'B', quantity: 5 }],
+      rejects: 'ibon', signupCloseDate: '2026-12-20', sendBy: '2026-12-24',
+    }, 'https://example.com/#/p/x');
+    expect(t).toContain('【明信片交換】聖誕換片');
+    expect(t).toContain('A 款 15 張、B 款 5 張');
+    expect(t).toContain('報名到 12/20，12/24 前寄出');
+    expect(t).toContain('https://example.com/#/p/x');
+  });
+});
