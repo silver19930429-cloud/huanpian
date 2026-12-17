@@ -40,7 +40,6 @@ async function register(page, email, handle, addressLine) {
 test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('dialog', (d) => d.accept());
   const run = Date.now().toString(36);
 
   await page.goto('/#/login?next=%2Fme');
@@ -84,6 +83,7 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   // 取消報名 → 名額回來
   await page.goto(planUrl);
   await page.getByRole('button', { name: '取消報名' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '取消報名' }).click();
   await expect(page.locator('.hp-badge')).toHaveText('報名中');
 
   expect(errors).toEqual([]);

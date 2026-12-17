@@ -74,3 +74,22 @@ export async function compressImage(file, maxSide = 1000) {
     URL.revokeObjectURL(url);
   }
 }
+
+/**
+ * 網站內建的確認視窗（取代瀏覽器的 confirm()，有些 App 內建瀏覽器會擋掉 confirm）。
+ * 回傳 Promise<boolean>。
+ */
+export function askConfirm(message, okLabel = '確定') {
+  return new Promise((resolve) => {
+    const done = (v) => { dlg.close(); dlg.remove(); resolve(v); };
+    const dlg = h('dialog', { class: 'hp-dialog', onclose: () => resolve(false) },
+      h('p', {}, message),
+      h('div', { class: 'hp-row hp-dialog__actions' },
+        h('button', { type: 'button', class: 'hp-btn', onclick: () => done(false) }, '取消'),
+        h('button', { type: 'button', class: 'hp-btn hp-btn--danger', onclick: () => done(true) }, okLabel),
+      ),
+    );
+    document.body.append(dlg);
+    dlg.showModal();
+  });
+}

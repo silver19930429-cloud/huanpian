@@ -29,7 +29,6 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  page.on('dialog', (d) => d.accept());
 
   // 首頁（沒登入）
   await page.goto('/?demo=1#/');
@@ -111,6 +110,17 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
   await page.getByRole('button', { name: '看地址' }).click();
   await expect(page.getByText('新北市板橋區片友街 2 號')).toBeVisible();
   await shot(page, '08-plan-host-overview');
+
+  // 移除報名：先跳出網站內的確認視窗，按「取消」不會移除
+  await page.getByRole('button', { name: '移除報名' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '取消' }).click();
+  await expect(page.locator('.hp-overview__row')).toHaveCount(1);
+  await page.getByRole('button', { name: '移除報名' }).click();
+  await expect(page.getByRole('dialog')).toContainText('確定要移除 amy 的報名嗎？');
+  await shot(page, '09-confirm-dialog');
+  await page.getByRole('dialog').getByRole('button', { name: '移除' }).click();
+  await expect(page.getByText('還沒有人報名。')).toBeVisible();
+  await expect(page.locator('.hp-remain')).toHaveText('剩 2 / 2 張');
 
   // 主揪提早截止
   await page.getByRole('button', { name: '提早截止報名' }).click();

@@ -3,10 +3,15 @@
 import { lowestFreeNumber, signupState } from '../logic/slots.js';
 
 const KEY = 'hp-demo-db';
-const load = () => JSON.parse(localStorage.getItem(KEY) || 'null') || {
-  users: {}, session: null, profiles: {}, handles: {}, privates: {}, plans: {},
+const empty = () => ({ users: {}, session: null, profiles: {}, handles: {}, privates: {}, plans: {} });
+// 有些環境（例如嵌在別的網站裡）不能用 localStorage，就只存在記憶體，重新整理會清空
+let memory = null;
+const load = () => {
+  try { return JSON.parse(localStorage.getItem(KEY) || 'null') || empty(); } catch { return memory ? structuredClone(memory) : empty(); }
 };
-const save = (db) => localStorage.setItem(KEY, JSON.stringify(db));
+const save = (db) => {
+  try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { memory = structuredClone(db); }
+};
 const uidOf = (email) => 'u_' + email.toLowerCase().replace(/[^a-z0-9]/g, '_');
 const newId = () => Math.random().toString(36).slice(2, 10);
 
