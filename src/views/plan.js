@@ -1,16 +1,16 @@
 import { h, field, toast, fmtDate, askConfirm, todayStr } from '../ui.js';
 import {
-  remainingByStyle, signupState, buildOverview, canCancel, cardId,
+  remainingByStyle, signupState, buildOverview, canCancel, cardId, planDone, albumItems,
 } from '../logic/slots.js';
 import { displayStatus, DISPLAY_LABEL } from '../logic/deadlines.js';
 import { myCardsPanel, photoButton } from './cards.js';
 import { notify } from '../notify.js';
-import { pttPostText } from '../logic/pttText.js';
+import { pttPostText, pttReportText } from '../logic/pttText.js';
 import { addressInputs, requireSetup } from './profile.js';
 import { socialChips } from './socials.js';
 import { socialShareText } from '../logic/pttText.js';
 
-const STATE_LABEL = { open: '報名中', full: '額滿', closed: '已截止' };
+const STATE_LABEL = { open: '報名中', full: '額滿', closed: '已截止', done: '已完成' };
 
 export async function renderPlan(main, ctx, id) {
   const { store } = ctx;
@@ -26,7 +26,7 @@ export async function renderPlan(main, ctx, id) {
   const uid = ctx.user?.uid;
   const isHost = uid === plan.hostUid;
   const myEntry = entries.find((e) => e.uid === uid);
-  const state = signupState(plan, slots);
+  const state = planDone(entries, cards) ? 'done' : signupState(plan, slots);
   const remain = remainingByStyle(plan.styles, slots);
   const planUrl = `${location.origin}${location.pathname}#/p/${id}`;
 
@@ -66,7 +66,10 @@ export async function renderPlan(main, ctx, id) {
   // ── 動作區
   const action = h('section', { class: 'hp-card hp-action' });
   main.append(action);
-  if (isHost) await hostTools(action, ctx, plan, planUrl);
+  const today = todayStr();
+  const report = pttReportText(plan, buildOverview(entries, cards),
+    (slot, dir, card) => displayStatus(plan, card, delays, cardId(slot, dir), today), today, planUrl);
+  if (isHost) await hostTools(action, ctx, plan, planUrl, report);
   else if (myEntry) await joinedBox(action, ctx, plan, myEntry, cards);
   else if (state !== 'open') action.append(h('p', {}, state === 'full' ? '已經額滿了，下次早點來！' : '報名已截止。'));
   else if (!ctx.user) {
@@ -78,6 +81,15 @@ export async function renderPlan(main, ctx, id) {
 
   // ── 我的收寄（主揪與已報名的片友）
   if (isHost || myEntry) main.append(myCardsPanel(ctx, plan, entries, cards, delays));
+
+  // ── 收片相簿入口（參加者）
+  if (isHost || myEntry) {
+    const n = albumItems(entries, cards, plan).length;
+    main.append(h('a', { class: 'hp-card hp-album-link', href: `#/p/${id}/album` },
+      h('strong', {}, '收片相簿'),
+      h('span', { class: 'hp-muted' }, n ? `${n} 張收到的片和留言` : '還沒有人回報收到，收到後照片會出現在這裡'),
+      h('span', { 'aria-hidden': 'true' }, '→')));
+  }
 
   // ── 總表
   main.append(overviewTable(ctx, plan, entries, cards, delays, isHost || !!myEntry, isHost, profiles));
@@ -142,10 +154,11 @@ async function joinedBox(box, ctx, plan, entry, cards) {
   );
 }
 
-async function hostTools(box, ctx, plan, planUrl) {
+async function hostTools(box, ctx, plan, planUrl, report) {
   const formats = {
-    social: { label: '一般社群（IG、Threads…）', text: socialShareText(plan, planUrl) },
+    social: { label: '一般社群', text: socialShareText(plan, planUrl) },
     ptt: { label: 'PTT 發文', text: pttPostText(plan, planUrl) },
+    report: { label: '收寄回報', text: report },
   };
   let current = 'social';
   const area = h('textarea', { class: 'hp-ptt', readOnly: true, rows: 8 }, formats[current].text);
@@ -158,7 +171,7 @@ async function hostTools(box, ctx, plan, planUrl) {
   const canShare = typeof navigator.share === 'function';
   box.append(
     h('h2', {}, '主揪工具'),
-    h('p', {}, '把計畫分享到你的社群，片友點連結就能報名：'),
+    h('p', {}, '把計畫分享到 IG、Threads 或 PTT，片友點連結就能報名；寄收開始後，「收寄回報」可以貼回 PTT 原文：'),
     tabs,
     area,
     h('div', { class: 'hp-row' },

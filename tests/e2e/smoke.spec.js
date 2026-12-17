@@ -220,10 +220,26 @@ test('寄出／收到回報', async ({ page }) => {
   await expect(amyRow.locator('img.hp-photo')).toBeVisible();
   await shot(page, '12-host-overview');
 
+  // 收寄回報文字（貼回 PTT）
+  await page.getByRole('tab', { name: '收寄回報' }).click();
+  await expect(page.locator('.hp-ptt')).toHaveValue(/【收寄回報】寄收測試/);
+  await expect(page.locator('.hp-ptt')).toHaveValue(/A1 amy  \d+\/\d+收 \/ \d+\/\d+收/);
+  // 收片相簿：amy 收到的片（有照片和留言）
+  await page.getByRole('link', { name: /收片相簿/ }).click();
+  await expect(page.getByRole('heading', { name: '收片相簿' })).toBeVisible();
+  await expect(page.locator('.hp-album__item')).toHaveCount(1);
+  await expect(page.locator('.hp-album__item img')).toBeVisible();
+  await expect(page.locator('.hp-album__item')).toContainText('「好漂亮，謝謝！」');
+  await shot(page, '16-album');
+  await page.goBack();
+
   // 路人看不到照片按鈕
   await switchTo('carl@example.com');
   await page.goto(planUrl);
   await expect(page.getByRole('button', { name: /照片/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /收片相簿/ })).toHaveCount(0);
+  await page.goto(planUrl + '/album');
+  await expect(page.getByText('相簿只給這個計畫的主揪和片友看。')).toBeVisible();
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);

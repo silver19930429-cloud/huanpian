@@ -145,3 +145,19 @@ export function canCancel(entry, cards) {
 }
 
 export const STATUS_LABEL = { pending: '待寄出', sent: '已寄出', received: '已收到' };
+
+/** 計畫完成：有人報名、而且每張片都已收到 */
+export function planDone(entries, cards) {
+  const p = planProgress(entries, cards);
+  return p.total > 0 && p.received === p.total;
+}
+
+/** 收片相簿：所有已收到的片（有照片或留言的），新的在前 */
+export function albumItems(entries, cards, plan) {
+  const handle = Object.fromEntries(entries.map((e) => [e.uid, e.handle]));
+  handle[plan.hostUid] = plan.hostHandle;
+  return Object.values(cards)
+    .filter((c) => c.status === 'received' && (c.receivedPhotoId || c.message))
+    .map((c) => ({ slot: c.slot, dir: c.dir, from: handle[c.from] || '片友', to: handle[c.to] || '片友', date: c.receivedAt, photoId: c.receivedPhotoId, message: c.message }))
+    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || compareSlotIds(a.slot, b.slot));
+}
