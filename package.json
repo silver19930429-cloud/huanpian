@@ -32,5 +32,8 @@
     "web-push": "^4.0.0"
   },
   "type": "module",
-  "private": true
+  "private": true,
+  "engines": {
+    "node": "22.x"
+  }
 }
