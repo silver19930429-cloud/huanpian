@@ -2,6 +2,7 @@ import './fonts.js';
 import './styles.css';
 import { store } from './store/index.js';
 import { h } from './ui.js';
+import logoUrl from './assets/logo.png';
 import { renderHome } from './views/home.js';
 import { renderLogin, renderVerify } from './views/auth.js';
 import { renderProfile } from './views/profile.js';
@@ -38,7 +39,7 @@ function header() {
       ]
     : [h('a', { href: '#/login' }, '登入')];
   return h('header', { class: 'hp-header' },
-    h('a', { href: '#/', class: 'hp-logo' }, h('span', { class: 'hp-logo__stamp' }, '幻'), '幻片'),
+    h('a', { href: '#/', class: 'hp-logo' }, h('img', { class: 'hp-logo__img', src: logoUrl, alt: '', width: 44, height: 52 }), '幻片'),
     h('nav', { class: 'hp-nav' }, nav),
   );
 }

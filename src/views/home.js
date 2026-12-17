@@ -1,9 +1,10 @@
 import { h, fmtDate } from '../ui.js';
+import logoUrl from '../assets/logo.png';
 
 export async function renderHome(main, ctx) {
   if (!ctx.user) {
     main.append(h('section', { class: 'hp-hero' },
-      h('div', { class: 'hp-hero__decor', 'aria-hidden': 'true' }),
+      h('img', { class: 'hp-hero__cat', src: logoUrl, alt: '幻片的貓咪郵票', width: 120, height: 140 }),
       h('p', { class: 'hp-script' }, 'Hello from'),
       h('h1', {}, '明信片交換，不用再翻留言'),
       h('p', {}, '開團、報名、交換地址、寄出和收到回報，都在同一個地方。大家只看得到彼此的 ID。'),

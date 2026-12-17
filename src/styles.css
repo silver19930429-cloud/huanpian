@@ -74,11 +74,7 @@ input, textarea, select, button { font: inherit; color: inherit; }
   padding: var(--space-2) var(--space-4); background: var(--paper); border-bottom: 1px solid var(--line);
 }
 .hp-logo { display: flex; align-items: center; gap: var(--space-2); font: 600 1.35rem/1 var(--font-display); color: var(--ink); text-decoration: none; }
-.hp-logo__stamp {
-  display: grid; place-items: center; width: 32px; height: 36px; border-radius: var(--radius-paper);
-  background: var(--leaf); color: var(--paper); font: 600 1rem/1 var(--font-display);
-  outline: 2px dashed var(--gold); outline-offset: -5px;
-}
+.hp-logo__img { width: 44px; height: 52px; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(59, 47, 44, .18)); }
 .hp-nav { display: flex; gap: var(--space-3); flex-wrap: wrap; justify-content: flex-end; }
 .hp-nav a { color: var(--ink); text-decoration: none; font-size: .95rem; white-space: nowrap; }
 .hp-nav__me { max-width: 9em; overflow-wrap: anywhere; font-weight: 700; color: var(--leaf) !important; }
@@ -131,15 +127,12 @@ legend { font-weight: 700; margin-bottom: var(--space-1); }
 
 /* 首頁：明信片封面 */
 .hp-hero { position: relative; overflow: hidden; margin: var(--space-4) 0; padding: var(--space-5) var(--space-4); border-radius: var(--radius-card); background: var(--paper); border: 1px solid var(--line); }
-.hp-hero__decor { position: absolute; right: -28px; top: -20px; width: 150px; height: 130px; pointer-events: none; }
-.hp-hero__decor::before { /* 牛皮紙信封，斜放在角落 */
-  content: ""; position: absolute; inset: 0; background: var(--kraft); border-radius: var(--radius-paper); transform: rotate(8deg); opacity: .55;
-}
-.hp-hero__decor::after { /* 蜜桃色明信片 */
-  content: ""; position: absolute; left: 10px; top: 40px; width: 90px; height: 64px; background: var(--peach); border-radius: var(--radius-paper); transform: rotate(-6deg); box-shadow: var(--shadow-card);
-}
-.hp-hero > *:not(.hp-hero__decor) { position: relative; }
+.hp-hero__cat { position: absolute; right: 12px; top: 12px; width: 104px; height: auto; transform: rotate(6deg); filter: drop-shadow(0 6px 12px rgba(59, 47, 44, .18)); }
+@media (min-width: 600px) { .hp-hero__cat { width: 150px; right: 24px; top: 20px; } }
+.hp-hero > *:not(.hp-hero__cat) { position: relative; }
 .hp-hero h1 { max-width: 12em; }
+.hp-hero .hp-script, .hp-hero h1 { padding-right: 96px; }
+@media (min-width: 600px) { .hp-hero .hp-script, .hp-hero h1 { padding-right: 150px; } }
 .hp-steps { list-style: none; padding: 0; margin: var(--space-4) 0 var(--space-5); display: grid; gap: var(--space-3); counter-reset: hp-step; }
 .hp-steps li { display: flex; align-items: center; gap: var(--space-3); counter-increment: hp-step; }
 .hp-steps li::before { content: counter(hp-step); }
@@ -234,3 +227,7 @@ a.hp-social:hover { text-decoration: underline; }
 .hp-dialog::backdrop { background: rgba(59, 47, 44, .4); }
 .hp-dialog__actions { justify-content: flex-end; margin-bottom: 0; }
 .hp-btn--danger { background: var(--coral-ink); border-color: var(--coral-ink); color: #fff; font-weight: 700; }
+
+/* font 簡寫會把數字樣式重設回古典數字，所以最後再統一設一次等高數字 */
+h1, h2, strong, .hp-id, .hp-logo, .hp-style__code, .hp-steps li::before, .hp-seal,
+.hp-plan-card strong, .hp-postcard figcaption strong, .hp-overview__who strong { font-variant-numeric: lining-nums; }
