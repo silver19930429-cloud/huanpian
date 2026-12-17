@@ -192,13 +192,16 @@ export async function signup(id, { styles, raincoat, address, note }) {
 export async function cancelSignup(id, uid) {
   const entry = await getDoc(doc(db, 'plans', id, 'entries', uid));
   if (!entry.exists()) return;
-  const cards = await listCards(id);
+  const [cards, delays] = await Promise.all([listCards(id), listDelays(id)]);
   const self = uid === me().uid;
   if (self && !canCancel(entry.data(), cards)) throw new Error('已經有寄出或收到的紀錄，不能取消報名，請聯絡主揪');
   const b = writeBatch(db);
   for (const sid of entry.data().picks) {
     b.delete(doc(db, 'plans', id, 'slots', sid));
-    for (const dir of ['h2m', 'm2h']) if (cards[cardId(sid, dir)]) b.delete(doc(db, 'plans', id, 'cards', cardId(sid, dir)));
+    for (const dir of ['h2m', 'm2h']) {
+      if (cards[cardId(sid, dir)]) b.delete(doc(db, 'plans', id, 'cards', cardId(sid, dir)));
+      if (delays[cardId(sid, dir)]) b.delete(doc(db, 'plans', id, 'delays', cardId(sid, dir)));
+    }
   }
   b.delete(doc(db, 'plans', id, 'entries', uid));
   b.delete(doc(db, 'plans', id, 'addresses', uid));
@@ -299,4 +302,34 @@ export async function getPhoto(id, photoId) {
     const s = await getDoc(doc(db, 'plans', id, 'photos', photoId));
     return s.exists() ? s.data().dataUrl : null;
   } catch { throw new Error('沒有權限看照片'); }
+}
+
+/** 延期紀錄 { [cardId]: { count } } */
+export async function listDelays(id) {
+  const s = await getDocs(collection(db, 'plans', id, 'delays'));
+  const out = {};
+  s.forEach((d) => { out[d.id] = d.data(); });
+  return out;
+}
+
+/** 寄件人把寄出期限延後 2 週（每張最多 2 次、寄出前才能延） */
+export async function extendDue(id, { slot, dir }) {
+  const u = me();
+  const cid = cardId(slot, dir);
+  const { from } = await cardParties(id, slot, dir);
+  if (from !== u.uid) throw new Error('只能延自己要寄的片');
+  const ref = doc(db, 'plans', id, 'delays', cid);
+  const prev = await getDoc(ref);
+  const count = (prev.exists() ? prev.data().count : 0) + 1;
+  if (count > 2) throw new Error('每張最多延期 2 次');
+  try {
+    await setDoc(ref, { slot, dir, from, count });
+  } catch { throw new Error('不能延期（可能已經寄出了）'); }
+}
+
+/** 寄出很久還沒收到：雙方都可以標記「可能遺失」 */
+export async function markLost(id, cid, date) {
+  try {
+    await updateDoc(doc(db, 'plans', id, 'cards', cid), { lost: true, lostAt: date });
+  } catch { throw new Error('不能標記'); }
 }

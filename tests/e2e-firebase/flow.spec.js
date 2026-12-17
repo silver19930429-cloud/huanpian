@@ -100,6 +100,10 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   await page.getByLabel(/A 款/).check();
   await page.getByRole('button', { name: '確認報名' }).click();
   await expect(page.getByRole('heading', { name: '你已報名：A1' })).toBeVisible();
+  // 延期一次（Firebase 權限：只有寄件人、寄出前）
+  await page.getByRole('button', { name: '延期 2 週' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '延期' }).click();
+  await expect(page.getByText('已延期 2 週')).toBeVisible();
   await page.getByLabel(/A1 寄給主揪/).check();
   await page.getByLabel(/附一張寄出的照片/).setInputFiles(IMG);
   await expect(page.locator('.hp-photo-pick__preview img')).toBeVisible();
