@@ -1,0 +1,168 @@
+// Firestore 權限規則測試：跑在 Firebase 模擬器上（npm run test:rules）
+import { readFileSync } from 'node:fs';
+import { beforeAll, beforeEach, afterAll, describe, it } from 'vitest';
+import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
+import { doc, getDoc, setDoc, deleteDoc, updateDoc, writeBatch } from 'firebase/firestore';
+
+let env;
+const P = 'plan1';
+const verified = (uid) => env.authenticatedContext(uid, { email_verified: true }).firestore();
+
+beforeAll(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-huanpian',
+    firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 },
+  });
+});
+afterAll(() => env.cleanup());
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore();
+    for (const [uid, handle] of [['host', 'hostie'], ['amy', 'amy'], ['bob', 'bob']]) {
+      await setDoc(doc(db, 'profiles', uid), { handle });
+      await setDoc(doc(db, 'handles', handle), { uid });
+    }
+    await setDoc(doc(db, 'plans', P), {
+      title: 't', hostUid: 'host', hostHandle: 'hostie', closed: false,
+      styles: [{ code: 'A', quantity: 2 }, { code: 'B', quantity: 1 }],
+    });
+    await setDoc(doc(db, 'plans', P, 'addresses', 'host'), { line: '主揪地址' });
+  });
+});
+
+function signupBatch(db, uid, handle, picks) {
+  const b = writeBatch(db);
+  b.set(doc(db, 'plans', P, 'entries', uid), { uid, handle, picks, raincoat: false });
+  for (const sid of picks) {
+    const code = sid[0];
+    b.set(doc(db, 'plans', P, 'slots', sid), { uid, code, n: Number(sid.slice(1)), idx: code.charCodeAt(0) - 65 });
+  }
+  b.set(doc(db, 'plans', P, 'addresses', uid), { line: `${uid} 的地址` });
+  b.set(doc(db, 'users', uid, 'joined', P), { joinedAt: 1 });
+  return b;
+}
+
+describe('ID', () => {
+  it('可以設定沒人用的 ID', async () => {
+    const db = verified('carl');
+    const b = writeBatch(db);
+    b.set(doc(db, 'handles', 'carl'), { uid: 'carl' });
+    b.set(doc(db, 'profiles', 'carl'), { handle: 'Carl' });
+    await assertSucceeds(b.commit());
+  });
+  it('不能搶別人的 ID', async () => {
+    const db = verified('carl');
+    const b = writeBatch(db);
+    b.set(doc(db, 'handles', 'amy'), { uid: 'carl' });
+    b.set(doc(db, 'profiles', 'carl'), { handle: 'amy' });
+    await assertFails(b.commit());
+  });
+  it('ID 設定後不能改', async () => {
+    await assertFails(setDoc(doc(verified('amy'), 'profiles', 'amy'), { handle: 'amy2' }));
+  });
+  it('沒驗證 email 不能設定', async () => {
+    const db = env.authenticatedContext('carl', { email_verified: false }).firestore();
+    const b = writeBatch(db);
+    b.set(doc(db, 'handles', 'carl'), { uid: 'carl' });
+    b.set(doc(db, 'profiles', 'carl'), { handle: 'carl' });
+    await assertFails(b.commit());
+  });
+});
+
+describe('我參加的計畫清單', () => {
+  it('沒報名不能加進清單', async () => {
+    await assertFails(setDoc(doc(verified('amy'), 'users', 'amy', 'joined', P), { joinedAt: 1 }));
+  });
+  it('別人看不到我的清單', async () => {
+    await signupBatch(verified('amy'), 'amy', 'amy', ['A1']).commit();
+    await assertFails(getDoc(doc(verified('bob'), 'users', 'amy', 'joined', P)));
+  });
+});
+
+describe('個人地址', () => {
+  it('只有本人能讀寫', async () => {
+    await assertSucceeds(setDoc(doc(verified('amy'), 'privates', 'amy'), { address: { line: 'x' } }));
+    await assertFails(getDoc(doc(verified('bob'), 'privates', 'amy')));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'privates', 'amy')));
+  });
+});
+
+describe('報名', () => {
+  it('可以報名，搶到編號', async () => {
+    await assertSucceeds(signupBatch(verified('amy'), 'amy', 'amy', ['A1', 'B1']).commit());
+  });
+  it('同一個編號不能被兩個人拿走', async () => {
+    await assertSucceeds(signupBatch(verified('amy'), 'amy', 'amy', ['A1']).commit());
+    await assertFails(signupBatch(verified('bob'), 'bob', 'bob', ['A1']).commit());
+  });
+  it('不能超過數量', async () => {
+    await assertFails(signupBatch(verified('amy'), 'amy', 'amy', ['A3']).commit());
+  });
+  it('不能冒用別人的 ID', async () => {
+    await assertFails(signupBatch(verified('amy'), 'amy', 'bob', ['A1']).commit());
+  });
+  it('主揪不能報名自己的計畫', async () => {
+    await assertFails(signupBatch(verified('host'), 'host', 'hostie', ['A1']).commit());
+  });
+  it('截止後不能報名', async () => {
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), 'plans', P), { closed: true }));
+    await assertFails(signupBatch(verified('amy'), 'amy', 'amy', ['A1']).commit());
+  });
+  it('本人可以取消；別的片友不能刪我的報名', async () => {
+    await signupBatch(verified('amy'), 'amy', 'amy', ['A1']).commit();
+    await assertFails(deleteDoc(doc(verified('bob'), 'plans', P, 'entries', 'amy')));
+    await assertSucceeds(deleteDoc(doc(verified('amy'), 'plans', P, 'entries', 'amy')));
+  });
+  it('主揪可以移除片友', async () => {
+    await signupBatch(verified('amy'), 'amy', 'amy', ['A1']).commit();
+    await assertSucceeds(deleteDoc(doc(verified('host'), 'plans', P, 'slots', 'A1')));
+    await assertSucceeds(deleteDoc(doc(verified('host'), 'plans', P, 'entries', 'amy')));
+  });
+});
+
+describe('計畫內的地址只給配對雙方', () => {
+  beforeEach(async () => {
+    await signupBatch(verified('amy'), 'amy', 'amy', ['A1']).commit();
+    await signupBatch(verified('bob'), 'bob', 'bob', ['A2']).commit();
+  });
+  it('主揪看得到片友地址', async () => {
+    await assertSucceeds(getDoc(doc(verified('host'), 'plans', P, 'addresses', 'amy')));
+  });
+  it('片友看得到主揪地址', async () => {
+    await assertSucceeds(getDoc(doc(verified('amy'), 'plans', P, 'addresses', 'host')));
+  });
+  it('片友之間看不到彼此地址', async () => {
+    await assertFails(getDoc(doc(verified('bob'), 'plans', P, 'addresses', 'amy')));
+  });
+  it('沒報名的人看不到主揪地址', async () => {
+    await assertFails(getDoc(doc(verified('carl'), 'plans', P, 'addresses', 'host')));
+  });
+  it('沒登入的人看得到計畫，看不到地址', async () => {
+    const anon = env.unauthenticatedContext().firestore();
+    await assertSucceeds(getDoc(doc(anon, 'plans', P)));
+    await assertFails(getDoc(doc(anon, 'plans', P, 'addresses', 'host')));
+  });
+});
+
+describe('計畫', () => {
+  it('主揪能截止，不能改數量', async () => {
+    await assertSucceeds(updateDoc(doc(verified('host'), 'plans', P), { closed: true }));
+    await assertFails(updateDoc(doc(verified('host'), 'plans', P), { styles: [{ code: 'A', quantity: 99 }] }));
+  });
+  it('別人不能改計畫', async () => {
+    await assertFails(updateDoc(doc(verified('amy'), 'plans', P), { closed: true }));
+  });
+  it('建立計畫時連同圖片和主揪地址一起寫入', async () => {
+    const db = verified('amy');
+    const b = writeBatch(db);
+    b.set(doc(db, 'plans', 'p2'), { title: 'x', hostUid: 'amy', hostHandle: 'amy', closed: false, styles: [{ code: 'A', quantity: 1 }] });
+    b.set(doc(db, 'plans', 'p2', 'images', 'A'), { dataUrl: 'data:' });
+    b.set(doc(db, 'plans', 'p2', 'addresses', 'amy'), { line: 'x' });
+    await assertSucceeds(b.commit());
+  });
+  it('不能用別人的身分開計畫', async () => {
+    await assertFails(setDoc(doc(verified('amy'), 'plans', 'p3'), { title: 'x', hostUid: 'bob', hostHandle: 'bob', closed: false, styles: [{ code: 'A', quantity: 1 }] }));
+  });
+});

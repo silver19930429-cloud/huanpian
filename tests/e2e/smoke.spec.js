@@ -1,0 +1,115 @@
+// 主要流程走一遍（展示模式，不連 Firebase）：主揪開團 → 片友報名 → 互看地址 → 總表
+import { test, expect } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
+
+const IMG = fileURLToPath(new URL('./fixtures/postcard.jpg', import.meta.url));
+const SHOTS = process.env.SHOTS_DIR;
+const shot = async (page, name) => {
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-${name}.png`, fullPage: true });
+};
+
+async function loginAs(page, email) {
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('密碼').fill('secret123');
+  await page.locator('form').getByRole('button', { name: '登入' }).click();
+}
+
+async function setup(page, handle, addressLine) {
+  await expect(page.getByRole('heading', { name: '第一步：設定你的 ID' })).toBeVisible();
+  await page.getByLabel('ID', { exact: true }).fill(handle);
+  await page.getByRole('button', { name: '設定 ID' }).click();
+  await expect(page.locator('.hp-id')).toHaveText(handle);
+  await page.getByLabel('收件人姓名').fill(`${handle} 本人`);
+  await page.getByLabel('郵遞區號').fill('100');
+  await page.getByLabel('地址', { exact: true }).fill(addressLine);
+  await page.getByRole('button', { name: '儲存' }).click();
+}
+
+test('主揪開團、片友報名、互看地址、總表', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('dialog', (d) => d.accept());
+
+  // 首頁（沒登入）
+  await page.goto('/?demo=1#/');
+  await expect(page.getByRole('heading', { name: '明信片交換，不用再翻推文' })).toBeVisible();
+  await shot(page, '01-home');
+
+  // 主揪登入 → 設定 ID 與地址
+  await page.getByRole('link', { name: '登入開始' }).click();
+  await shot(page, '02-login');
+  await loginAs(page, 'host@example.com');
+  await setup(page, 'hostie', '台北市中正區主揪路 1 號');
+  await shot(page, '03-profile');
+
+  // 開新計畫
+  await page.getByRole('link', { name: '開新計畫' }).click();
+  await page.getByLabel('計畫名稱').fill('聖誕換片');
+  await page.getByLabel('說明').fill('這次不訂主題，想寫什麼都可以！');
+  await page.locator('input[type=file]').setInputFiles(IMG);
+  await expect(page.locator('.hp-style__img img')).toBeVisible();
+  await page.getByLabel('數量').fill('2');
+  await page.getByLabel('婉拒的片').fill('ibon 片');
+  await shot(page, '04-new-plan');
+  await page.getByRole('button', { name: '建立計畫' }).click();
+
+  await expect(page.getByRole('heading', { name: '聖誕換片' })).toBeVisible();
+  await expect(page.locator('.hp-badge')).toHaveText('報名中');
+  await expect(page.locator('.hp-remain')).toHaveText('剩 2 / 2 張');
+  await expect(page.locator('.hp-ptt')).toHaveValue(/A1~A2/);
+  await expect(page.getByText('還沒有人報名。')).toBeVisible();
+  await shot(page, '05-plan-host-empty');
+  const planUrl = page.url();
+
+  // 換成片友
+  await page.getByRole('button', { name: '換一個身分' }).click();
+  await loginAs(page, 'amy@example.com');
+  await page.goto(planUrl);
+  await expect(page.getByRole('heading', { name: '第一步：設定你的 ID' })).toBeVisible(); // 還沒設定就先帶去設定
+  await setup(page, 'amy', '新北市板橋區片友街 2 號');
+  await expect(page.getByRole('heading', { name: '報名' })).toBeVisible();
+  await shot(page, '06-plan-signup');
+  await page.getByLabel(/A 款/).check();
+  await page.getByRole('button', { name: '確認報名' }).click();
+  await expect(page.getByRole('heading', { name: '你已報名：A1' })).toBeVisible();
+  await expect(page.getByText('台北市中正區主揪路 1 號')).toBeVisible(); // 片友看得到主揪地址
+  await expect(page.locator('.hp-remain')).toHaveText('剩 1 / 2 張');
+  await expect(page.locator('.hp-overview__row')).toHaveCount(1);
+  await expect(page.locator('.hp-overview__row .hp-status')).toHaveText(['待寄出', '待寄出']);
+  await shot(page, '07-plan-joined');
+
+  // 片友的首頁列出參加的計畫
+  await page.getByRole('link', { name: '我的計畫' }).click();
+  await expect(page.getByText('我參加的（1）')).toBeVisible();
+
+  // 換第三個人：看不到 amy 的地址，也看不到主揪地址（還沒報名）
+  await page.getByRole('button', { name: '換一個身分' }).click();
+  await loginAs(page, 'bob@example.com');
+  await page.goto(planUrl);
+  await expect(page.getByText('新北市板橋區片友街 2 號')).toHaveCount(0);
+  await expect(page.getByText('台北市中正區主揪路 1 號')).toHaveCount(0);
+
+  // 回到主揪：看得到 amy 地址
+  await page.getByRole('button', { name: '換一個身分' }).click();
+  await loginAs(page, 'host@example.com');
+  await page.goto(planUrl);
+  await page.getByRole('button', { name: '看地址' }).click();
+  await expect(page.getByText('新北市板橋區片友街 2 號')).toBeVisible();
+  await shot(page, '08-plan-host-overview');
+
+  // 主揪提早截止
+  await page.getByRole('button', { name: '提早截止報名' }).click();
+  await expect(page.locator('.hp-badge')).toHaveText('已截止');
+
+  // 手機上不能有橫向捲動
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+
+  expect(errors).toEqual([]);
+});
+
+test('找不到計畫時有說明，不是空白', async ({ page }) => {
+  await page.goto('/?demo=1#/p/nope');
+  await expect(page.getByText('找不到這個計畫')).toBeVisible();
+});

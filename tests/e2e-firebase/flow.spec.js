@@ -1,0 +1,81 @@
+// 真正的 Firebase 版本（Auth + Firestore 模擬器 + 正式權限規則）
+import { test, expect } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
+
+const IMG = fileURLToPath(new URL('../e2e/fixtures/postcard.jpg', import.meta.url));
+const AUTH = 'http://127.0.0.1:9099';
+const PROJECT = 'demo-huanpian';
+
+async function verifyAllEmails() {
+  const res = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:query`, {
+    method: 'POST', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: '{}',
+  });
+  const { userInfo = [] } = await res.json();
+  for (const u of userInfo) {
+    await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:update`, {
+      method: 'POST', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ localId: u.localId, emailVerified: true }),
+    });
+  }
+}
+
+async function register(page, email, handle, addressLine) {
+  await page.getByRole('button', { name: '還沒有帳號？註冊' }).click();
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('密碼').fill('secret123');
+  await page.locator('form').getByRole('button', { name: '註冊' }).click();
+  await expect(page.getByRole('heading', { name: '請驗證你的 Email' })).toBeVisible();
+  await verifyAllEmails();
+  await page.getByRole('button', { name: '我已經點了驗證連結' }).click();
+  await page.getByLabel('ID', { exact: true }).fill(handle);
+  await page.getByRole('button', { name: '設定 ID' }).click();
+  await expect(page.locator('.hp-id')).toHaveText(handle);
+  await page.getByLabel('收件人姓名').fill(`${handle} 本人`);
+  await page.getByLabel('郵遞區號').fill('100');
+  await page.getByLabel('地址', { exact: true }).fill(addressLine);
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.getByText('已儲存')).toBeVisible();
+}
+
+test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('dialog', (d) => d.accept());
+  const run = Date.now().toString(36);
+
+  await page.goto('/#/login?next=%2Fme');
+  await register(page, `host-${run}@example.com`, `host_${run}`, '台北市主揪路 1 號');
+
+  await page.getByRole('link', { name: '開新計畫' }).click();
+  await page.getByLabel('計畫名稱').fill('模擬器換片');
+  await page.locator('input[type=file]').setInputFiles(IMG);
+  await expect(page.locator('.hp-style__img img')).toBeVisible();
+  await page.getByLabel('數量').fill('1');
+  await page.getByRole('button', { name: '建立計畫' }).click();
+  await expect(page.getByRole('heading', { name: '模擬器換片' })).toBeVisible();
+  await expect(page.locator('.hp-postcard img')).toBeVisible();
+  const planUrl = page.url();
+
+  // 片友
+  await page.getByRole('link', { name: `host_${run}` }).click();
+  await page.getByRole('button', { name: '登出' }).click();
+  await expect(page.getByRole('heading', { name: '明信片交換，不用再翻推文' })).toBeVisible();
+  await page.goto(`/#/login?next=${encodeURIComponent('/p/' + planUrl.split('/p/')[1])}`);
+  await register(page, `amy-${run}@example.com`, `amy_${run}`, '新北市片友街 2 號');
+  await page.goto(planUrl);
+  await page.getByLabel(/A 款/).check();
+  await page.getByRole('button', { name: '確認報名' }).click();
+  await expect(page.getByRole('heading', { name: '你已報名：A1' })).toBeVisible();
+  await expect(page.getByText('台北市主揪路 1 號')).toBeVisible();
+  await expect(page.locator('.hp-badge')).toHaveText('額滿');
+
+  await page.getByRole('link', { name: '我的計畫' }).click();
+  await expect(page.getByText('我參加的（1）')).toBeVisible();
+
+  // 取消報名 → 名額回來
+  await page.goto(planUrl);
+  await page.getByRole('button', { name: '取消報名' }).click();
+  await expect(page.locator('.hp-badge')).toHaveText('報名中');
+
+  expect(errors).toEqual([]);
+});

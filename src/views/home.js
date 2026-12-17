@@ -1,0 +1,43 @@
+import { h, fmtDate } from '../ui.js';
+
+export async function renderHome(main, ctx) {
+  if (!ctx.user) {
+    main.append(h('section', { class: 'hp-hero' },
+      h('h1', {}, '明信片交換，不用再翻推文'),
+      h('p', {}, '開團、報名、交換地址、寄出和收到回報，都在同一個地方。大家只看得到彼此的 ID。'),
+      h('ol', { class: 'hp-steps' },
+        h('li', {}, '主揪開計畫，把連結貼到 PTT'),
+        h('li', {}, '片友點連結報名，自動拿到編號'),
+        h('li', {}, '雙方看得到對方地址，寄出'),
+        h('li', {}, '收到後拍照回報（下一版）'),
+      ),
+      h('a', { class: 'hp-btn hp-btn--primary', href: '#/login' }, '登入開始'),
+    ));
+    return;
+  }
+  if (!ctx.profile) { ctx.go('/me'); return; }
+
+  const [hosting, joined] = await Promise.all([
+    ctx.store.listHosting(ctx.user.uid), ctx.store.listJoined(ctx.user.uid),
+  ]);
+  const card = (p, role) => h('a', { class: 'hp-plan-card', href: `#/p/${p.id}` },
+    h('span', { class: 'hp-tag' }, role),
+    h('strong', {}, p.title),
+    h('span', { class: 'hp-muted' }, `主揪 ${p.hostHandle} · ${fmtDate(p.sendBy)} 前寄出${p.closed ? ' · 已截止' : ''}`),
+  );
+  main.append(
+    h('h1', {}, '我的計畫'),
+    h('section', { class: 'hp-card' },
+      h('h2', {}, `我開的（${hosting.length}）`),
+      hosting.length
+        ? h('div', { class: 'hp-plan-list' }, hosting.map((p) => card(p, '主揪')))
+        : h('p', { class: 'hp-empty' }, '還沒開過計畫。', h('a', { href: '#/new' }, '開一個吧！')),
+    ),
+    h('section', { class: 'hp-card' },
+      h('h2', {}, `我參加的（${joined.length}）`),
+      joined.length
+        ? h('div', { class: 'hp-plan-list' }, joined.map((p) => card(p, '片友')))
+        : h('p', { class: 'hp-empty' }, '還沒參加任何計畫。從 PTT 上的連結點進來就能報名。'),
+    ),
+  );
+}
