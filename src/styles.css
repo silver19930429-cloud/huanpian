@@ -247,7 +247,12 @@ a.hp-social:hover { text-decoration: underline; }
 .hp-mycards__block { border-top: 1px dashed var(--line); padding-top: var(--space-3); }
 .hp-mycards__block h3 { margin: 0 0 var(--space-2); }
 .hp-checklist { display: grid; border: 1px solid var(--line); border-radius: var(--radius-card); background: #fff; padding: var(--space-1) var(--space-3); }
-.hp-checklist .hp-check + .hp-check { border-top: 1px solid var(--line); }
+.hp-checklist .hp-sendrow + .hp-sendrow { border-top: 1px solid var(--line); }
+.hp-sendrow { padding: var(--space-1) 0; }
+.hp-sendrow__due { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-left: 28px; font-size: .85rem; }
+.hp-sendrow__due .hp-linkbtn { padding: 0; }
+.hp-status--overdue { background: #fff; color: var(--coral-ink); border: 1px solid var(--coral-ink); }
+.hp-status--lost { background: var(--blush); color: var(--coral-ink); border: 1px dashed var(--coral-ink); }
 .hp-check--all { font-weight: 700; }
 .hp-donelist { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: grid; gap: var(--space-2); }
 .hp-donelist li { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-card); background: #fff; }

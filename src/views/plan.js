@@ -1,7 +1,8 @@
-import { h, field, toast, fmtDate, askConfirm } from '../ui.js';
+import { h, field, toast, fmtDate, askConfirm, todayStr } from '../ui.js';
 import {
-  remainingByStyle, signupState, buildOverview, canCancel, STATUS_LABEL,
+  remainingByStyle, signupState, buildOverview, canCancel, cardId,
 } from '../logic/slots.js';
+import { displayStatus, DISPLAY_LABEL } from '../logic/deadlines.js';
 import { myCardsPanel, photoButton } from './cards.js';
 import { notify } from '../notify.js';
 import { pttPostText } from '../logic/pttText.js';
@@ -18,8 +19,8 @@ export async function renderPlan(main, ctx, id) {
     main.append(h('div', { class: 'hp-card hp-empty' }, '找不到這個計畫，可能連結打錯了。'));
     return;
   }
-  const [images, slots, entries, cards] = await Promise.all([
-    store.getPlanImages(id), store.listSlots(id), store.listEntries(id), store.listCards(id),
+  const [images, slots, entries, cards, delays] = await Promise.all([
+    store.getPlanImages(id), store.listSlots(id), store.listEntries(id), store.listCards(id), store.listDelays(id),
   ]);
   const profiles = await store.getProfiles([plan.hostUid, ...entries.map((e) => e.uid)]);
   const uid = ctx.user?.uid;
@@ -76,10 +77,10 @@ export async function renderPlan(main, ctx, id) {
   } else await signupForm(action, ctx, plan, remain);
 
   // ── 我的收寄（主揪與已報名的片友）
-  if (isHost || myEntry) main.append(myCardsPanel(ctx, plan, entries, cards));
+  if (isHost || myEntry) main.append(myCardsPanel(ctx, plan, entries, cards, delays));
 
   // ── 總表
-  main.append(overviewTable(ctx, plan, entries, cards, isHost || !!myEntry, isHost, profiles));
+  main.append(overviewTable(ctx, plan, entries, cards, delays, isHost || !!myEntry, isHost, profiles));
 }
 
 async function signupForm(box, ctx, plan, remain) {
@@ -192,10 +193,10 @@ function addressCard(title, a) {
 }
 
 /** 總表一格：狀態＋日期；參與者可以看照片與留言 */
-function statusCell(ctx, plan, status, card, canSee) {
+function statusCell(ctx, plan, status, card, canSee, shown) {
   const date = status === 'received' ? card?.receivedAt : status === 'sent' ? card?.sentAt : null;
   return h('td', {},
-    h('span', { class: `hp-status hp-status--${status}` }, STATUS_LABEL[status], date ? ` ${fmtDate(date)}` : ''),
+    h('span', { class: `hp-status hp-status--${shown}` }, DISPLAY_LABEL[shown], date ? ` ${fmtDate(date)}` : ''),
     canSee && card ? h('div', { class: 'hp-cell-extra' },
       card.message ? h('p', { class: 'hp-cell-msg' }, `「${card.message}」`) : null,
       photoButton(ctx, plan.id, card.receivedPhotoId, '收到照片'),
@@ -204,7 +205,8 @@ function statusCell(ctx, plan, status, card, canSee) {
   );
 }
 
-function overviewTable(ctx, plan, entries, cards, canSee, isHost, profiles) {
+function overviewTable(ctx, plan, entries, cards, delays, canSee, isHost, profiles) {
+  const today = todayStr();
   const rows = buildOverview(entries, cards);
   const section = h('section', { class: 'hp-card' }, h('h2', {}, `收寄總表（${rows.length} 人）`));
   if (!rows.length) {
@@ -224,8 +226,8 @@ function overviewTable(ctx, plan, entries, cards, canSee, isHost, profiles) {
         h('thead', {}, h('tr', {}, h('th', {}, '編號'), h('th', {}, `${plan.hostHandle} → ${r.handle}`), h('th', {}, `${r.handle} → ${plan.hostHandle}`))),
         h('tbody', {}, r.picks.map((p) => h('tr', {},
           h('td', {}, p.slot),
-          statusCell(ctx, plan, p.hostToMember, p.h2m, canSee),
-          statusCell(ctx, plan, p.memberToHost, p.m2h, canSee),
+          statusCell(ctx, plan, p.hostToMember, p.h2m, canSee, displayStatus(plan, p.h2m, delays, cardId(p.slot, 'h2m'), today)),
+          statusCell(ctx, plan, p.memberToHost, p.m2h, canSee, displayStatus(plan, p.m2h, delays, cardId(p.slot, 'm2h'), today)),
         ))),
       ),
       isHost ? h('div', { class: 'hp-row' },

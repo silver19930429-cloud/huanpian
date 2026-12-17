@@ -241,3 +241,41 @@ describe('寄信紀錄（只有伺服器能用）', () => {
     await assertFails(getDoc(doc(verified('host'), 'privates', 'amy')));
   });
 });
+
+describe('延期與可能遺失', () => {
+  const card = (slot, dir, from, to) => ({ slot, dir, from, to, status: 'sent', sentAt: '2026-11-01', sentPhotoId: null, receivedAt: null, receivedPhotoId: null, message: '' });
+  const delay = (slot, dir, from, count) => ({ slot, dir, from, count });
+  beforeEach(async () => {
+    await signupBatch(verified('amy'), 'amy', 'amy', ['A1']).commit();
+    await signupBatch(verified('bob'), 'bob', 'bob', ['A2']).commit();
+  });
+  it('寄件人可以延期 2 次，第 3 次不行', async () => {
+    const ref = doc(verified('amy'), 'plans', P, 'delays', 'A1-m2h');
+    await assertSucceeds(setDoc(ref, delay('A1', 'm2h', 'amy', 1)));
+    await assertSucceeds(setDoc(ref, delay('A1', 'm2h', 'amy', 2)));
+    await assertFails(setDoc(ref, delay('A1', 'm2h', 'amy', 3)));
+  });
+  it('不能一次跳兩格、不能替別人延', async () => {
+    await assertFails(setDoc(doc(verified('amy'), 'plans', P, 'delays', 'A1-m2h'), delay('A1', 'm2h', 'amy', 2)));
+    await assertFails(setDoc(doc(verified('bob'), 'plans', P, 'delays', 'A1-m2h'), delay('A1', 'm2h', 'bob', 1)));
+    await assertFails(setDoc(doc(verified('amy'), 'plans', P, 'delays', 'A1-h2m'), delay('A1', 'h2m', 'amy', 1)));
+    await assertSucceeds(setDoc(doc(verified('host'), 'plans', P, 'delays', 'A1-h2m'), delay('A1', 'h2m', 'host', 1)));
+  });
+  it('已經寄出就不能延', async () => {
+    await setDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-m2h'), card('A1', 'm2h', 'amy', 'host'));
+    await assertFails(setDoc(doc(verified('amy'), 'plans', P, 'delays', 'A1-m2h'), delay('A1', 'm2h', 'amy', 1)));
+  });
+  it('片友取消報名時可以清掉主揪對這個編號的延期', async () => {
+    await setDoc(doc(verified('host'), 'plans', P, 'delays', 'A1-h2m'), delay('A1', 'h2m', 'host', 1));
+    await assertSucceeds(deleteDoc(doc(verified('amy'), 'plans', P, 'delays', 'A1-h2m')));
+    await setDoc(doc(verified('host'), 'plans', P, 'delays', 'A2-h2m'), delay('A2', 'h2m', 'host', 1));
+    await assertFails(deleteDoc(doc(verified('amy'), 'plans', P, 'delays', 'A2-h2m')));
+  });
+  it('寄件人和收件人都能標記可能遺失，別人不行；之後還能回報收到', async () => {
+    await setDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-m2h'), card('A1', 'm2h', 'amy', 'host'));
+    await assertFails(updateDoc(doc(verified('bob'), 'plans', P, 'cards', 'A1-m2h'), { lost: true, lostAt: '2026-12-20' }));
+    await assertFails(updateDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-m2h'), { lost: true, lostAt: '2026-12-20', sentAt: '2026-12-19' }));
+    await assertSucceeds(updateDoc(doc(verified('host'), 'plans', P, 'cards', 'A1-m2h'), { lost: true, lostAt: '2026-12-20' }));
+    await assertSucceeds(updateDoc(doc(verified('host'), 'plans', P, 'cards', 'A1-m2h'), { status: 'received', receivedAt: '2026-12-25', receivedPhotoId: null, message: '' }));
+  });
+});

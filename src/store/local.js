@@ -151,6 +151,7 @@ export async function cancelSignup(id, uid) {
     delete p.slots[sid];
     delete p.cards[cardId(sid, 'h2m')];
     delete p.cards[cardId(sid, 'm2h')];
+    if (p.delays) { delete p.delays[cardId(sid, 'h2m')]; delete p.delays[cardId(sid, 'm2h')]; }
   });
   delete p.entries[uid];
   delete p.addresses[uid];
@@ -244,4 +245,33 @@ export async function getPhoto(id, photoId) {
   const p = load().plans[id];
   if (!p || !canSeePhotos(p, u.uid)) throw new Error('沒有權限看照片');
   return p.photos?.[photoId]?.dataUrl || null;
+}
+
+/** 延期紀錄 { [cardId]: { count } } */
+export async function listDelays(id) { return { ...(load().plans[id]?.delays || {}) }; }
+
+/** 寄件人把寄出期限延後 2 週（每張最多 2 次、寄出前才能延） */
+export async function extendDue(id, { slot, dir }) {
+  const u = me();
+  const db = load();
+  const p = db.plans[id];
+  const cid = cardId(slot, dir);
+  const { from } = cardParties(p, slot, dir);
+  if (from !== u.uid) throw new Error('只能延自己要寄的片');
+  if (p.cards?.[cid]) throw new Error('已經寄出了，不用延期');
+  p.delays ||= {};
+  const count = (p.delays[cid]?.count || 0) + 1;
+  if (count > 2) throw new Error('每張最多延期 2 次');
+  p.delays[cid] = { slot, dir, from, count };
+  save(db);
+}
+
+/** 寄出很久還沒收到：雙方都可以標記「可能遺失」 */
+export async function markLost(id, cid, date) {
+  const u = me();
+  const db = load();
+  const c = db.plans[id]?.cards?.[cid];
+  if (!c || c.status !== 'sent' || ![c.from, c.to].includes(u.uid)) throw new Error('不能標記');
+  c.lost = true; c.lostAt = date;
+  save(db);
 }

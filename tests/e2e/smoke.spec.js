@@ -244,3 +244,75 @@ test('email 通知設定可以關掉、存檔後還記得', async ({ page }) => 
   await expect(page.getByLabel('有人報名我開的計畫')).toBeChecked();
   await expect(page.getByLabel('地址', { exact: true })).toHaveValue('台南市片友路 9 號'); // 存通知不會洗掉地址
 });
+
+// 第 4 階段：延期、逾期、可能遺失
+test('延期、逾期、可能遺失', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  const switchTo = async (email) => {
+    await page.getByRole('button', { name: '換一個身分' }).click();
+    await loginAs(page, email);
+  };
+  // 直接改展示資料：把寄出期限、寄出日期往前調
+  const patchPlan = (fn) => page.evaluate((src) => {
+    const db = JSON.parse(localStorage.getItem('hp-demo-db'));
+    const id = location.hash.split('/p/')[1];
+    new Function('p', src)(db.plans[id]);
+    localStorage.setItem('hp-demo-db', JSON.stringify(db));
+  }, fn);
+
+  await page.goto('/?demo=1#/login');
+  await loginAs(page, 'host@example.com');
+  await setup(page, 'hostie', '台北市主揪路 1 號');
+  await page.getByRole('link', { name: '開新計畫' }).click();
+  await page.getByLabel('計畫名稱').fill('期限測試');
+  await page.locator('input[type=file]').setInputFiles(IMG);
+  await expect(page.locator('.hp-style__img img')).toBeVisible();
+  await page.getByRole('button', { name: '建立計畫' }).click();
+  await expect(page.getByRole('heading', { name: '期限測試' })).toBeVisible();
+  const planUrl = page.url();
+
+  await switchTo('amy@example.com');
+  await page.goto(planUrl);
+  await setup(page, 'amy', '新北市片友街 2 號');
+  await page.getByLabel(/A 款/).check();
+  await page.getByRole('button', { name: '確認報名' }).click();
+  await expect(page.getByRole('heading', { name: /你已報名/ })).toBeVisible();
+
+  // 寄出期限已經過了 → 逾期，可以延期 2 週
+  await patchPlan("p.sendBy = '2020-01-01';");
+  await page.reload();
+  await expect(page.locator('.hp-sendrow__due')).toContainText('逾期（期限 1/1）');
+  await expect(page.locator('.hp-overview__row .hp-status').nth(1)).toHaveText('逾期');
+  await shot(page, '14-overdue');
+  await page.getByRole('button', { name: '延期 2 週' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '延期' }).click();
+  await expect(page.locator('.hp-sendrow__due')).toContainText('逾期（期限 1/15）');
+  await page.getByRole('button', { name: '延期 2 週' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '延期' }).click();
+  await expect(page.locator('.hp-sendrow__due')).toContainText('已延期 2 次');
+  await expect(page.getByRole('button', { name: '延期 2 週' })).toHaveCount(0);
+
+  // 片友寄出；一個多月後主揪還沒收到 → 可以標記可能遺失
+  await page.getByLabel(/A1 寄給主揪/).check();
+  await page.getByRole('button', { name: '回報寄出（1 張）' }).click();
+  await expect(page.getByText('都寄出了，辛苦了！')).toBeVisible();
+  await expect(page.getByRole('button', { name: '標記可能遺失' })).toHaveCount(0); // 剛寄出還不能標
+  await patchPlan("p.cards['A1-m2h'].sentAt = '2020-01-01';");
+  await switchTo('host@example.com');
+  await page.goto(planUrl);
+  await page.locator('.hp-donelist li', { hasText: 'A1 來自 amy' }).getByRole('button', { name: '標記可能遺失' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '標記' }).click();
+  await expect(page.locator('.hp-donelist li', { hasText: 'A1 來自 amy' }).getByText('可能遺失')).toBeVisible();
+  await expect(page.locator('.hp-overview__row .hp-status').nth(1)).toHaveText(/可能遺失/);
+  await shot(page, '15-lost');
+  // 之後還是收到了
+  await page.locator('.hp-donelist li', { hasText: 'A1 來自 amy' }).getByRole('button', { name: '收到了' }).click();
+  await page.getByRole('button', { name: '確認收到' }).click();
+  await expect(page.locator('.hp-overview__row .hp-status').nth(1)).toHaveText(/已收到/);
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  expect(errors).toEqual([]);
+});

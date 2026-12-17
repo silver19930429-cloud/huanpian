@@ -98,19 +98,46 @@ service cloud.firestore {
             && d.dir in ['h2m', 'm2h']
             && d.from == (d.dir == 'h2m' ? plan().hostUid : slotOwner(d.slot))
             && d.to == (d.dir == 'h2m' ? slotOwner(d.slot) : plan().hostUid)
-            && d.keys().hasOnly(['slot', 'dir', 'from', 'to', 'status', 'sentAt', 'sentPhotoId', 'receivedAt', 'receivedPhotoId', 'message'])
+            && d.keys().hasOnly(['slot', 'dir', 'from', 'to', 'status', 'sentAt', 'sentPhotoId', 'receivedAt', 'receivedPhotoId', 'message', 'lost', 'lostAt'])
             && (!('message' in d) || (d.message is string && d.message.size() <= 300));
         }
         allow read: if true;
         allow create: if verified() && validCard(request.resource.data)
           && ((request.resource.data.status == 'sent' && request.auth.uid == request.resource.data.from)
               || (request.resource.data.status == 'received' && request.auth.uid == request.resource.data.to));
-        allow update: if verified() && request.auth.uid == resource.data.to
-          && resource.data.status == 'sent' && request.resource.data.status == 'received'
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'receivedAt', 'receivedPhotoId', 'message'])
-          && request.resource.data.message is string && request.resource.data.message.size() <= 300;
+        allow update: if verified() && resource.data.status == 'sent' && (
+          // 收件人回報收到
+          (request.auth.uid == resource.data.to && request.resource.data.status == 'received'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'receivedAt', 'receivedPhotoId', 'message'])
+            && request.resource.data.message is string && request.resource.data.message.size() <= 300)
+          // 雙方都可以標記「可能遺失」
+          || (request.auth.uid in [resource.data.from, resource.data.to]
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lost', 'lostAt'])
+            && request.resource.data.lost == true && request.resource.data.lostAt is string)
+        );
         // 寄件人可以撤回「已寄出」（還沒被收到前）；主揪移除片友時一起清掉
         allow delete: if signedIn() && ((request.auth.uid == resource.data.from && resource.data.status == 'sent') || isHost());
+      }
+
+      // 延期：寄件人在寄出前把期限延後 2 週，每張最多 2 次
+      match /delays/{cid} {
+        function sender(d) {
+          return d.dir == 'h2m' ? plan().hostUid
+            : get(/databases/$(database)/documents/plans/$(planId)/slots/$(d.slot)).data.uid;
+        }
+        allow read: if true;
+        allow create, update: if verified()
+          && cid == request.resource.data.slot + '-' + request.resource.data.dir
+          && request.resource.data.dir in ['h2m', 'm2h']
+          && request.resource.data.keys().hasOnly(['slot', 'dir', 'from', 'count'])
+          && request.resource.data.from == request.auth.uid
+          && request.auth.uid == sender(request.resource.data)
+          && request.resource.data.count == (resource == null ? 1 : resource.data.count + 1)
+          && request.resource.data.count <= 2
+          && !exists(/databases/$(database)/documents/plans/$(planId)/cards/$(cid));
+        // 主揪、寄件人、或這個編號的片友（取消報名時一起清掉）
+        allow delete: if isHost() || (signedIn() && (request.auth.uid == resource.data.from
+          || request.auth.uid == get(/databases/$(database)/documents/plans/$(planId)/slots/$(resource.data.slot)).data.uid));
       }
 
       // 寄出留底照、收到的照片：只給主揪和有報名的人看
