@@ -26,6 +26,7 @@ export async function renderPlan(main, ctx, id) {
 
   // ── 標題
   main.append(h('section', { class: 'hp-plan-head' },
+    h('span', { class: 'hp-eyebrow' }, '· Postcard swap ·'),
     h('span', { class: `hp-badge hp-badge--${state}` }, STATE_LABEL[state]),
     h('h1', {}, plan.title),
     h('p', { class: 'hp-muted' },

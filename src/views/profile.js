@@ -81,6 +81,7 @@ export async function renderProfile(main, ctx, params) {
   );
 
   main.append(
+    h('span', { class: 'hp-eyebrow' }, '· Profile ·'),
     h('h1', {}, '個人資料'),
     idSection,
     addrForm,
