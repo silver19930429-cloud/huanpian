@@ -37,10 +37,11 @@
 1. [Vercel](https://vercel.com/new) 匯入這個 repo，Framework 選 Vite（會自動偵測）。
 2. Settings → Environment Variables，新增下面四個，**Production 和 Preview 都要勾**：
    - `VITE_FIREBASE_API_KEY`
-   - `VITE_FIREBASE_AUTH_DOMAIN`
+   - `VITE_FIREBASE_AUTH_DOMAIN`：填**正式網址的網域**（例如 `huanpian.vercel.app`），不要填 `xxx.firebaseapp.com`。`vercel.json` 已經把 `/__/*` 轉到 Firebase，手機 Safari 用 Google 登入才不會跳到別的網域而失敗。
    - `VITE_FIREBASE_PROJECT_ID`
    - `VITE_FIREBASE_APP_ID`
 3. 改完環境變數要「Redeploy」才會生效。
+4. Google Cloud console →「API 和服務」→「憑證」→ Firebase 自動建立的「Web client」→「已授權的重新導向 URI」加上 `https://<正式網域>/__/auth/handler`，不然 Google 登入會出現 `redirect_uri_mismatch`。換網域時這三處（authDomain、授權網域、重新導向 URI）要一起改。
 
 ### 3. 寄 email（第 3 階段起需要）
 
