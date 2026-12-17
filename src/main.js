@@ -8,6 +8,7 @@ import { renderLogin, renderVerify } from './views/auth.js';
 import { renderProfile } from './views/profile.js';
 import { renderNewPlan } from './views/planNew.js';
 import { renderPlan } from './views/plan.js';
+import { handleAddHomeParam } from './a2h.js';
 
 const app = document.getElementById('app');
 let user = null;
@@ -87,3 +88,4 @@ store.onAuth(async (u) => {
   route();
 });
 window.addEventListener('hashchange', route);
+handleAddHomeParam();

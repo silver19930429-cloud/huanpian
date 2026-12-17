@@ -252,6 +252,18 @@ a.hp-social:hover { text-decoration: underline; }
 .hp-cell-extra .hp-linkbtn { padding: 0; font-size: .8rem; text-align: left; }
 .hp-cell-msg { margin: 0; font-size: .8rem; color: var(--ink-muted); overflow-wrap: anywhere; }
 
+/* 加到裝置主畫面 */
+.hp-a2h h2 { margin-top: 0; }
+.hp-a2h__app { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-2) 0; }
+.hp-a2h__app img { width: 56px; height: 56px; border-radius: var(--radius-card); border: 1px solid var(--line); flex: none; }
+.hp-a2h__app p { margin: 2px 0 0; }
+.hp-a2h__steps { list-style: none; margin: var(--space-3) 0; padding: 0; display: grid; gap: var(--space-2); counter-reset: a2h; }
+.hp-a2h__steps li { display: grid; grid-template-columns: 32px 1fr; gap: var(--space-3); align-items: center; background: var(--blush); border-radius: var(--radius-card); padding: var(--space-2) var(--space-3); counter-increment: a2h; line-height: 1.6; }
+.hp-a2h__steps li::before { content: counter(a2h); width: 32px; height: 32px; border-radius: 50%; background: var(--leaf); color: #fff; font-weight: 700; display: grid; place-items: center; }
+.hp-a2h__ic { display: inline-block; width: 22px; height: 22px; vertical-align: -5px; margin: 0 2px; color: var(--leaf); }
+.hp-a2h__key { display: inline-block; border: 1px solid var(--line); background: var(--paper); border-radius: var(--radius-paper); padding: 0 8px; font-weight: 700; white-space: nowrap; }
+.hp-a2h-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.hp-a2h-card p { margin: 0; }
 
 /* font 簡寫會把數字樣式重設回古典數字，所以最後再統一設一次等高數字 */
 h1, h2, strong, .hp-id, .hp-logo, .hp-style__code, .hp-steps li::before, .hp-seal,
