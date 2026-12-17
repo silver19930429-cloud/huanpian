@@ -90,6 +90,13 @@ export async function claimHandle(handle) {
   b.set(doc(db, 'profiles', u.uid), { handle, createdAt: serverTimestamp() });
   try { await b.commit(); } catch { throw new Error('這個 ID 已經有人用了'); }
 }
+export async function saveSocials(socials) {
+  await updateDoc(doc(db, 'profiles', me().uid), { socials });
+}
+export async function getProfiles(uids) {
+  const list = await Promise.all([...new Set(uids)].map(async (id) => [id, await getProfile(id)]));
+  return Object.fromEntries(list);
+}
 export async function getPrivate() {
   const s = await getDoc(doc(db, 'privates', me().uid));
   return s.exists() ? s.data() : null;

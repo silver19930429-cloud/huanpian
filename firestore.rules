@@ -18,13 +18,17 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.handle.lower() == key;
     }
 
-    // 公開個人頁：只有 ID。設定後不能改。
+    // 公開個人頁：ID（設定後不能改）＋使用者自己選擇公開的社群帳號
     match /profiles/{uid} {
       allow read: if true;
       allow create: if verified() && isMe(uid)
         && request.resource.data.keys().hasOnly(['handle', 'createdAt'])
         && validHandle(request.resource.data.handle)
         && getAfter(/databases/$(database)/documents/handles/$(request.resource.data.handle.lower())).data.uid == uid;
+      // ID 不能改；社群帳號可以隨時改（使用者自己選擇公開）
+      allow update: if verified() && isMe(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['socials'])
+        && request.resource.data.socials is list && request.resource.data.socials.size() <= 8;
     }
 
     // 個人預設地址：只有本人

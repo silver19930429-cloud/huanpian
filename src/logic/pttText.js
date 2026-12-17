@@ -20,3 +20,14 @@ export function pttPostText(plan, url) {
   lines.push('不用推文報數，也不用站內信給地址～');
   return lines.join('\n');
 }
+
+// IG、Threads、FB 等一般社群用的短版分享文字
+export function socialShareText(plan, url) {
+  const styles = plan.styles.map((s) => `${s.code} 款 ${s.quantity} 張`).join('、');
+  const lines = [`【明信片交換】${plan.title}`];
+  lines.push(`提供 ${styles}`);
+  lines.push(plan.signupCloseDate ? `報名到 ${fmtDate(plan.signupCloseDate)}，${fmtDate(plan.sendBy)} 前寄出` : `額滿為止，${fmtDate(plan.sendBy)} 前寄出`);
+  if (plan.rejects) lines.push(`婉拒：${plan.rejects.replace(/\s+/g, ' ')}`);
+  lines.push('', `報名、地址、收寄回報都在這裡：${url}`);
+  return lines.join('\n');
+}

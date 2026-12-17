@@ -4,6 +4,8 @@ import {
 } from '../logic/slots.js';
 import { pttPostText } from '../logic/pttText.js';
 import { addressInputs, requireSetup } from './profile.js';
+import { socialChips } from './socials.js';
+import { socialShareText } from '../logic/pttText.js';
 
 const STATE_LABEL = { open: '報名中', full: '額滿', closed: '已截止' };
 
@@ -17,6 +19,7 @@ export async function renderPlan(main, ctx, id) {
   const [images, slots, entries] = await Promise.all([
     store.getPlanImages(id), store.listSlots(id), store.listEntries(id),
   ]);
+  const profiles = await store.getProfiles([plan.hostUid, ...entries.map((e) => e.uid)]);
   const uid = ctx.user?.uid;
   const isHost = uid === plan.hostUid;
   const myEntry = entries.find((e) => e.uid === uid);
@@ -29,8 +32,8 @@ export async function renderPlan(main, ctx, id) {
     h('span', { class: 'hp-eyebrow' }, '· Postcard swap ·'),
     h('span', { class: `hp-badge hp-badge--${state}` }, STATE_LABEL[state]),
     h('h1', {}, plan.title),
+    h('p', { class: 'hp-host' }, `主揪 ${plan.hostHandle}`, socialChips(profiles[plan.hostUid]?.socials)),
     h('p', { class: 'hp-muted' },
-      `主揪 ${plan.hostHandle}`, ' · ',
       plan.signupCloseDate ? `報名到 ${fmtDate(plan.signupCloseDate)}` : '額滿為止', ' · ',
       `${fmtDate(plan.sendBy)} 前寄出`),
   ));
@@ -65,13 +68,13 @@ export async function renderPlan(main, ctx, id) {
   else if (state !== 'open') action.append(h('p', {}, state === 'full' ? '已經額滿了，下次早點來！' : '報名已截止。'));
   else if (!ctx.user) {
     action.append(
-      h('p', {}, '登入後就能報名，不用推文報數、也不用站內信給地址。'),
+      h('p', {}, '登入後就能報名，不用留言報數、也不用私訊給地址。'),
       h('a', { class: 'hp-btn hp-btn--primary', href: `#/login?next=${encodeURIComponent(`/p/${id}`)}` }, '登入後報名'),
     );
   } else await signupForm(action, ctx, plan, remain);
 
   // ── 總表
-  main.append(overviewTable(ctx, plan, entries, isHost));
+  main.append(overviewTable(ctx, plan, entries, isHost, profiles));
 }
 
 async function signupForm(box, ctx, plan, remain) {
@@ -133,18 +136,35 @@ async function joinedBox(box, ctx, plan, entry) {
 }
 
 async function hostTools(box, ctx, plan, planUrl) {
-  const text = pttPostText(plan, planUrl);
+  const formats = {
+    social: { label: '一般社群（IG、Threads…）', text: socialShareText(plan, planUrl) },
+    ptt: { label: 'PTT 發文', text: pttPostText(plan, planUrl) },
+  };
+  let current = 'social';
+  const area = h('textarea', { class: 'hp-ptt', readOnly: true, rows: 8 }, formats[current].text);
+  const tabs = h('div', { class: 'hp-segment', role: 'tablist' });
+  const drawTabs = () => tabs.replaceChildren(...Object.entries(formats).map(([k, f]) => h('button', {
+    type: 'button', role: 'tab', class: `hp-segment__btn${k === current ? ' is-active' : ''}`, 'aria-selected': String(k === current),
+    onclick: () => { current = k; area.value = f.text; drawTabs(); },
+  }, f.label)));
+  drawTabs();
+  const canShare = typeof navigator.share === 'function';
   box.append(
     h('h2', {}, '主揪工具'),
-    h('p', {}, '把下面這段貼到 PTT 發文，片友點連結就能報名：'),
-    h('textarea', { class: 'hp-ptt', readOnly: true, rows: 8 }, text),
+    h('p', {}, '把計畫分享到你的社群，片友點連結就能報名：'),
+    tabs,
+    area,
     h('div', { class: 'hp-row' },
       h('button', {
         class: 'hp-btn hp-btn--primary',
         onclick: async () => {
-          try { await navigator.clipboard.writeText(text); toast('已複製'); } catch { toast('請手動選取複製', 'error'); }
+          try { await navigator.clipboard.writeText(area.value); toast('已複製'); } catch { toast('請手動選取複製', 'error'); }
         },
-      }, '複製 PTT 文字'),
+      }, '複製文字'),
+      canShare ? h('button', {
+        class: 'hp-btn',
+        onclick: () => navigator.share({ title: plan.title, text: area.value }).catch(() => {}),
+      }, '分享…') : null,
       h('button', {
         class: 'hp-btn',
         onclick: async () => {
@@ -165,12 +185,12 @@ function addressCard(title, a) {
   );
 }
 
-function overviewTable(ctx, plan, entries, isHost) {
+function overviewTable(ctx, plan, entries, isHost, profiles) {
   const rows = buildOverview(entries);
   const section = h('section', { class: 'hp-card' }, h('h2', {}, `收寄總表（${rows.length} 人）`));
   if (!rows.length) {
     section.append(h('p', { class: 'hp-empty' }, isHost
-      ? '還沒有人報名。把上面的文字貼到 PTT，片友就會來囉！'
+      ? '還沒有人報名。把上面的文字分享到 PTT 或你的社群，片友就會來囉！'
       : '還沒有人報名，搶頭香吧！'));
     return section;
   }
@@ -179,7 +199,7 @@ function overviewTable(ctx, plan, entries, isHost) {
     const addrSlot = h('div');
     list.append(h('li', { class: 'hp-overview__row' },
       h('div', { class: 'hp-overview__who' },
-        h('strong', {}, r.handle), r.raincoat ? h('span', { class: 'hp-tag' }, '雨衣') : null,
+        h('strong', {}, r.handle), socialChips(profiles[r.uid]?.socials), r.raincoat ? h('span', { class: 'hp-tag' }, '雨衣') : null,
         r.uid === ctx.user?.uid ? h('span', { class: 'hp-tag hp-tag--me' }, '我') : null),
       h('table', { class: 'hp-overview__cards' },
         h('thead', {}, h('tr', {}, h('th', {}, '編號'), h('th', {}, `${plan.hostHandle} → ${r.handle}`), h('th', {}, `${r.handle} → ${plan.hostHandle}`))),

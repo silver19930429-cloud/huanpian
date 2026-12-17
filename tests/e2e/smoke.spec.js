@@ -22,7 +22,7 @@ async function setup(page, handle, addressLine) {
   await page.getByLabel('收件人姓名').fill(`${handle} 本人`);
   await page.getByLabel('郵遞區號').fill('100');
   await page.getByLabel('地址', { exact: true }).fill(addressLine);
-  await page.getByRole('button', { name: '儲存' }).click();
+  await page.getByRole('button', { name: '儲存收件資料' }).click();
 }
 
 test('主揪開團、片友報名、互看地址、總表', async ({ page }) => {
@@ -33,7 +33,7 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
 
   // 首頁（沒登入）
   await page.goto('/?demo=1#/');
-  await expect(page.getByRole('heading', { name: '明信片交換，不用再翻推文' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '明信片交換，不用再翻留言' })).toBeVisible();
   await shot(page, '01-home');
 
   // 主揪登入 → 設定 ID 與地址
@@ -57,6 +57,8 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
   await expect(page.getByRole('heading', { name: '聖誕換片' })).toBeVisible();
   await expect(page.locator('.hp-badge')).toHaveText('報名中');
   await expect(page.locator('.hp-remain')).toHaveText('剩 2 / 2 張');
+  await expect(page.locator('.hp-ptt')).toHaveValue(/A 款 2 張/); // 預設是一般社群格式
+  await page.getByRole('tab', { name: 'PTT 發文' }).click();
   await expect(page.locator('.hp-ptt')).toHaveValue(/A1~A2/);
   await expect(page.getByText('還沒有人報名。')).toBeVisible();
   await shot(page, '05-plan-host-empty');
@@ -69,6 +71,16 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
   await expect(page.getByRole('heading', { name: '第一步：設定你的 ID' })).toBeVisible(); // 還沒設定就先帶去設定
   await setup(page, 'amy', '新北市板橋區片友街 2 號');
   await expect(page.getByRole('heading', { name: '報名' })).toBeVisible();
+
+  // 留下社群帳號
+  await page.getByRole('link', { name: 'amy' }).click();
+  await page.getByRole('button', { name: '＋ 新增社群帳號' }).click();
+  await page.getByLabel('平台').selectOption('instagram');
+  await page.getByLabel('帳號', { exact: true }).fill('https://www.instagram.com/amy.cards/');
+  await page.getByRole('button', { name: '儲存社群帳號' }).click();
+  await expect(page.getByRole('link', { name: 'Instagram：amy.cards' })).toBeVisible();
+  await shot(page, '06a-profile-socials');
+  await page.goto(planUrl);
   await shot(page, '06-plan-signup');
   await page.getByLabel(/A 款/).check();
   await page.getByRole('button', { name: '確認報名' }).click();
@@ -76,6 +88,8 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
   await expect(page.getByText('台北市中正區主揪路 1 號')).toBeVisible(); // 片友看得到主揪地址
   await expect(page.locator('.hp-remain')).toHaveText('剩 1 / 2 張');
   await expect(page.locator('.hp-overview__row')).toHaveCount(1);
+  await expect(page.locator('.hp-overview__row').getByRole('link', { name: 'Instagram：amy.cards' }))
+    .toHaveAttribute('href', 'https://www.instagram.com/amy.cards');
   await expect(page.locator('.hp-overview__row .hp-status')).toHaveText(['待寄出', '待寄出']);
   await shot(page, '07-plan-joined');
 

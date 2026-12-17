@@ -59,6 +59,13 @@ describe('ID', () => {
     b.set(doc(db, 'profiles', 'carl'), { handle: 'amy' });
     await assertFails(b.commit());
   });
+  it('可以改自己的社群帳號，不能改別人的', async () => {
+    await assertSucceeds(updateDoc(doc(verified('amy'), 'profiles', 'amy'), { socials: [{ platform: 'instagram', handle: 'amy' }] }));
+    await assertFails(updateDoc(doc(verified('bob'), 'profiles', 'amy'), { socials: [] }));
+  });
+  it('改社群帳號時不能順便改 ID', async () => {
+    await assertFails(updateDoc(doc(verified('amy'), 'profiles', 'amy'), { socials: [], handle: 'amy2' }));
+  });
   it('ID 設定後不能改', async () => {
     await assertFails(setDoc(doc(verified('amy'), 'profiles', 'amy'), { handle: 'amy2' }));
   });
