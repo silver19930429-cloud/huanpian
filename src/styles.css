@@ -127,21 +127,23 @@ legend { font-weight: 700; margin-bottom: var(--space-1); }
 
 /* 首頁：明信片封面 */
 .hp-hero { position: relative; overflow: hidden; margin: var(--space-4) 0; padding: var(--space-5) var(--space-4); border-radius: var(--radius-card); background: var(--paper); border: 1px solid var(--line); }
-.hp-hero__letter { position: absolute; right: 14px; top: 14px; width: 92px; height: auto; transform: rotate(6deg); filter: drop-shadow(0 6px 12px rgba(59, 47, 44, .14)); }
-@media (min-width: 600px) { .hp-hero__letter { width: 128px; right: 28px; top: 22px; } }
-.hp-hero__letter .l-sheet { fill: #fff; stroke: var(--line); stroke-width: 1.5; }
-.hp-hero__letter .l-band { fill: var(--sage-soft); }
-.hp-hero__letter .l-stamp { fill: var(--paper); stroke: var(--kraft); stroke-width: 1.5; stroke-dasharray: 2 2; }
-.hp-hero__letter .l-stamp-dot { fill: var(--peach); }
-.hp-hero__letter .l-rule { stroke: var(--line); stroke-width: 1; }
-.hp-hero__letter .l-ink { fill: none; stroke: var(--ink-muted); stroke-width: 1.4; stroke-linecap: round; }
-.hp-hero__letter .l-fold { fill: var(--peach); }
-.hp-hero__letter .l-seal { fill: var(--coral); }
-.hp-hero__letter .l-heart { fill: var(--paper); }
-.hp-hero > *:not(.hp-hero__letter) { position: relative; }
+/* 信紙外框：白紙、橫線、左邊一條邊線、右下摺角（只用 tokens，不用漸層） */
+.hp-letter { background-color: #fff; border: 1px solid var(--line); border-top: 10px solid var(--sage-soft); border-radius: var(--radius-paper); box-shadow: var(--shadow-card); padding-left: calc(var(--space-4) + 14px); padding-bottom: var(--space-6);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='32'%3E%3Cline x1='0' x2='8' y1='31.5' y2='31.5' stroke='%23e2d3cc' stroke-width='1'/%3E%3C/svg%3E");
+  background-position: 0 0; padding-top: 32px; padding-bottom: 32px; line-height: 32px; }
+/* 字都寫在橫線上：每一行 32px */
+.hp-letter > * { margin: 0 0 32px; line-height: 32px; }
+.hp-letter > *:last-child { margin-bottom: 0; }
+.hp-letter .hp-script { margin: 0; font-size: 1.75rem; line-height: 32px; }
+.hp-letter h1 { font-size: 1.75rem; line-height: 32px; margin: 0 0 32px; }
+.hp-letter .hp-steps { gap: 0; }
+.hp-letter .hp-steps li { min-height: 32px; align-items: flex-start; line-height: 32px; }
+.hp-letter .hp-steps li::before { width: 26px; height: 26px; margin-top: 3px; font-size: .85rem; flex: none; }
+.hp-letter .hp-row { min-height: 64px; align-content: center; margin-top: -8px; }
+.hp-letter::before { content: ''; position: absolute; top: 0; bottom: 0; left: 18px; border-left: 2px solid var(--peach); }
+.hp-letter::after { content: ''; position: absolute; right: 0; bottom: 0; width: 36px; height: 36px; background: var(--peach); clip-path: polygon(0 0, 0 100%, 100% 0); }
+.hp-hero > * { position: relative; }
 .hp-hero h1 { max-width: 12em; }
-.hp-hero .hp-script, .hp-hero h1 { padding-right: 96px; }
-@media (min-width: 600px) { .hp-hero .hp-script, .hp-hero h1 { padding-right: 150px; } }
 .hp-steps { list-style: none; padding: 0; margin: var(--space-4) 0 var(--space-5); display: grid; gap: var(--space-3); counter-reset: hp-step; }
 .hp-steps li { display: flex; align-items: center; gap: var(--space-3); counter-increment: hp-step; }
 .hp-steps li::before { content: counter(hp-step); }
