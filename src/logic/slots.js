@@ -73,11 +73,20 @@ export function compareSlotIds(a, b) {
   return pa.code === pb.code ? pa.n - pb.n : pa.code.localeCompare(pb.code);
 }
 
+/** 一張片的代號：編號＋方向。h2m＝主揪寄給片友，m2h＝片友寄給主揪 */
+export function cardId(slot, dir) { return `${slot}-${dir}`; }
+
+/** 卡片狀態：沒有紀錄就是待寄出 */
+export function cardStatus(cards, slot, dir) {
+  return cards[cardId(slot, dir)]?.status || 'pending';
+}
+
 /**
  * 總表：每位片友一列；每個編號兩個方向（主揪→片友、片友→主揪）。
- * 第 1 階只有「待寄出」，第 2 階會加上已寄出／已收到。
+ * @param entries 報名名單
+ * @param cards { [cardId]: { status, sentAt, receivedAt, ... } }
  */
-export function buildOverview(entries) {
+export function buildOverview(entries, cards = {}) {
   return [...entries]
     .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
     .map((e) => ({
@@ -86,10 +95,53 @@ export function buildOverview(entries) {
       raincoat: !!e.raincoat,
       picks: [...e.picks].sort(compareSlotIds).map((slot) => ({
         slot,
-        hostToMember: 'pending',
-        memberToHost: 'pending',
+        hostToMember: cardStatus(cards, slot, 'h2m'),
+        memberToHost: cardStatus(cards, slot, 'm2h'),
+        h2m: cards[cardId(slot, 'h2m')] || null,
+        m2h: cards[cardId(slot, 'm2h')] || null,
       })),
     }));
+}
+
+/**
+ * 某人在這個計畫的待辦：要寄的、要收的。
+ * 主揪：每個編號寄一張給片友、收一張。片友：自己的編號各寄一張給主揪、收一張。
+ */
+export function myCards(plan, entries, cards, uid) {
+  const out = [];
+  for (const e of entries) {
+    const isHost = uid === plan.hostUid;
+    if (!isHost && e.uid !== uid) continue;
+    for (const slot of [...e.picks].sort(compareSlotIds)) {
+      const sendDir = isHost ? 'h2m' : 'm2h';
+      const recvDir = isHost ? 'm2h' : 'h2m';
+      const peer = isHost ? { uid: e.uid, handle: e.handle, raincoat: !!e.raincoat } : { uid: plan.hostUid, handle: plan.hostHandle, raincoat: false };
+      out.push({ kind: 'send', id: cardId(slot, sendDir), slot, dir: sendDir, peer, raincoat: isHost && !!e.raincoat, card: cards[cardId(slot, sendDir)] || null, status: cardStatus(cards, slot, sendDir) });
+      out.push({ kind: 'receive', id: cardId(slot, recvDir), slot, dir: recvDir, peer, card: cards[cardId(slot, recvDir)] || null, status: cardStatus(cards, slot, recvDir) });
+    }
+  }
+  return {
+    toSend: out.filter((c) => c.kind === 'send' && c.status === 'pending'),
+    sent: out.filter((c) => c.kind === 'send' && c.status !== 'pending'),
+    toReceive: out.filter((c) => c.kind === 'receive' && c.status !== 'received'),
+    received: out.filter((c) => c.kind === 'receive' && c.status === 'received'),
+  };
+}
+
+/** 整個計畫的進度：共幾張、寄出幾張、收到幾張 */
+export function planProgress(entries, cards) {
+  const total = entries.reduce((n, e) => n + e.picks.length * 2, 0);
+  const vals = Object.values(cards);
+  return {
+    total,
+    sent: vals.filter((c) => c.status === 'sent' || c.status === 'received').length,
+    received: vals.filter((c) => c.status === 'received').length,
+  };
+}
+
+/** 片友能不能取消報名：還沒有任何一張寄出或收到才可以 */
+export function canCancel(entry, cards) {
+  return !entry.picks.some((slot) => cards[cardId(slot, 'h2m')] || cards[cardId(slot, 'm2h')]);
 }
 
 export const STATUS_LABEL = { pending: '待寄出', sent: '已寄出', received: '已收到' };

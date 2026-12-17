@@ -1,0 +1,170 @@
+// 第 2 階段：寄出／收到回報（我要寄的、我要收的）與照片。
+import { h, field, toast, fmtDate, todayStr, compressImage, askConfirm } from '../ui.js';
+import { myCards, planProgress, STATUS_LABEL } from '../logic/slots.js';
+
+/** 選一張照片（選填）：回傳 { el, read() → dataUrl|null } */
+function photoPicker(label = '附一張照片（選填）') {
+  let data = null;
+  const preview = h('div', { class: 'hp-photo-pick__preview' });
+  const name = h('span', { class: 'hp-muted' }, '還沒選');
+  const input = h('input', {
+    type: 'file', accept: 'image/*', class: 'hp-sr-only',
+    onchange: async () => {
+      const f = input.files?.[0];
+      data = null; preview.replaceChildren(); name.textContent = f ? f.name : '還沒選';
+      if (!f) return;
+      try {
+        data = await compressImage(f);
+        preview.append(h('img', { src: data, alt: '照片預覽' }));
+      } catch (err) { toast(err.message, 'error'); input.value = ''; }
+    },
+  });
+  const f = field(label, input);
+  f.append(h('div', { class: 'hp-row' },
+    h('label', { class: 'hp-btn hp-btn--small', for: input.id }, '選照片'), name));
+  return { el: h('div', { class: 'hp-photo-pick' }, f, preview), read: () => data };
+}
+
+/** 「看照片」按鈕：按了才去拿（照片只給主揪和有報名的人） */
+export function photoButton(ctx, planId, photoId, label = '看照片') {
+  if (!photoId) return null;
+  const slot = h('span');
+  const btn = h('button', {
+    type: 'button', class: 'hp-linkbtn',
+    onclick: async () => {
+      btn.disabled = true;
+      try {
+        const url = await ctx.store.getPhoto(planId, photoId);
+        btn.remove();
+        slot.replaceChildren(url
+          ? h('img', { class: 'hp-photo', src: url, alt: '明信片照片', loading: 'lazy' })
+          : h('span', { class: 'hp-muted' }, '照片不見了'));
+      } catch (err) { toast(err.message, 'error'); btn.disabled = false; }
+    },
+  }, label);
+  return h('span', { class: 'hp-photo-slot' }, btn, slot);
+}
+
+/** 我的收寄：主揪與片友都看得到自己的待辦 */
+export function myCardsPanel(ctx, plan, entries, cards) {
+  const uid = ctx.user?.uid;
+  const mine = myCards(plan, entries, cards, uid);
+  const prog = planProgress(entries, cards);
+  const section = h('section', { class: 'hp-card hp-mycards' },
+    h('h2', {}, '我的收寄'),
+    entries.length ? h('p', { class: 'hp-muted', 'data-testid': 'progress' },
+      `整個計畫共 ${prog.total} 張：已寄出 ${prog.sent} 張、已收到 ${prog.received} 張`) : null,
+  );
+  if (!entries.length) {
+    section.append(h('p', { class: 'hp-empty' }, '有人報名之後，要寄、要收的片會列在這裡。'));
+    return section;
+  }
+  section.append(sendBlock(ctx, plan, mine), receiveBlock(ctx, plan, mine));
+  return section;
+}
+
+function peerText(c) { return c.dir === 'h2m' && c.kind === 'send' ? `寄給 ${c.peer.handle}` : c.kind === 'send' ? `寄給主揪 ${c.peer.handle}` : `來自 ${c.peer.handle}`; }
+
+function sendBlock(ctx, plan, { toSend, sent }) {
+  const box = h('div', { class: 'hp-mycards__block' }, h('h3', {}, `我要寄的（${toSend.length} 張待寄）`));
+  if (!toSend.length) {
+    box.append(h('p', { class: 'hp-empty' }, sent.length ? '都寄出了，辛苦了！' : '目前沒有要寄的片。'));
+  } else {
+    const checks = toSend.map((c) => {
+      const cb = h('input', { type: 'checkbox', value: c.id, onchange: () => sync() });
+      return { c, cb, el: h('label', { class: 'hp-check' }, cb,
+        h('span', {}, h('strong', {}, c.slot), ` ${peerText(c)}`),
+        c.raincoat ? h('span', { class: 'hp-tag' }, '雨衣') : null) };
+    });
+    const all = h('input', { type: 'checkbox', onchange: () => { checks.forEach((x) => { x.cb.checked = all.checked; }); sync(); } });
+    const date = h('input', { type: 'date', value: todayStr(), max: todayStr() });
+    const photo = photoPicker('附一張寄出的照片（選填，勾選的片共用一張）');
+    const submit = h('button', { type: 'submit', class: 'hp-btn hp-btn--primary hp-btn--block', disabled: true }, '回報寄出');
+    function sync() {
+      const n = checks.filter((x) => x.cb.checked).length;
+      all.checked = n === checks.length;
+      submit.disabled = n === 0;
+      submit.textContent = n ? `回報寄出（${n} 張）` : '回報寄出';
+    }
+    box.append(h('form', {
+      class: 'hp-form',
+      onsubmit: async (e) => {
+        e.preventDefault();
+        const items = checks.filter((x) => x.cb.checked).map((x) => ({ slot: x.c.slot, dir: x.c.dir }));
+        if (!items.length) return;
+        submit.disabled = true;
+        try {
+          await ctx.store.markSent(plan.id, items, { date: date.value || todayStr(), photo: photo.read() });
+          toast(`已回報寄出 ${items.length} 張`);
+          ctx.rerender();
+        } catch (err) { toast(err.message, 'error'); submit.disabled = false; }
+      },
+    },
+      checks.length > 1 ? h('label', { class: 'hp-check hp-check--all' }, all, '全選') : null,
+      h('div', { class: 'hp-checklist' }, checks.map((x) => x.el)),
+      field('寄出日期', date),
+      photo.el,
+      submit,
+    ));
+  }
+  if (sent.length) {
+    box.append(h('ul', { class: 'hp-donelist' }, sent.map((c) => h('li', {},
+      h('span', {}, h('strong', {}, c.slot), ` ${peerText(c)}`),
+      h('span', { class: `hp-status hp-status--${c.status}` }, `${STATUS_LABEL[c.status]} ${fmtDate(c.status === 'received' ? c.card.receivedAt : c.card.sentAt)}`),
+      c.status === 'sent' ? h('button', {
+        type: 'button', class: 'hp-linkbtn',
+        onclick: async () => {
+          if (!(await askConfirm(`撤回 ${c.slot} 的寄出回報？`, '撤回'))) return;
+          try { await ctx.store.undoSent(plan.id, c.id); toast('已撤回'); ctx.rerender(); } catch (err) { toast(err.message, 'error'); }
+        },
+      }, '撤回') : null,
+    ))));
+  }
+  return box;
+}
+
+function receiveBlock(ctx, plan, { toReceive, received }) {
+  const box = h('div', { class: 'hp-mycards__block' }, h('h3', {}, `我要收的（${toReceive.length} 張還沒收到）`));
+  if (!toReceive.length) {
+    box.append(h('p', { class: 'hp-empty' }, received.length ? '全部收到了！' : '目前沒有要收的片。'));
+  } else {
+    box.append(h('ul', { class: 'hp-donelist' }, toReceive.map((c) => {
+      const formSlot = h('div', { class: 'hp-donelist__form' });
+      const openBtn = h('button', {
+        type: 'button', class: 'hp-btn hp-btn--small',
+        onclick: () => { openBtn.remove(); formSlot.append(receiveForm(ctx, plan, c)); },
+      }, '收到了');
+      return h('li', {},
+        h('span', {}, h('strong', {}, c.slot), ` ${peerText(c)}`),
+        h('span', { class: `hp-status hp-status--${c.status}` }, c.status === 'sent' ? `對方 ${fmtDate(c.card.sentAt)} 寄出` : '對方還沒寄'),
+        openBtn, formSlot);
+    })));
+  }
+  if (received.length) {
+    box.append(h('ul', { class: 'hp-donelist' }, received.map((c) => h('li', {},
+      h('span', {}, h('strong', {}, c.slot), ` ${peerText(c)}`),
+      h('span', { class: 'hp-status hp-status--received' }, `已收到 ${fmtDate(c.card.receivedAt)}`),
+      photoButton(ctx, plan.id, c.card.receivedPhotoId),
+    ))));
+  }
+  return box;
+}
+
+function receiveForm(ctx, plan, c) {
+  const date = h('input', { type: 'date', value: todayStr(), max: todayStr() });
+  const photo = photoPicker('拍一張收到的明信片（選填）');
+  const msg = h('textarea', { rows: 2, maxLength: 300, placeholder: `想跟 ${c.peer.handle} 說的話（選填）` });
+  const submit = h('button', { type: 'submit', class: 'hp-btn hp-btn--primary hp-btn--block' }, '確認收到');
+  return h('form', {
+    class: 'hp-form',
+    onsubmit: async (e) => {
+      e.preventDefault();
+      submit.disabled = true;
+      try {
+        await ctx.store.markReceived(plan.id, { slot: c.slot, dir: c.dir }, { date: date.value || todayStr(), photo: photo.read(), message: msg.value.trim() });
+        toast(`${c.slot} 已回報收到`);
+        ctx.rerender();
+      } catch (err) { toast(err.message, 'error'); submit.disabled = false; }
+    },
+  }, field('收到日期', date), photo.el, field('留言', msg), submit);
+}

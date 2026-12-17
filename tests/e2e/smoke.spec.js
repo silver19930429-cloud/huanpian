@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 const IMG = fileURLToPath(new URL('./fixtures/postcard.jpg', import.meta.url));
 const SHOTS = process.env.SHOTS_DIR;
 const shot = async (page, name) => {
+  if (SHOTS) await page.evaluate(() => document.fonts.ready);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-${name}.png`, fullPage: true });
 };
 
@@ -136,4 +137,95 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
 test('找不到計畫時有說明，不是空白', async ({ page }) => {
   await page.goto('/?demo=1#/p/nope');
   await expect(page.getByText('找不到這個計畫')).toBeVisible();
+});
+
+// 第 2 階段：批次回報寄出、拍照、回報收到、撤回、不能自己取消
+test('寄出／收到回報', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  const switchTo = async (email) => {
+    await page.getByRole('button', { name: '換一個身分' }).click();
+    await loginAs(page, email);
+  };
+
+  await page.goto('/?demo=1#/login');
+  await loginAs(page, 'host@example.com');
+  await setup(page, 'hostie', '台北市中正區主揪路 1 號');
+  await page.getByRole('link', { name: '開新計畫' }).click();
+  await page.getByLabel('計畫名稱').fill('寄收測試');
+  await page.locator('input[type=file]').setInputFiles(IMG);
+  await expect(page.locator('.hp-style__img img')).toBeVisible();
+  await page.getByLabel('數量').fill('3');
+  await page.getByRole('button', { name: '建立計畫' }).click();
+  await expect(page.getByRole('heading', { name: '寄收測試' })).toBeVisible();
+  await expect(page.getByText('有人報名之後，要寄、要收的片會列在這裡。')).toBeVisible();
+  const planUrl = page.url();
+
+  for (const [email, handle, line] of [['amy@example.com', 'amy', '新北市片友街 2 號'], ['bob@example.com', 'bob', '台中市片友路 3 號']]) {
+    await switchTo(email);
+    await page.goto(planUrl);
+    await setup(page, handle, line);
+    await page.getByLabel(/A 款/).check();
+    await page.getByRole('button', { name: '確認報名' }).click();
+    await expect(page.getByRole('heading', { name: /你已報名/ })).toBeVisible();
+  }
+
+  // 主揪：全選兩張一起回報寄出，附一張照片
+  await switchTo('host@example.com');
+  await page.goto(planUrl);
+  await expect(page.getByRole('heading', { name: '我要寄的（2 張待寄）' })).toBeVisible();
+  await page.getByLabel('全選').check();
+  await expect(page.getByRole('button', { name: '回報寄出（2 張）' })).toBeEnabled();
+  await page.getByLabel(/附一張寄出的照片/).setInputFiles(IMG);
+  await expect(page.locator('.hp-photo-pick__preview img')).toBeVisible();
+  await shot(page, '10-host-send');
+  await page.getByRole('button', { name: '回報寄出（2 張）' }).click();
+  await expect(page.getByText('都寄出了，辛苦了！')).toBeVisible();
+  await expect(page.getByTestId('progress')).toHaveText('整個計畫共 4 張：已寄出 2 張、已收到 0 張');
+
+  // 撤回一張再重寄
+  await page.locator('.hp-donelist li', { hasText: 'A2' }).getByRole('button', { name: '撤回' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '撤回' }).click();
+  await expect(page.getByRole('heading', { name: '我要寄的（1 張待寄）' })).toBeVisible();
+  await page.getByLabel(/A2 寄給 bob/).check();
+  await page.getByRole('button', { name: '回報寄出（1 張）' }).click();
+  await expect(page.getByText('都寄出了，辛苦了！')).toBeVisible();
+
+  // amy：看到主揪寄出了，回報收到（照片＋留言），也回報自己寄出
+  await switchTo('amy@example.com');
+  await page.goto(planUrl);
+  await expect(page.locator('.hp-mycards').getByText(/對方 \d+\/\d+ 寄出/)).toBeVisible();
+  await page.getByRole('button', { name: '收到了' }).click();
+  await page.getByLabel(/拍一張收到的明信片/).setInputFiles(IMG);
+  await page.getByLabel('留言').fill('好漂亮，謝謝！');
+  await shot(page, '11-member-receive');
+  await page.getByRole('button', { name: '確認收到' }).click();
+  await expect(page.getByText('全部收到了！')).toBeVisible();
+  await page.getByLabel(/A1 寄給主揪 hostie/).check();
+  await page.getByRole('button', { name: '回報寄出（1 張）' }).click();
+  await expect(page.getByText('已經開始寄收，不能自己取消報名')).toBeVisible();
+  await expect(page.getByRole('button', { name: '取消報名' })).toHaveCount(0);
+
+  // 主揪：收到 amy 的片；總表顯示狀態與照片
+  await switchTo('host@example.com');
+  await page.goto(planUrl);
+  await page.locator('.hp-donelist li', { hasText: 'A1 來自 amy' }).getByRole('button', { name: '收到了' }).click();
+  await page.getByRole('button', { name: '確認收到' }).click();
+  await expect(page.getByTestId('progress')).toHaveText('整個計畫共 4 張：已寄出 3 張、已收到 2 張');
+  const amyRow = page.locator('.hp-overview__row', { hasText: 'amy' });
+  await expect(amyRow.locator('.hp-status')).toHaveText([/已收到/, /已收到/]);
+  await expect(amyRow.getByText('「好漂亮，謝謝！」')).toBeVisible();
+  await amyRow.getByRole('button', { name: '收到照片' }).click();
+  await expect(amyRow.locator('img.hp-photo')).toBeVisible();
+  await shot(page, '12-host-overview');
+
+  // 路人看不到照片按鈕
+  await switchTo('carl@example.com');
+  await page.goto(planUrl);
+  await expect(page.getByRole('button', { name: /照片/ })).toHaveCount(0);
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  expect(errors).toEqual([]);
 });

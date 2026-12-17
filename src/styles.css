@@ -194,7 +194,7 @@ legend { font-weight: 700; margin-bottom: var(--space-1); }
 .hp-overview__cards td { padding: 4px; border-top: 1px solid var(--line); }
 .hp-tag { font-size: .75rem; padding: 1px 10px; border-radius: var(--radius-oval); background: var(--blush); color: var(--ink-muted); border: 1px solid var(--line); }
 .hp-tag--me { background: var(--sage-soft); color: var(--leaf); border-color: transparent; }
-.hp-status { display: inline-block; padding: 1px 10px; border-radius: var(--radius-oval); font-size: .8rem; white-space: nowrap; }
+.hp-status { display: inline-block; padding: 1px 10px; border-radius: var(--radius-oval); font-size: .8rem; }
 .hp-status--pending { background: var(--peach); color: var(--ink); }
 .hp-status--sent { background: var(--sage-soft); color: var(--leaf); }
 .hp-status--received { background: var(--sage); color: var(--ink); }
@@ -227,6 +227,31 @@ a.hp-social:hover { text-decoration: underline; }
 .hp-dialog::backdrop { background: rgba(59, 47, 44, .4); }
 .hp-dialog__actions { justify-content: flex-end; margin-bottom: 0; }
 .hp-btn--danger { background: var(--coral-ink); border-color: var(--coral-ink); color: #fff; font-weight: 700; }
+
+/* 第 2 階：我的收寄 */
+.hp-sr-only, .hp-field input.hp-sr-only { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.hp-photo-pick .hp-row { margin: 0; }
+.hp-mycards { display: grid; gap: var(--space-3); }
+.hp-mycards h2 { margin-bottom: 0; }
+.hp-mycards__block { border-top: 1px dashed var(--line); padding-top: var(--space-3); }
+.hp-mycards__block h3 { margin: 0 0 var(--space-2); }
+.hp-checklist { display: grid; border: 1px solid var(--line); border-radius: var(--radius-card); background: #fff; padding: var(--space-1) var(--space-3); }
+.hp-checklist .hp-check + .hp-check { border-top: 1px solid var(--line); }
+.hp-check--all { font-weight: 700; }
+.hp-donelist { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: grid; gap: var(--space-2); }
+.hp-donelist li { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-card); background: #fff; }
+.hp-donelist li > span:first-child { flex: 1 1 8em; min-width: 0; overflow-wrap: anywhere; }
+.hp-donelist .hp-linkbtn { padding: 0; }
+.hp-donelist__form { flex-basis: 100%; }
+.hp-donelist__form:empty { display: none; }
+.hp-btn--small { min-height: 36px; padding: 4px 14px; font-size: .9rem; }
+.hp-photo-pick__preview img, .hp-photo { display: block; max-width: 100%; max-height: 240px; border-radius: var(--radius-paper); border: 1px solid var(--line); margin-top: var(--space-2); }
+.hp-photo-slot { flex-basis: 100%; }
+.hp-photo-slot:has(> .hp-linkbtn) { flex-basis: auto; }
+.hp-cell-extra { display: grid; gap: 2px; margin-top: 4px; }
+.hp-cell-extra .hp-linkbtn { padding: 0; font-size: .8rem; text-align: left; }
+.hp-cell-msg { margin: 0; font-size: .8rem; color: var(--ink-muted); overflow-wrap: anywhere; }
+
 
 /* font 簡寫會把數字樣式重設回古典數字，所以最後再統一設一次等高數字 */
 h1, h2, strong, .hp-id, .hp-logo, .hp-style__code, .hp-steps li::before, .hp-seal,

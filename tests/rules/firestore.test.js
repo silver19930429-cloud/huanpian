@@ -173,3 +173,60 @@ describe('計畫', () => {
     await assertFails(setDoc(doc(verified('amy'), 'plans', 'p3'), { title: 'x', hostUid: 'bob', hostHandle: 'bob', closed: false, styles: [{ code: 'A', quantity: 1 }] }));
   });
 });
+
+describe('寄出／收到', () => {
+  const card = (slot, dir, from, to, extra = {}) => ({
+    slot, dir, from, to, status: 'sent', sentAt: '2026-12-18', sentPhotoId: null, receivedAt: null, receivedPhotoId: null, message: '', ...extra,
+  });
+  beforeEach(async () => {
+    await signupBatch(verified('amy'), 'amy', 'amy', ['A1']).commit();
+    await signupBatch(verified('bob'), 'bob', 'bob', ['A2']).commit();
+  });
+  it('主揪回報寄給片友', async () => {
+    await assertSucceeds(setDoc(doc(verified('host'), 'plans', P, 'cards', 'A1-h2m'), card('A1', 'h2m', 'host', 'amy')));
+  });
+  it('片友回報寄給主揪', async () => {
+    await assertSucceeds(setDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-m2h'), card('A1', 'm2h', 'amy', 'host')));
+  });
+  it('不能替別人回報寄出', async () => {
+    await assertFails(setDoc(doc(verified('bob'), 'plans', P, 'cards', 'A1-m2h'), card('A1', 'm2h', 'amy', 'host')));
+  });
+  it('收件人不能寫錯（A1 是 amy 的，不能寄給 bob）', async () => {
+    await assertFails(setDoc(doc(verified('host'), 'plans', P, 'cards', 'A1-h2m'), card('A1', 'h2m', 'host', 'bob')));
+  });
+  it('代號要對得上編號和方向', async () => {
+    await assertFails(setDoc(doc(verified('host'), 'plans', P, 'cards', 'A2-h2m'), card('A1', 'h2m', 'host', 'amy')));
+  });
+  it('收件人回報收到；寄件人不能替對方按收到', async () => {
+    await setDoc(doc(verified('host'), 'plans', P, 'cards', 'A1-h2m'), card('A1', 'h2m', 'host', 'amy'));
+    const recv = { status: 'received', receivedAt: '2026-12-20', receivedPhotoId: null, message: '謝謝！' };
+    await assertFails(updateDoc(doc(verified('host'), 'plans', P, 'cards', 'A1-h2m'), recv));
+    await assertSucceeds(updateDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-h2m'), recv));
+  });
+  it('寄件人還沒按寄出，收件人也可以直接回報收到', async () => {
+    await assertSucceeds(setDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-h2m'),
+      card('A1', 'h2m', 'host', 'amy', { status: 'received', sentAt: null, receivedAt: '2026-12-20' })));
+  });
+  it('收到之後不能再改', async () => {
+    await setDoc(doc(verified('host'), 'plans', P, 'cards', 'A1-h2m'), card('A1', 'h2m', 'host', 'amy'));
+    await updateDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-h2m'), { status: 'received', receivedAt: '2026-12-20', receivedPhotoId: null, message: '' });
+    await assertFails(updateDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-h2m'), { message: '改' }));
+  });
+  it('寄件人可以撤回「已寄出」，收到後就不能撤回', async () => {
+    await setDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-m2h'), card('A1', 'm2h', 'amy', 'host'));
+    await assertSucceeds(deleteDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-m2h')));
+    await setDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-m2h'), card('A1', 'm2h', 'amy', 'host'));
+    await updateDoc(doc(verified('host'), 'plans', P, 'cards', 'A1-m2h'), { status: 'received', receivedAt: '2026-12-20', receivedPhotoId: null, message: '' });
+    await assertFails(deleteDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-m2h')));
+  });
+  it('照片只給主揪和有報名的人看', async () => {
+    await assertSucceeds(setDoc(doc(verified('amy'), 'plans', P, 'photos', 'p1'), { uid: 'amy', dataUrl: 'data:x' }));
+    await assertSucceeds(getDoc(doc(verified('host'), 'plans', P, 'photos', 'p1')));
+    await assertSucceeds(getDoc(doc(verified('bob'), 'plans', P, 'photos', 'p1')));
+    await assertFails(getDoc(doc(verified('carl'), 'plans', P, 'photos', 'p1')));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'plans', P, 'photos', 'p1')));
+  });
+  it('沒報名的人不能上傳照片', async () => {
+    await assertFails(setDoc(doc(verified('carl'), 'plans', P, 'photos', 'p2'), { uid: 'carl', dataUrl: 'data:x' }));
+  });
+});

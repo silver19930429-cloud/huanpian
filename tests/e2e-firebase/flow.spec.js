@@ -86,5 +86,35 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   await page.getByRole('dialog').getByRole('button', { name: '取消報名' }).click();
   await expect(page.locator('.hp-badge')).toHaveText('報名中');
 
+  // 第 2 階段：重新報名 → 片友回報寄出（附照片）→ 不能再自己取消
+  await page.getByLabel(/A 款/).check();
+  await page.getByRole('button', { name: '確認報名' }).click();
+  await expect(page.getByRole('heading', { name: '你已報名：A1' })).toBeVisible();
+  await page.getByLabel(/A1 寄給主揪/).check();
+  await page.getByLabel(/附一張寄出的照片/).setInputFiles(IMG);
+  await expect(page.locator('.hp-photo-pick__preview img')).toBeVisible();
+  await page.getByRole('button', { name: '回報寄出（1 張）' }).click();
+  await expect(page.getByText('都寄出了，辛苦了！')).toBeVisible();
+  await expect(page.getByRole('button', { name: '取消報名' })).toHaveCount(0);
+
+  // 主揪：回報收到（留言）、回報寄出；看得到片友的寄出照片
+  await page.getByRole('link', { name: `amy_${run}` }).click();
+  await page.getByRole('button', { name: '登出' }).click();
+  await expect(page.getByRole('heading', { name: '明信片交換，不用再翻留言' })).toBeVisible();
+  await page.goto(`/#/login?next=${encodeURIComponent('/p/' + planUrl.split('/p/')[1])}`);
+  await page.getByLabel('Email').fill(`host-${run}@example.com`);
+  await page.getByLabel('密碼').fill('secret123');
+  await page.locator('form').getByRole('button', { name: '登入' }).click();
+  await expect(page.getByRole('heading', { name: '模擬器換片' })).toBeVisible();
+  await page.getByRole('button', { name: '收到了' }).click();
+  await page.getByLabel('留言').fill('收到囉');
+  await page.getByRole('button', { name: '確認收到' }).click();
+  await expect(page.getByText('全部收到了！')).toBeVisible();
+  await page.getByLabel(/A1 寄給 amy/).check();
+  await page.getByRole('button', { name: '回報寄出（1 張）' }).click();
+  await expect(page.getByTestId('progress')).toHaveText('整個計畫共 2 張：已寄出 2 張、已收到 1 張');
+  await page.getByRole('button', { name: '寄出照片' }).click();
+  await expect(page.locator('img.hp-photo')).toBeVisible();
+
   expect(errors).toEqual([]);
 });

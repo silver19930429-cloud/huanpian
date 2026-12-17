@@ -8,11 +8,11 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, setDoc, collection, query, where,
-  writeBatch, updateDoc, serverTimestamp, orderBy,
+  writeBatch, updateDoc, serverTimestamp, orderBy, deleteDoc,
 } from 'firebase/firestore';
 import { connectAuthEmulator } from 'firebase/auth';
 import { firebaseConfig } from '../config.js';
-import { lowestFreeNumber, signupState, parseSlotId } from '../logic/slots.js';
+import { lowestFreeNumber, signupState, parseSlotId, cardId, canCancel } from '../logic/slots.js';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -188,8 +188,14 @@ export async function signup(id, { styles, raincoat, address, note }) {
 export async function cancelSignup(id, uid) {
   const entry = await getDoc(doc(db, 'plans', id, 'entries', uid));
   if (!entry.exists()) return;
+  const cards = await listCards(id);
+  const self = uid === me().uid;
+  if (self && !canCancel(entry.data(), cards)) throw new Error('已經有寄出或收到的紀錄，不能取消報名，請聯絡主揪');
   const b = writeBatch(db);
-  for (const sid of entry.data().picks) b.delete(doc(db, 'plans', id, 'slots', sid));
+  for (const sid of entry.data().picks) {
+    b.delete(doc(db, 'plans', id, 'slots', sid));
+    for (const dir of ['h2m', 'm2h']) if (cards[cardId(sid, dir)]) b.delete(doc(db, 'plans', id, 'cards', cardId(sid, dir)));
+  }
   b.delete(doc(db, 'plans', id, 'entries', uid));
   b.delete(doc(db, 'plans', id, 'addresses', uid));
   if (uid === me().uid) b.delete(doc(db, 'users', uid, 'joined', id));
@@ -220,4 +226,73 @@ export async function listJoined(uid) {
   // 被主揪移除或已刪除的計畫不顯示
   const checks = await Promise.all(plans.map((p) => p && getDoc(doc(db, 'plans', p.id, 'entries', uid))));
   return plans.filter((p, i) => p && checks[i]?.exists());
+}
+
+// ── 寄出／收到 ──
+async function cardParties(id, slot, dir) {
+  const [plan, slotDoc] = await Promise.all([getPlan(id), getDoc(doc(db, 'plans', id, 'slots', slot))]);
+  if (!slotDoc.exists()) throw new Error(`找不到編號 ${slot}`);
+  const owner = slotDoc.data().uid;
+  return dir === 'h2m' ? { from: plan.hostUid, to: owner } : { from: owner, to: plan.hostUid };
+}
+
+export async function listCards(id) {
+  const s = await getDocs(collection(db, 'plans', id, 'cards'));
+  const out = {};
+  s.forEach((d) => { out[d.id] = d.data(); });
+  return out;
+}
+
+export async function markSent(id, items, { date, photo }) {
+  const u = me();
+  const b = writeBatch(db);
+  let photoId = null;
+  if (photo) {
+    const ref = doc(collection(db, 'plans', id, 'photos'));
+    photoId = ref.id;
+    b.set(ref, { uid: u.uid, dataUrl: photo });
+  }
+  for (const it of items) {
+    const { from, to } = await cardParties(id, it.slot, it.dir);
+    if (from !== u.uid) throw new Error('只能回報自己寄出的片');
+    b.set(doc(db, 'plans', id, 'cards', cardId(it.slot, it.dir)), {
+      slot: it.slot, dir: it.dir, from, to, status: 'sent', sentAt: date, sentPhotoId: photoId,
+      receivedAt: null, receivedPhotoId: null, message: '',
+    });
+  }
+  try { await b.commit(); } catch { throw new Error('回報失敗，可能有一張已經回報過了，請重新整理'); }
+}
+
+export async function undoSent(id, cid) {
+  try { await deleteDoc(doc(db, 'plans', id, 'cards', cid)); } catch { throw new Error('不能撤回（對方可能已經回報收到了）'); }
+}
+
+export async function markReceived(id, item, { date, photo, message }) {
+  const u = me();
+  const cid = cardId(item.slot, item.dir);
+  const ref = doc(db, 'plans', id, 'cards', cid);
+  const prev = await getDoc(ref);
+  const b = writeBatch(db);
+  let photoId = null;
+  if (photo) {
+    const pref = doc(collection(db, 'plans', id, 'photos'));
+    photoId = pref.id;
+    b.set(pref, { uid: u.uid, dataUrl: photo });
+  }
+  const recv = { status: 'received', receivedAt: date, receivedPhotoId: photoId, message: message || '' };
+  if (prev.exists()) {
+    b.update(ref, recv);
+  } else {
+    const { from, to } = await cardParties(id, item.slot, item.dir);
+    if (to !== u.uid) throw new Error('只能回報寄給自己的片');
+    b.set(ref, { slot: item.slot, dir: item.dir, from, to, sentAt: null, sentPhotoId: null, ...recv });
+  }
+  try { await b.commit(); } catch { throw new Error('回報失敗，請重新整理再試一次'); }
+}
+
+export async function getPhoto(id, photoId) {
+  try {
+    const s = await getDoc(doc(db, 'plans', id, 'photos', photoId));
+    return s.exists() ? s.data().dataUrl : null;
+  } catch { throw new Error('沒有權限看照片'); }
 }

@@ -1,6 +1,6 @@
 // 展示模式：所有資料存在這台瀏覽器的 localStorage，不連任何伺服器。
 // 用途：預覽網址、自動測試、還沒設定 Firebase 前先試玩。
-import { lowestFreeNumber, signupState } from '../logic/slots.js';
+import { lowestFreeNumber, signupState, cardId, canCancel } from '../logic/slots.js';
 
 const KEY = 'hp-demo-db';
 const empty = () => ({ users: {}, session: null, profiles: {}, handles: {}, privates: {}, plans: {} });
@@ -102,7 +102,7 @@ export async function createPlan(plan, images) {
 }
 const strip = (p) => {
   if (!p) return null;
-  const { images, slots, entries, addresses, ...rest } = p;
+  const { images, slots, entries, addresses, cards, photos, ...rest } = p;
   return rest;
 };
 export async function getPlan(id) { return strip(load().plans[id]); }
@@ -142,7 +142,13 @@ export async function cancelSignup(id, uid) {
   const p = db.plans[id];
   if (!p?.entries[uid]) return;
   if (u.uid !== uid && u.uid !== p.hostUid) throw new Error('沒有權限');
-  p.entries[uid].picks.forEach((sid) => delete p.slots[sid]);
+  p.cards ||= {};
+  if (u.uid === uid && !canCancel(p.entries[uid], p.cards)) throw new Error('已經有寄出或收到的紀錄，不能取消報名，請聯絡主揪');
+  p.entries[uid].picks.forEach((sid) => {
+    delete p.slots[sid];
+    delete p.cards[cardId(sid, 'h2m')];
+    delete p.cards[cardId(sid, 'm2h')];
+  });
   delete p.entries[uid];
   delete p.addresses[uid];
   save(db);
@@ -173,4 +179,66 @@ export async function listHosting(uid) {
 export async function listJoined(uid) {
   return Object.values(load().plans).filter((p) => p.entries[uid]).map(strip)
     .sort((a, b) => b.createdAt - a.createdAt);
+}
+
+// ── 寄出／收到 ──
+function cardParties(p, slot, dir) {
+  const owner = p.slots[slot];
+  if (!owner) throw new Error(`找不到編號 ${slot}`);
+  return dir === 'h2m' ? { from: p.hostUid, to: owner } : { from: owner, to: p.hostUid };
+}
+function canSeePhotos(p, uid) { return uid === p.hostUid || !!p.entries[uid]; }
+
+export async function listCards(id) { return { ...(load().plans[id]?.cards || {}) }; }
+
+export async function markSent(id, items, { date, photo }) {
+  const u = me();
+  const db = load();
+  const p = db.plans[id];
+  p.cards ||= {}; p.photos ||= {};
+  let photoId = null;
+  if (photo) { photoId = 'ph_' + Math.random().toString(36).slice(2, 10); p.photos[photoId] = { uid: u.uid, dataUrl: photo }; }
+  for (const it of items) {
+    const { from, to } = cardParties(p, it.slot, it.dir);
+    if (from !== u.uid) throw new Error('只能回報自己寄出的片');
+    if (p.cards[cardId(it.slot, it.dir)]) throw new Error(`${it.slot} 已經回報過了`);
+    p.cards[cardId(it.slot, it.dir)] = { slot: it.slot, dir: it.dir, from, to, status: 'sent', sentAt: date, sentPhotoId: photoId, receivedAt: null, receivedPhotoId: null, message: '' };
+  }
+  save(db);
+}
+
+export async function undoSent(id, cid) {
+  const u = me();
+  const db = load();
+  const c = db.plans[id]?.cards?.[cid];
+  if (!c || c.from !== u.uid || c.status !== 'sent') throw new Error('不能撤回');
+  delete db.plans[id].cards[cid];
+  save(db);
+}
+
+export async function markReceived(id, item, { date, photo, message }) {
+  const u = me();
+  const db = load();
+  const p = db.plans[id];
+  p.cards ||= {}; p.photos ||= {};
+  const cid = cardId(item.slot, item.dir);
+  const { from, to } = cardParties(p, item.slot, item.dir);
+  if (to !== u.uid) throw new Error('只能回報寄給自己的片');
+  const prev = p.cards[cid];
+  if (prev?.status === 'received') throw new Error('已經回報收到了');
+  let photoId = null;
+  if (photo) { photoId = 'ph_' + Math.random().toString(36).slice(2, 10); p.photos[photoId] = { uid: u.uid, dataUrl: photo }; }
+  p.cards[cid] = {
+    slot: item.slot, dir: item.dir, from, to, sentAt: prev?.sentAt || null, sentPhotoId: prev?.sentPhotoId || null,
+    status: 'received', receivedAt: date, receivedPhotoId: photoId, message: message || '',
+  };
+  save(db);
+}
+
+/** 照片只給主揪和有報名的人看 */
+export async function getPhoto(id, photoId) {
+  const u = me();
+  const p = load().plans[id];
+  if (!p || !canSeePhotos(p, u.uid)) throw new Error('沒有權限看照片');
+  return p.photos?.[photoId]?.dataUrl || null;
 }
