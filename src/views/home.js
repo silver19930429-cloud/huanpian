@@ -12,7 +12,7 @@ export async function renderHome(main, ctx) {
         h('li', {}, '主揪開計畫，把連結分享到 PTT、IG、Threads 等社群'),
         h('li', {}, '片友點連結報名，自動拿到編號'),
         h('li', {}, '雙方看得到對方地址，寄出'),
-        h('li', {}, '收到後拍照回報（下一版）'),
+        h('li', {}, '寄出、收到都勾一下，拍照回報'),
       ),
       h('a', { class: 'hp-btn hp-btn--primary', href: '#/login' }, '登入開始'),
     ));

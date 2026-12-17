@@ -89,6 +89,39 @@ service cloud.firestore {
         allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isHost());
       }
 
+      // 每張片的寄出／收到紀錄。代號例如 A3-h2m（主揪寄給片友）、A3-m2h（片友寄給主揪）
+      // 狀態公開（總表要用）；寄件人回報寄出，收件人回報收到
+      match /cards/{cid} {
+        function slotOwner(slot) { return get(/databases/$(database)/documents/plans/$(planId)/slots/$(slot)).data.uid; }
+        function validCard(d) {
+          return cid == d.slot + '-' + d.dir
+            && d.dir in ['h2m', 'm2h']
+            && d.from == (d.dir == 'h2m' ? plan().hostUid : slotOwner(d.slot))
+            && d.to == (d.dir == 'h2m' ? slotOwner(d.slot) : plan().hostUid)
+            && d.keys().hasOnly(['slot', 'dir', 'from', 'to', 'status', 'sentAt', 'sentPhotoId', 'receivedAt', 'receivedPhotoId', 'message'])
+            && (!('message' in d) || (d.message is string && d.message.size() <= 300));
+        }
+        allow read: if true;
+        allow create: if verified() && validCard(request.resource.data)
+          && ((request.resource.data.status == 'sent' && request.auth.uid == request.resource.data.from)
+              || (request.resource.data.status == 'received' && request.auth.uid == request.resource.data.to));
+        allow update: if verified() && request.auth.uid == resource.data.to
+          && resource.data.status == 'sent' && request.resource.data.status == 'received'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'receivedAt', 'receivedPhotoId', 'message'])
+          && request.resource.data.message is string && request.resource.data.message.size() <= 300;
+        // 寄件人可以撤回「已寄出」（還沒被收到前）；主揪移除片友時一起清掉
+        allow delete: if signedIn() && ((request.auth.uid == resource.data.from && resource.data.status == 'sent') || isHost());
+      }
+
+      // 寄出留底照、收到的照片：只給主揪和有報名的人看
+      match /photos/{photoId} {
+        allow read: if isHost() || (signedIn() && hasEntry(request.auth.uid));
+        allow create: if verified() && request.resource.data.uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['uid', 'dataUrl'])
+          && request.resource.data.dataUrl is string && request.resource.data.dataUrl.size() < 900000
+          && (isHost() || hasEntry(request.auth.uid));
+      }
+
       // 收件地址：本人、主揪可看；主揪的地址給有報名的人看
       match /addresses/{uid} {
         allow read: if isMe(uid) || isHost()

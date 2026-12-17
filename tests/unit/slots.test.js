@@ -95,3 +95,48 @@ describe('一般社群分享文字', () => {
     expect(t).toContain('https://example.com/#/p/x');
   });
 });
+
+import { cardId, myCards, planProgress, canCancel } from '../../src/logic/slots.js';
+describe('寄出／收到', () => {
+  const plan = { hostUid: 'h', hostHandle: 'host' };
+  const entries = [
+    { uid: 'a', handle: 'amy', picks: ['A1', 'B1'], raincoat: true, createdAt: 1 },
+    { uid: 'b', handle: 'bob', picks: ['A2'], createdAt: 2 },
+  ];
+  const cards = {
+    'A1-h2m': { status: 'received', sentAt: '2026-12-18', receivedAt: '2026-12-20' },
+    'A1-m2h': { status: 'sent', sentAt: '2026-12-19' },
+  };
+  it('卡片代號', () => expect(cardId('A1', 'h2m')).toBe('A1-h2m'));
+  it('總表狀態依卡片紀錄', () => {
+    const rows = buildOverview(entries, cards);
+    expect(rows[0].picks[0]).toMatchObject({ slot: 'A1', hostToMember: 'received', memberToHost: 'sent' });
+    expect(rows[0].picks[1]).toMatchObject({ slot: 'B1', hostToMember: 'pending', memberToHost: 'pending' });
+  });
+  it('主揪的待辦：每位片友的每個編號都要寄、都要收', () => {
+    const m = myCards(plan, entries, cards, 'h');
+    expect(m.toSend.map((c) => c.id)).toEqual(['B1-h2m', 'A2-h2m']);
+    expect(m.sent.map((c) => c.id)).toEqual(['A1-h2m']);
+    expect(m.toReceive.map((c) => c.id)).toEqual(['A1-m2h', 'B1-m2h', 'A2-m2h']);
+    expect(m.toSend[0]).toMatchObject({ peer: { uid: 'a', handle: 'amy' }, raincoat: true });
+  });
+  it('片友的待辦只有自己的編號', () => {
+    const m = myCards(plan, entries, cards, 'a');
+    expect(m.toSend.map((c) => c.id)).toEqual(['B1-m2h']);
+    expect(m.sent.map((c) => c.id)).toEqual(['A1-m2h']);
+    expect(m.received.map((c) => c.id)).toEqual(['A1-h2m']);
+    expect(m.toReceive.map((c) => c.id)).toEqual(['B1-h2m']);
+    expect(m.toSend[0].peer).toEqual({ uid: 'h', handle: 'host', raincoat: false });
+  });
+  it('沒參加的人沒有待辦', () => {
+    const m = myCards(plan, entries, cards, 'zzz');
+    expect(m.toSend.length + m.toReceive.length).toBe(0);
+  });
+  it('進度：已收到也算已寄出', () => {
+    expect(planProgress(entries, cards)).toEqual({ total: 6, sent: 2, received: 1 });
+  });
+  it('有寄出紀錄就不能取消報名', () => {
+    expect(canCancel(entries[0], cards)).toBe(false);
+    expect(canCancel(entries[1], cards)).toBe(true);
+  });
+});

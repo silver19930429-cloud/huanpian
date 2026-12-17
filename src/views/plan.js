@@ -1,7 +1,8 @@
 import { h, field, toast, fmtDate, askConfirm } from '../ui.js';
 import {
-  remainingByStyle, signupState, buildOverview, STATUS_LABEL,
+  remainingByStyle, signupState, buildOverview, canCancel, STATUS_LABEL,
 } from '../logic/slots.js';
+import { myCardsPanel, photoButton } from './cards.js';
 import { pttPostText } from '../logic/pttText.js';
 import { addressInputs, requireSetup } from './profile.js';
 import { socialChips } from './socials.js';
@@ -16,8 +17,8 @@ export async function renderPlan(main, ctx, id) {
     main.append(h('div', { class: 'hp-card hp-empty' }, '找不到這個計畫，可能連結打錯了。'));
     return;
   }
-  const [images, slots, entries] = await Promise.all([
-    store.getPlanImages(id), store.listSlots(id), store.listEntries(id),
+  const [images, slots, entries, cards] = await Promise.all([
+    store.getPlanImages(id), store.listSlots(id), store.listEntries(id), store.listCards(id),
   ]);
   const profiles = await store.getProfiles([plan.hostUid, ...entries.map((e) => e.uid)]);
   const uid = ctx.user?.uid;
@@ -64,7 +65,7 @@ export async function renderPlan(main, ctx, id) {
   const action = h('section', { class: 'hp-card hp-action' });
   main.append(action);
   if (isHost) await hostTools(action, ctx, plan, planUrl);
-  else if (myEntry) await joinedBox(action, ctx, plan, myEntry);
+  else if (myEntry) await joinedBox(action, ctx, plan, myEntry, cards);
   else if (state !== 'open') action.append(h('p', {}, state === 'full' ? '已經額滿了，下次早點來！' : '報名已截止。'));
   else if (!ctx.user) {
     action.append(
@@ -73,8 +74,11 @@ export async function renderPlan(main, ctx, id) {
     );
   } else await signupForm(action, ctx, plan, remain);
 
+  // ── 我的收寄（主揪與已報名的片友）
+  if (isHost || myEntry) main.append(myCardsPanel(ctx, plan, entries, cards));
+
   // ── 總表
-  main.append(overviewTable(ctx, plan, entries, isHost, profiles));
+  main.append(overviewTable(ctx, plan, entries, cards, isHost || !!myEntry, isHost, profiles));
 }
 
 async function signupForm(box, ctx, plan, remain) {
@@ -117,14 +121,14 @@ async function signupForm(box, ctx, plan, remain) {
   ));
 }
 
-async function joinedBox(box, ctx, plan, entry) {
+async function joinedBox(box, ctx, plan, entry, cards) {
   let hostAddr = null;
   try { hostAddr = await ctx.store.getAddress(plan.id, plan.hostUid); } catch { /* 沒權限就不顯示 */ }
   box.append(
     h('h2', {}, `你已報名：${entry.picks.join('、')}`),
     h('p', {}, `請在 ${fmtDate(plan.sendBy)} 前寄 ${entry.picks.length} 張給主揪 ${plan.hostHandle}。`),
     hostAddr ? addressCard('主揪的收件資料', hostAddr) : null,
-    h('button', {
+    !canCancel(entry, cards) ? h('p', { class: 'hp-muted' }, '已經開始寄收，不能自己取消報名；有狀況請聯絡主揪。') : h('button', {
       class: 'hp-linkbtn hp-linkbtn--danger',
       onclick: async () => {
         if (!(await askConfirm('確定要取消報名嗎？你的編號會讓給下一位。', '取消報名'))) return;
@@ -185,8 +189,21 @@ function addressCard(title, a) {
   );
 }
 
-function overviewTable(ctx, plan, entries, isHost, profiles) {
-  const rows = buildOverview(entries);
+/** 總表一格：狀態＋日期；參與者可以看照片與留言 */
+function statusCell(ctx, plan, status, card, canSee) {
+  const date = status === 'received' ? card?.receivedAt : status === 'sent' ? card?.sentAt : null;
+  return h('td', {},
+    h('span', { class: `hp-status hp-status--${status}` }, STATUS_LABEL[status], date ? ` ${fmtDate(date)}` : ''),
+    canSee && card ? h('div', { class: 'hp-cell-extra' },
+      card.message ? h('p', { class: 'hp-cell-msg' }, `「${card.message}」`) : null,
+      photoButton(ctx, plan.id, card.receivedPhotoId, '收到照片'),
+      photoButton(ctx, plan.id, card.sentPhotoId, '寄出照片'),
+    ) : null,
+  );
+}
+
+function overviewTable(ctx, plan, entries, cards, canSee, isHost, profiles) {
+  const rows = buildOverview(entries, cards);
   const section = h('section', { class: 'hp-card' }, h('h2', {}, `收寄總表（${rows.length} 人）`));
   if (!rows.length) {
     section.append(h('p', { class: 'hp-empty' }, isHost
@@ -205,8 +222,8 @@ function overviewTable(ctx, plan, entries, isHost, profiles) {
         h('thead', {}, h('tr', {}, h('th', {}, '編號'), h('th', {}, `${plan.hostHandle} → ${r.handle}`), h('th', {}, `${r.handle} → ${plan.hostHandle}`))),
         h('tbody', {}, r.picks.map((p) => h('tr', {},
           h('td', {}, p.slot),
-          h('td', {}, h('span', { class: `hp-status hp-status--${p.hostToMember}` }, STATUS_LABEL[p.hostToMember])),
-          h('td', {}, h('span', { class: `hp-status hp-status--${p.memberToHost}` }, STATUS_LABEL[p.memberToHost])),
+          statusCell(ctx, plan, p.hostToMember, p.h2m, canSee),
+          statusCell(ctx, plan, p.memberToHost, p.m2h, canSee),
         ))),
       ),
       isHost ? h('div', { class: 'hp-row' },
@@ -223,7 +240,7 @@ function overviewTable(ctx, plan, entries, isHost, profiles) {
         h('button', {
           class: 'hp-linkbtn hp-linkbtn--danger',
           onclick: async () => {
-            if (!(await askConfirm(`確定要移除 ${r.handle} 的報名嗎？`, '移除'))) return;
+            if (!(await askConfirm(`確定要移除 ${r.handle} 的報名嗎？這位片友的寄收紀錄也會一起刪掉。`, '移除'))) return;
             try { await ctx.store.cancelSignup(plan.id, r.uid); toast('已移除'); ctx.rerender(); }
             catch (err) { toast(err.message, 'error'); }
           },
