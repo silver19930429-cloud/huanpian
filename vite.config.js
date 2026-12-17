@@ -1,7 +1,25 @@
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 
+/** 測試用：在開發伺服器上也提供 /api/notify（正式環境由 Vercel 跑 api/ 資料夾） */
+const devApi = {
+  name: 'hp-dev-api',
+  configureServer(server) {
+    if (process.env.HP_DEV_API !== '1') return;
+    server.middlewares.use('/api/notify', async (req, res) => {
+      let raw = '';
+      for await (const chunk of req) raw += chunk;
+      req.body = raw ? JSON.parse(raw) : {};
+      res.status = (code) => { res.statusCode = code; return res; };
+      res.json = (obj) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(obj)); };
+      const { default: handler } = await import('./api/notify.js');
+      await handler(req, res);
+    });
+  },
+};
+
 export default defineConfig(({ mode }) => ({
+  plugins: [devApi],
   build: { target: 'es2022', chunkSizeWarningLimit: 700 },
   // 預覽版（npm run build:preview）：相對路徑、字體改從 Google Fonts 載入，固定展示模式
   ...(mode === 'preview' && {

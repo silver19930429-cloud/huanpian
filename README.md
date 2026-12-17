@@ -10,9 +10,9 @@
 | 階段 | 內容 | 狀態 |
 | --- | --- | --- |
 | 1 | 登入、ID 與地址、建立計畫、報名、總表 | 完成 |
-| 2 | 寄出／收到回報、拍照上傳、批次勾選 | 本版 |
-| 2.5 | 加到裝置主畫面（PWA） | 下一版 |
-| 3 | email 通知 | |
+| 2 | 寄出／收到回報、拍照上傳、批次勾選 | 完成 |
+| 2.5 | 加到裝置主畫面（PWA） | 完成 |
+| 3 | email 通知（報名、寄出、收到；可在個人資料關掉） | 本版 |
 | 4 | 自動提醒、延期、可能遺失 | |
 | 5 | 收片相簿、複製 PTT 回報文字 | |
 
@@ -42,6 +42,23 @@
    - `VITE_FIREBASE_APP_ID`
 3. 改完環境變數要「Redeploy」才會生效。
 
+### 3. 寄 email（第 3 階段起需要）
+
+寄信用 [Resend](https://resend.com)（免費方案每月 3,000 封、每天 100 封）。**一定要有自己的網域**才能寄給別人。
+
+1. 買一個網域（例如在 Cloudflare、GoDaddy、Gandi），或用你已經有的。
+2. Resend 註冊 →「Domains」→「Add Domain」填網域 → 照畫面把幾筆 DNS 紀錄加到買網域的地方 → 等它變成 Verified。
+3. Resend →「API Keys」→「Create API Key」（權限選 Sending access）→ 複製。
+4. Firebase 專案設定（齒輪）→「服務帳戶」→「產生新的私密金鑰」→ 下載一個 JSON 檔。**這個檔案等於管理員鑰匙，不要傳給任何人、不要放進 GitHub。**
+5. Vercel → Settings → Environment Variables，新增下面幾個，**Production 和 Preview 都要勾**：
+   - `RESEND_API_KEY`：第 3 步的金鑰
+   - `MAIL_FROM`：寄件人，例如 `幻片 <notify@你的網域>`
+   - `FIREBASE_SERVICE_ACCOUNT`：第 4 步 JSON 檔的**全部內容**（用記事本打開、全選、複製貼上）
+   - `SITE_URL`（選填）：正式網址，例如 `https://huanpian.vercel.app`，信裡的連結會用它
+6. Redeploy。
+
+沒設定這些時網站照常運作，只是不會寄信。寄信出錯時 `/api/notify` 會回傳簡短原因（例如 `no-service-account`、`no-mail-config`）。
+
 ## 開發
 
 ```bash
@@ -67,6 +84,8 @@ npm run build:preview  # 展示模式預覽版（相對路徑、Google Fonts）�
 | 某計畫裡的收件地址 | 本人、主揪；主揪的地址給有報名的片友 |
 | 寄出／收到狀態、日期、收片留言 | 所有人（總表上的狀態） |
 | 寄出／收到時拍的照片 | 主揪和有報名的片友 |
+| email 與通知設定 | 只有本人；寄信由伺服器做，誰都看不到對方 email |
+| 寄信紀錄（避免重複寄） | 只有伺服器 |
 
 明信片圖縮小後直接存在 Firestore（每張 < 600KB），所以不需要 Firebase Storage，也就不用升級付費方案。
 

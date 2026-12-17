@@ -230,3 +230,14 @@ describe('寄出／收到', () => {
     await assertFails(setDoc(doc(verified('carl'), 'plans', P, 'photos', 'p2'), { uid: 'carl', dataUrl: 'data:x' }));
   });
 });
+
+describe('寄信紀錄（只有伺服器能用）', () => {
+  it('網站使用者讀不到也寫不了', async () => {
+    await assertFails(setDoc(doc(verified('host'), 'plans', P, 'mails', 'signup-amy-1'), { at: 1 }));
+    await assertFails(getDoc(doc(verified('host'), 'plans', P, 'mails', 'signup-amy-1')));
+  });
+  it('通知設定存在自己的私人資料，別人看不到', async () => {
+    await assertSucceeds(setDoc(doc(verified('amy'), 'privates', 'amy'), { notify: { sent: false } }, { merge: true }));
+    await assertFails(getDoc(doc(verified('host'), 'privates', 'amy')));
+  });
+});
