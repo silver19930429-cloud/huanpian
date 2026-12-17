@@ -69,3 +69,7 @@ npm run build:preview  # 展示模式預覽版（相對路徑、Google Fonts）�
 | 寄出／收到時拍的照片 | 主揪和有報名的片友 |
 
 明信片圖縮小後直接存在 Firestore（每張 < 600KB），所以不需要 Firebase Storage，也就不用升級付費方案。
+
+## 加到裝置主畫面
+
+首頁有「加到裝置主畫面」按鈕（做法同教練點點名）：Android／電腦 Chrome 會直接跳出安裝視窗；iPhone、LINE、FB／IG 內建瀏覽器則顯示圖解步驟。圖示在 `public/icon-*.png`，設定在 `public/manifest.webmanifest`。要在正式網址（Vercel）上才裝得起來，預覽版 Artifact 只能看步驟畫面。

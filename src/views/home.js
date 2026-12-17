@@ -1,5 +1,6 @@
 import { h, fmtDate } from '../ui.js';
 import logoUrl from '../assets/logo.png';
+import { a2hButton, a2hInstalled } from '../a2h.js';
 
 export async function renderHome(main, ctx) {
   if (!ctx.user) {
@@ -14,7 +15,9 @@ export async function renderHome(main, ctx) {
         h('li', {}, '雙方看得到對方地址，寄出'),
         h('li', {}, '寄出、收到都勾一下，拍照回報'),
       ),
-      h('a', { class: 'hp-btn hp-btn--primary', href: '#/login' }, '登入開始'),
+      h('div', { class: 'hp-row' },
+        h('a', { class: 'hp-btn hp-btn--primary', href: '#/login' }, '登入開始'),
+        a2hButton()),
     ));
     return;
   }
@@ -43,5 +46,8 @@ export async function renderHome(main, ctx) {
         ? h('div', { class: 'hp-plan-list' }, joined.map((p) => card(p, '片友')))
         : h('p', { class: 'hp-empty' }, '還沒參加任何計畫。從主揪分享的連結點進來就能報名。'),
     ),
+    a2hInstalled() ? null : h('section', { class: 'hp-card hp-a2h-card' },
+      h('p', {}, '把幻片加到手機主畫面，下次點圖示就能打開。'),
+      a2hButton()),
   );
 }
