@@ -1,0 +1,76 @@
+// 小工具：建立 DOM、提示訊息、日期格式。
+
+export function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'dataset') Object.assign(el.dataset, v);
+    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+    else if (k in el && typeof v !== 'string') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat(Infinity)) {
+    if (c === null || c === undefined || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+
+let toastTimer;
+export function toast(msg, kind = 'info') {
+  let el = document.getElementById('hp-toast');
+  if (!el) {
+    el = h('div', { id: 'hp-toast', role: 'status', 'aria-live': 'polite' });
+    document.body.append(el);
+  }
+  el.textContent = msg;
+  el.className = `hp-toast hp-toast--${kind} is-shown`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('is-shown'), 3200);
+}
+
+export { fmtDate } from './logic/date.js';
+
+export function todayStr(offsetDays = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** 表單欄位：標籤＋輸入框＋說明 */
+export function field(label, input, hint) {
+  const id = input.id || `f-${Math.random().toString(36).slice(2, 8)}`;
+  input.id = id;
+  return h('div', { class: 'hp-field' },
+    h('label', { for: id }, label),
+    input,
+    hint ? h('p', { class: 'hp-field__hint' }, hint) : null,
+  );
+}
+
+/** 把使用者選的圖片縮小成 JPEG data URL（最長邊 1000px，盡量小於 600KB） */
+export async function compressImage(file, maxSide = 1000) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.onerror = () => rej(new Error('這個檔案不是圖片，或格式不支援'));
+      i.src = url;
+    });
+    const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width * scale);
+    c.height = Math.round(img.height * scale);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    for (const q of [0.8, 0.7, 0.6, 0.5, 0.4]) {
+      const data = c.toDataURL('image/jpeg', q);
+      if (data.length < 600_000) return data;
+    }
+    throw new Error('圖片太大，請換一張小一點的');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}

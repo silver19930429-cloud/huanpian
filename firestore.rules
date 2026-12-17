@@ -1,0 +1,99 @@
+rules_version = '2';
+// 幻片 Firestore 權限規則
+// 公開：計畫內容、圖、報名名單（ID、編號）
+// 只有本人：email（在 Firebase Auth 裡，不在資料庫）、個人預設地址
+// 只有配對雙方：某計畫裡的收件地址（主揪 ↔ 片友）
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function verified() { return signedIn() && request.auth.token.email_verified == true; }
+    function isMe(uid) { return signedIn() && request.auth.uid == uid; }
+    function validHandle(h) { return h is string && h.matches('^[A-Za-z0-9_]{2,20}$'); }
+
+    // ID 不可重複：handles/{小寫ID} 記錄是誰的
+    match /handles/{key} {
+      allow read: if true;
+      allow create: if verified() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid'])
+        && getAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.handle.lower() == key;
+    }
+
+    // 公開個人頁：只有 ID。設定後不能改。
+    match /profiles/{uid} {
+      allow read: if true;
+      allow create: if verified() && isMe(uid)
+        && request.resource.data.keys().hasOnly(['handle', 'createdAt'])
+        && validHandle(request.resource.data.handle)
+        && getAfter(/databases/$(database)/documents/handles/$(request.resource.data.handle.lower())).data.uid == uid;
+    }
+
+    // 個人預設地址：只有本人
+    match /privates/{uid} {
+      allow read, write: if verified() && isMe(uid);
+    }
+
+    // 我參加的計畫清單：只有本人
+    match /users/{uid}/joined/{planId} {
+      allow read, delete: if isMe(uid);
+      allow create: if verified() && isMe(uid)
+        && existsAfter(/databases/$(database)/documents/plans/$(planId)/entries/$(uid));
+    }
+
+    match /plans/{planId} {
+      function plan() { return get(/databases/$(database)/documents/plans/$(planId)).data; }
+      function isHost() { return signedIn() && plan().hostUid == request.auth.uid; }
+      function hasEntry(uid) { return exists(/databases/$(database)/documents/plans/$(planId)/entries/$(uid)); }
+
+      allow read: if true;
+      allow create: if verified() && request.resource.data.hostUid == request.auth.uid
+        && request.resource.data.closed == false
+        && request.resource.data.styles is list
+        && request.resource.data.styles.size() >= 1 && request.resource.data.styles.size() <= 6
+        && request.resource.data.hostHandle == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.handle;
+      // 主揪只能改「開放/截止」和說明，不能改款式、數量和主揪
+      allow update: if isHost()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['closed', 'description']);
+
+      match /images/{code} {
+        allow read: if true;
+        allow create: if isHost()
+          || getAfter(/databases/$(database)/documents/plans/$(planId)).data.hostUid == request.auth.uid;
+      }
+
+      match /entries/{uid} {
+        allow read: if true;
+        allow create: if verified() && isMe(uid)
+          && uid != plan().hostUid
+          && plan().closed == false
+          && request.resource.data.uid == uid
+          && request.resource.data.handle == get(/databases/$(database)/documents/profiles/$(uid)).data.handle
+          && request.resource.data.picks is list && request.resource.data.picks.size() >= 1
+          && request.resource.data.keys().hasOnly(['uid', 'handle', 'picks', 'raincoat', 'createdAt']);
+        allow delete: if isMe(uid) || isHost();
+      }
+
+      // 編號，例如 A3：先搶先贏，同一號只能存在一份
+      match /slots/{slotId} {
+        allow read: if true;
+        allow create: if verified()
+          && request.resource.data.uid == request.auth.uid
+          && slotId == request.resource.data.code + string(request.resource.data.n)
+          && request.resource.data.n is int && request.resource.data.n >= 1
+          && plan().styles[request.resource.data.idx].code == request.resource.data.code
+          && request.resource.data.n <= plan().styles[request.resource.data.idx].quantity
+          && slotId in getAfter(/databases/$(database)/documents/plans/$(planId)/entries/$(request.auth.uid)).data.picks;
+        allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isHost());
+      }
+
+      // 收件地址：本人、主揪可看；主揪的地址給有報名的人看
+      match /addresses/{uid} {
+        allow read: if isMe(uid) || isHost()
+          || (uid == plan().hostUid && signedIn() && hasEntry(request.auth.uid));
+        allow create, update: if verified() && isMe(uid)
+          && (uid == getAfter(/databases/$(database)/documents/plans/$(planId)).data.hostUid
+              || existsAfter(/databases/$(database)/documents/plans/$(planId)/entries/$(uid)));
+        allow delete: if isMe(uid) || isHost();
+      }
+    }
+  }
+}

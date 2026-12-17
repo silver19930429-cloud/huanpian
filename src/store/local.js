@@ -1,0 +1,160 @@
+// 展示模式：所有資料存在這台瀏覽器的 localStorage，不連任何伺服器。
+// 用途：預覽網址、自動測試、還沒設定 Firebase 前先試玩。
+import { lowestFreeNumber, signupState } from '../logic/slots.js';
+
+const KEY = 'hp-demo-db';
+const load = () => JSON.parse(localStorage.getItem(KEY) || 'null') || {
+  users: {}, session: null, profiles: {}, handles: {}, privates: {}, plans: {},
+};
+const save = (db) => localStorage.setItem(KEY, JSON.stringify(db));
+const uidOf = (email) => 'u_' + email.toLowerCase().replace(/[^a-z0-9]/g, '_');
+const newId = () => Math.random().toString(36).slice(2, 10);
+
+const listeners = new Set();
+const emit = () => { const u = currentUser(); listeners.forEach((cb) => cb(u)); };
+
+export const isDemo = true;
+
+export function currentUser() {
+  const db = load();
+  return db.session ? db.users[db.session] : null;
+}
+export function onAuth(cb) {
+  listeners.add(cb);
+  queueMicrotask(() => cb(currentUser()));
+  return () => listeners.delete(cb);
+}
+function login(email) {
+  const db = load();
+  const uid = uidOf(email);
+  db.users[uid] ||= { uid, email, emailVerified: true };
+  db.session = uid;
+  save(db);
+  emit();
+}
+export async function signInGoogle() { login('demo-google@example.com'); }
+export async function signUpEmail(email, pw) {
+  if ((pw || '').length < 6) throw new Error('密碼至少 6 個字');
+  login(email);
+}
+export async function signInEmail(email, pw) {
+  if ((pw || '').length < 6) throw new Error('密碼至少 6 個字');
+  login(email);
+}
+export async function resendVerification() {}
+export async function reloadUser() { return currentUser(); }
+export async function signOut() { const db = load(); db.session = null; save(db); emit(); }
+
+function me() {
+  const u = currentUser();
+  if (!u) throw new Error('請先登入');
+  return u;
+}
+
+export async function getProfile(uid) { return load().profiles[uid] || null; }
+export async function claimHandle(handle) {
+  const u = me();
+  const db = load();
+  const key = handle.toLowerCase();
+  if (db.handles[key] && db.handles[key] !== u.uid) throw new Error('這個 ID 已經有人用了');
+  if (db.profiles[u.uid]) throw new Error('ID 設定後不能更改');
+  db.handles[key] = u.uid;
+  db.profiles[u.uid] = { handle, createdAt: Date.now() };
+  save(db);
+}
+export async function getPrivate() { return load().privates[me().uid] || null; }
+export async function savePrivate(data) {
+  const db = load();
+  db.privates[me().uid] = data;
+  save(db);
+}
+
+export async function createPlan(plan, images) {
+  const u = me();
+  const db = load();
+  const prof = db.profiles[u.uid];
+  if (!prof) throw new Error('請先設定 ID');
+  const priv = db.privates[u.uid];
+  if (!priv?.address?.line) throw new Error('請先填寫收件地址');
+  const id = newId();
+  db.plans[id] = {
+    ...plan, id, hostUid: u.uid, hostHandle: prof.handle, closed: false, createdAt: Date.now(),
+    images, slots: {}, entries: {}, addresses: { [u.uid]: priv.address },
+  };
+  save(db);
+  return id;
+}
+const strip = (p) => {
+  if (!p) return null;
+  const { images, slots, entries, addresses, ...rest } = p;
+  return rest;
+};
+export async function getPlan(id) { return strip(load().plans[id]); }
+export async function getPlanImages(id) { return load().plans[id]?.images || {}; }
+export async function listSlots(id) { return Object.keys(load().plans[id]?.slots || {}); }
+export async function listEntries(id) { return Object.values(load().plans[id]?.entries || {}); }
+
+export async function signup(id, { styles, raincoat, address, note }) {
+  const u = me();
+  const db = load();
+  const p = db.plans[id];
+  if (!p) throw new Error('找不到這個計畫');
+  const prof = db.profiles[u.uid];
+  if (!prof) throw new Error('請先設定 ID');
+  if (p.hostUid === u.uid) throw new Error('主揪不能報名自己的計畫');
+  if (p.entries[u.uid]) throw new Error('你已經報名過了');
+  const taken = Object.keys(p.slots);
+  if (signupState(p, taken) !== 'open') throw new Error('報名已截止');
+  if (!styles.length) throw new Error('請至少選一款');
+  const picks = [];
+  for (const code of styles) {
+    const s = p.styles.find((x) => x.code === code);
+    const n = s && lowestFreeNumber(code, s.quantity, [...taken, ...picks]);
+    if (!n) throw new Error(`${code} 款已經換完了`);
+    picks.push(`${code}${n}`);
+  }
+  picks.forEach((sid) => { p.slots[sid] = u.uid; });
+  p.entries[u.uid] = { uid: u.uid, handle: prof.handle, picks, raincoat: !!raincoat, createdAt: Date.now() };
+  p.addresses[u.uid] = { ...address, note: note || '' };
+  save(db);
+  return picks;
+}
+
+export async function cancelSignup(id, uid) {
+  const u = me();
+  const db = load();
+  const p = db.plans[id];
+  if (!p?.entries[uid]) return;
+  if (u.uid !== uid && u.uid !== p.hostUid) throw new Error('沒有權限');
+  p.entries[uid].picks.forEach((sid) => delete p.slots[sid]);
+  delete p.entries[uid];
+  delete p.addresses[uid];
+  save(db);
+}
+
+/** 地址只給配對雙方：自己、主揪可看片友、片友可看主揪 */
+export async function getAddress(id, uid) {
+  const u = me();
+  const p = load().plans[id];
+  if (!p) return null;
+  const allowed = u.uid === uid || u.uid === p.hostUid || (uid === p.hostUid && p.entries[u.uid]);
+  if (!allowed) throw new Error('沒有權限看這個地址');
+  return p.addresses[uid] || null;
+}
+
+export async function setClosed(id, closed) {
+  const u = me();
+  const db = load();
+  if (db.plans[id]?.hostUid !== u.uid) throw new Error('只有主揪可以改');
+  db.plans[id].closed = closed;
+  save(db);
+}
+
+export async function listHosting(uid) {
+  return Object.values(load().plans).filter((p) => p.hostUid === uid).map(strip)
+    .sort((a, b) => b.createdAt - a.createdAt);
+}
+export async function listJoined(uid) {
+  return Object.values(load().plans).filter((p) => p.entries[uid]).map(strip)
+    .sort((a, b) => b.createdAt - a.createdAt);
+}

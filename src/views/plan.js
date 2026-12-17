@@ -1,0 +1,216 @@
+import { h, field, toast, fmtDate } from '../ui.js';
+import {
+  remainingByStyle, signupState, buildOverview, STATUS_LABEL,
+} from '../logic/slots.js';
+import { pttPostText } from '../logic/pttText.js';
+import { addressInputs, requireSetup } from './profile.js';
+
+const STATE_LABEL = { open: '報名中', full: '額滿', closed: '已截止' };
+
+export async function renderPlan(main, ctx, id) {
+  const { store } = ctx;
+  const plan = await store.getPlan(id);
+  if (!plan) {
+    main.append(h('div', { class: 'hp-card hp-empty' }, '找不到這個計畫，可能連結打錯了。'));
+    return;
+  }
+  const [images, slots, entries] = await Promise.all([
+    store.getPlanImages(id), store.listSlots(id), store.listEntries(id),
+  ]);
+  const uid = ctx.user?.uid;
+  const isHost = uid === plan.hostUid;
+  const myEntry = entries.find((e) => e.uid === uid);
+  const state = signupState(plan, slots);
+  const remain = remainingByStyle(plan.styles, slots);
+  const planUrl = `${location.origin}${location.pathname}#/p/${id}`;
+
+  // ── 標題
+  main.append(h('section', { class: 'hp-plan-head' },
+    h('span', { class: `hp-badge hp-badge--${state}` }, STATE_LABEL[state]),
+    h('h1', {}, plan.title),
+    h('p', { class: 'hp-muted' },
+      `主揪 ${plan.hostHandle}`, ' · ',
+      plan.signupCloseDate ? `報名到 ${fmtDate(plan.signupCloseDate)}` : '額滿為止', ' · ',
+      `${fmtDate(plan.sendBy)} 前寄出`),
+  ));
+
+  // ── 款式
+  main.append(h('section', { class: 'hp-gallery' },
+    plan.styles.map((s) => h('figure', { class: 'hp-postcard' },
+      images[s.code] ? h('img', { src: images[s.code], alt: `${s.code} 款明信片`, loading: 'lazy' }) : h('div', { class: 'hp-postcard__ph' }),
+      h('figcaption', {},
+        h('strong', {}, `${s.code} 款`), s.name ? ` ${s.name}` : '',
+        h('span', { class: 'hp-remain' }, `剩 ${remain[s.code]} / ${s.quantity} 張`),
+      ),
+    )),
+  ));
+
+  // ── 規則
+  const rules = [
+    plan.description && h('p', { class: 'hp-pre' }, plan.description),
+    plan.accepts && h('div', {}, h('h3', {}, '想收到'), h('p', { class: 'hp-pre' }, plan.accepts)),
+    plan.rejects && h('div', {}, h('h3', {}, '婉拒'), h('p', { class: 'hp-pre' }, plan.rejects)),
+    h('p', { class: 'hp-muted' },
+      `換幾款就回寄幾張給主揪。收到後 ${plan.receiveWithinDays} 天內回報。`,
+      plan.allowRaincoat ? '可以要求穿雨衣。' : ''),
+  ].filter(Boolean);
+  main.append(h('section', { class: 'hp-card' }, rules));
+
+  // ── 動作區
+  const action = h('section', { class: 'hp-card hp-action' });
+  main.append(action);
+  if (isHost) await hostTools(action, ctx, plan, planUrl);
+  else if (myEntry) await joinedBox(action, ctx, plan, myEntry);
+  else if (state !== 'open') action.append(h('p', {}, state === 'full' ? '已經額滿了，下次早點來！' : '報名已截止。'));
+  else if (!ctx.user) {
+    action.append(
+      h('p', {}, '登入後就能報名，不用推文報數、也不用站內信給地址。'),
+      h('a', { class: 'hp-btn hp-btn--primary', href: `#/login?next=${encodeURIComponent(`/p/${id}`)}` }, '登入後報名'),
+    );
+  } else await signupForm(action, ctx, plan, remain);
+
+  // ── 總表
+  main.append(overviewTable(ctx, plan, entries, isHost));
+}
+
+async function signupForm(box, ctx, plan, remain) {
+  const priv = await requireSetup(ctx, `/p/${plan.id}`);
+  if (!priv) return;
+  const picks = plan.styles.map((s) => {
+    const cb = h('input', { type: 'checkbox', value: s.code, disabled: remain[s.code] === 0 });
+    return { cb, el: h('label', { class: 'hp-check' }, cb, `${s.code} 款${s.name ? ` ${s.name}` : ''}`,
+      h('span', { class: 'hp-muted' }, remain[s.code] === 0 ? '（換完了）' : `（剩 ${remain[s.code]} 張）`)) };
+  });
+  const addr = addressInputs(priv.address);
+  const raincoat = h('input', { type: 'checkbox', checked: !!priv.raincoat });
+  const note = h('textarea', { rows: 2, maxLength: 300, placeholder: '想跟主揪說的話（選填）' });
+  const submit = h('button', { type: 'submit', class: 'hp-btn hp-btn--primary hp-btn--block' }, '確認報名');
+
+  box.append(h('form', {
+    class: 'hp-form',
+    onsubmit: async (e) => {
+      e.preventDefault();
+      const styles = picks.filter((p) => p.cb.checked).map((p) => p.cb.value);
+      if (!styles.length) return toast('請至少勾一款', 'error');
+      submit.disabled = true;
+      try {
+        const got = await ctx.store.signup(plan.id, {
+          styles, raincoat: plan.allowRaincoat && raincoat.checked, address: addr.read(), note: note.value.trim(),
+        });
+        toast(`報名成功！你的編號是 ${got.join('、')}`);
+        ctx.rerender();
+      } catch (err) { toast(err.message, 'error'); submit.disabled = false; }
+    },
+  },
+    h('h2', {}, '報名'),
+    h('fieldset', {}, h('legend', {}, '想換哪幾款？'), picks.map((p) => p.el)),
+    h('details', { class: 'hp-details' },
+      h('summary', {}, `寄到：${priv.address.name}，${priv.address.line}（要改的話按這裡）`),
+      addr.fields),
+    plan.allowRaincoat ? h('label', { class: 'hp-check' }, raincoat, '請主揪幫我穿雨衣') : null,
+    field('留言給主揪', note),
+    submit,
+  ));
+}
+
+async function joinedBox(box, ctx, plan, entry) {
+  let hostAddr = null;
+  try { hostAddr = await ctx.store.getAddress(plan.id, plan.hostUid); } catch { /* 沒權限就不顯示 */ }
+  box.append(
+    h('h2', {}, `你已報名：${entry.picks.join('、')}`),
+    h('p', {}, `請在 ${fmtDate(plan.sendBy)} 前寄 ${entry.picks.length} 張給主揪 ${plan.hostHandle}。`),
+    hostAddr ? addressCard('主揪的收件資料', hostAddr) : null,
+    h('button', {
+      class: 'hp-linkbtn hp-linkbtn--danger',
+      onclick: async () => {
+        if (!confirm('確定要取消報名嗎？你的編號會讓給下一位。')) return;
+        try { await ctx.store.cancelSignup(plan.id, entry.uid); toast('已取消報名'); ctx.rerender(); }
+        catch (err) { toast(err.message, 'error'); }
+      },
+    }, '取消報名'),
+  );
+}
+
+async function hostTools(box, ctx, plan, planUrl) {
+  const text = pttPostText(plan, planUrl);
+  box.append(
+    h('h2', {}, '主揪工具'),
+    h('p', {}, '把下面這段貼到 PTT 發文，片友點連結就能報名：'),
+    h('textarea', { class: 'hp-ptt', readOnly: true, rows: 8 }, text),
+    h('div', { class: 'hp-row' },
+      h('button', {
+        class: 'hp-btn hp-btn--primary',
+        onclick: async () => {
+          try { await navigator.clipboard.writeText(text); toast('已複製'); } catch { toast('請手動選取複製', 'error'); }
+        },
+      }, '複製 PTT 文字'),
+      h('button', {
+        class: 'hp-btn',
+        onclick: async () => {
+          try { await ctx.store.setClosed(plan.id, !plan.closed); ctx.rerender(); } catch (err) { toast(err.message, 'error'); }
+        },
+      }, plan.closed ? '重新開放報名' : '提早截止報名'),
+    ),
+  );
+}
+
+function addressCard(title, a) {
+  return h('div', { class: 'hp-address' },
+    h('h3', {}, title),
+    h('p', {}, a.zip, ' ', a.line),
+    h('p', {}, a.name),
+    a.en ? h('p', { class: 'hp-muted hp-pre' }, a.en) : null,
+    a.note ? h('p', { class: 'hp-muted' }, `留言：${a.note}`) : null,
+  );
+}
+
+function overviewTable(ctx, plan, entries, isHost) {
+  const rows = buildOverview(entries);
+  const section = h('section', { class: 'hp-card' }, h('h2', {}, `收寄總表（${rows.length} 人）`));
+  if (!rows.length) {
+    section.append(h('p', { class: 'hp-empty' }, isHost
+      ? '還沒有人報名。把上面的文字貼到 PTT，片友就會來囉！'
+      : '還沒有人報名，搶頭香吧！'));
+    return section;
+  }
+  const list = h('ul', { class: 'hp-overview' });
+  for (const r of rows) {
+    const addrSlot = h('div');
+    list.append(h('li', { class: 'hp-overview__row' },
+      h('div', { class: 'hp-overview__who' },
+        h('strong', {}, r.handle), r.raincoat ? h('span', { class: 'hp-tag' }, '雨衣') : null,
+        r.uid === ctx.user?.uid ? h('span', { class: 'hp-tag hp-tag--me' }, '我') : null),
+      h('table', { class: 'hp-overview__cards' },
+        h('thead', {}, h('tr', {}, h('th', {}, '編號'), h('th', {}, `${plan.hostHandle} → ${r.handle}`), h('th', {}, `${r.handle} → ${plan.hostHandle}`))),
+        h('tbody', {}, r.picks.map((p) => h('tr', {},
+          h('td', {}, p.slot),
+          h('td', {}, h('span', { class: `hp-status hp-status--${p.hostToMember}` }, STATUS_LABEL[p.hostToMember])),
+          h('td', {}, h('span', { class: `hp-status hp-status--${p.memberToHost}` }, STATUS_LABEL[p.memberToHost])),
+        ))),
+      ),
+      isHost ? h('div', { class: 'hp-row' },
+        h('button', {
+          class: 'hp-linkbtn',
+          onclick: async (e) => {
+            e.target.remove();
+            try {
+              const a = await ctx.store.getAddress(plan.id, r.uid);
+              addrSlot.replaceChildren(a ? addressCard(`${r.handle} 的收件資料`, a) : h('p', {}, '沒有地址'));
+            } catch (err) { toast(err.message, 'error'); }
+          },
+        }, '看地址'),
+        h('button', {
+          class: 'hp-linkbtn hp-linkbtn--danger',
+          onclick: async () => {
+            if (!confirm(`確定要移除 ${r.handle} 的報名嗎？`)) return;
+            try { await ctx.store.cancelSignup(plan.id, r.uid); toast('已移除'); ctx.rerender(); }
+            catch (err) { toast(err.message, 'error'); }
+          },
+        }, '移除報名'),
+      ) : null,
+      addrSlot,
+    ));
+  }
+  section.append(list);
+  return section;
+}
