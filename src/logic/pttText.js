@@ -31,3 +31,31 @@ export function socialShareText(plan, url) {
   lines.push('', `報名、地址、收寄回報都在這裡：${url}`);
   return lines.join('\n');
 }
+
+/**
+ * 收寄回報文字：主揪貼回 PTT 原文用。每個編號一行，兩個方向各寫狀態。
+ * @param rows buildOverview(entries, cards) 的結果
+ * @param shown (slot, dir, card) => 'pending'|'overdue'|'sent'|'lost'|'received'
+ */
+export function pttReportText(plan, rows, shown, today, url) {
+  const word = (st, card) => {
+    if (st === 'received') return `${fmtDate(card.receivedAt)}收`;
+    if (st === 'sent') return `${fmtDate(card.sentAt)}寄`;
+    if (st === 'lost') return `${fmtDate(card.sentAt)}寄(可能遺失)`;
+    if (st === 'overdue') return '逾期';
+    return '未寄';
+  };
+  const lines = [`【收寄回報】${plan.title}`, `更新：${fmtDate(today)}`, '', `編號 ID  ${plan.hostHandle}→片友 / 片友→${plan.hostHandle}`];
+  let total = 0; let done = 0;
+  for (const r of rows) {
+    for (const p of r.picks) {
+      const a = shown(p.slot, 'h2m', p.h2m);
+      const b = shown(p.slot, 'm2h', p.m2h);
+      total += 2; done += (a === 'received') + (b === 'received');
+      lines.push(`${p.slot} ${r.handle}  ${word(a, p.h2m)} / ${word(b, p.m2h)}`);
+    }
+  }
+  if (!total) lines.push('（還沒有人報名）');
+  lines.push('', `已收到 ${done} / ${total} 張`, '', `詳細狀態：${url}`);
+  return lines.join('\n');
+}

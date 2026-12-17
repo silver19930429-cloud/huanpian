@@ -140,3 +140,33 @@ describe('寄出／收到', () => {
     expect(canCancel(entries[1], cards)).toBe(true);
   });
 });
+
+import { planDone, albumItems } from '../../src/logic/slots.js';
+import { pttReportText } from '../../src/logic/pttText.js';
+import { buildOverview as overview } from '../../src/logic/slots.js';
+
+describe('第 5 階段：完成、相簿、收寄回報文字', () => {
+  const plan = { title: '聖誕換片', hostUid: 'host', hostHandle: 'hostie' };
+  const entries = [{ uid: 'amy', handle: 'amy', picks: ['A1'], createdAt: 1 }];
+  const cards = {
+    'A1-h2m': { slot: 'A1', dir: 'h2m', from: 'host', to: 'amy', status: 'received', sentAt: '2026-12-09', receivedAt: '2026-12-14', receivedPhotoId: 'p1', message: '好美' },
+    'A1-m2h': { slot: 'A1', dir: 'm2h', from: 'amy', to: 'host', status: 'sent', sentAt: '2026-12-10' },
+  };
+  it('全部收到才算完成', () => {
+    expect(planDone(entries, cards)).toBe(false);
+    expect(planDone(entries, { ...cards, 'A1-m2h': { ...cards['A1-m2h'], status: 'received' } })).toBe(true);
+    expect(planDone([], {})).toBe(false);
+  });
+  it('相簿只放有照片或留言的已收到片', () => {
+    expect(albumItems(entries, cards, plan)).toEqual([
+      { slot: 'A1', dir: 'h2m', from: 'hostie', to: 'amy', date: '2026-12-14', photoId: 'p1', message: '好美' },
+    ]);
+  });
+  it('收寄回報文字', () => {
+    const shown = (slot, dir, card) => (card ? (card.status === 'received' ? 'received' : 'sent') : 'pending');
+    const t = pttReportText(plan, overview(entries, cards), shown, '2026-12-17', 'https://e.test/#/p/x');
+    expect(t).toContain('【收寄回報】聖誕換片');
+    expect(t).toContain('A1 amy  12/14收 / 12/10寄');
+    expect(t).toContain('已收到 1 / 2 張');
+  });
+});

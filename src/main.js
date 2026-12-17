@@ -8,6 +8,7 @@ import { renderLogin, renderVerify } from './views/auth.js';
 import { renderProfile } from './views/profile.js';
 import { renderNewPlan } from './views/planNew.js';
 import { renderPlan } from './views/plan.js';
+import { renderAlbum } from './views/album.js';
 import { handleAddHomeParam } from './a2h.js';
 
 const app = document.getElementById('app');
@@ -65,6 +66,8 @@ async function route() {
     if (path === '/login') return renderLogin(main, ctx, params);
     if (user && !user.emailVerified) return renderVerify(main, ctx);
 
+    const albumMatch = /^\/p\/([\w-]+)\/album$/.exec(path);
+    if (albumMatch) return await renderAlbum(main, ctx, albumMatch[1]);
     const planMatch = /^\/p\/([\w-]+)$/.exec(path);
     if (planMatch) return await renderPlan(main, ctx, planMatch[1]);
 
