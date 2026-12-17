@@ -1,6 +1,7 @@
 // 第 2 階段：寄出／收到回報（我要寄的、我要收的）與照片。
 import { h, field, toast, fmtDate, todayStr, compressImage, askConfirm } from '../ui.js';
-import { myCards, planProgress, STATUS_LABEL } from '../logic/slots.js';
+import { myCards, planProgress, cardId, STATUS_LABEL } from '../logic/slots.js';
+import { notify } from '../notify.js';
 
 /** 選一張照片（選填）：回傳 { el, read() → dataUrl|null } */
 function photoPicker(label = '附一張照片（選填）') {
@@ -96,6 +97,7 @@ function sendBlock(ctx, plan, { toSend, sent }) {
         try {
           await ctx.store.markSent(plan.id, items, { date: date.value || todayStr(), photo: photo.read() });
           toast(`已回報寄出 ${items.length} 張`);
+          notify('sent', plan.id, { cards: items.map((it) => cardId(it.slot, it.dir)) });
           ctx.rerender();
         } catch (err) { toast(err.message, 'error'); submit.disabled = false; }
       },
@@ -163,6 +165,7 @@ function receiveForm(ctx, plan, c) {
       try {
         await ctx.store.markReceived(plan.id, { slot: c.slot, dir: c.dir }, { date: date.value || todayStr(), photo: photo.read(), message: msg.value.trim() });
         toast(`${c.slot} 已回報收到`);
+        notify('received', plan.id, { card: c.id });
         ctx.rerender();
       } catch (err) { toast(err.message, 'error'); submit.disabled = false; }
     },

@@ -229,3 +229,18 @@ test('寄出／收到回報', async ({ page }) => {
   expect(overflow).toBeLessThanOrEqual(0);
   expect(errors).toEqual([]);
 });
+
+test('email 通知設定可以關掉、存檔後還記得', async ({ page }) => {
+  await page.goto('/?demo=1#/login');
+  await loginAs(page, 'nina@example.com');
+  await setup(page, 'nina', '台南市片友路 9 號');
+  await expect(page.getByRole('heading', { name: 'Email 通知' })).toBeVisible();
+  await expect(page.getByLabel('對方寄出要給我的片')).toBeChecked();
+  await page.getByLabel('對方寄出要給我的片').uncheck();
+  await page.getByRole('button', { name: '儲存通知設定' }).click();
+  await shot(page, '13-notify-settings');
+  await page.reload();
+  await expect(page.getByLabel('對方寄出要給我的片')).not.toBeChecked();
+  await expect(page.getByLabel('有人報名我開的計畫')).toBeChecked();
+  await expect(page.getByLabel('地址', { exact: true })).toHaveValue('台南市片友路 9 號'); // 存通知不會洗掉地址
+});

@@ -1,3 +1,4 @@
+import { NOTIFY_TYPES, wantsMail } from '../logic/mail.js';
 import { h, field, toast } from '../ui.js';
 import { validateHandle } from '../logic/slots.js';
 import { socialsEditor, socialChips } from './socials.js';
@@ -88,7 +89,33 @@ export async function renderProfile(main, ctx, params) {
     idSection,
     ctx.profile ? socialsEditor(ctx) : null,
     addrForm,
+    ctx.profile ? notifyForm(ctx, priv) : null,
     h('button', { class: 'hp-linkbtn', onclick: async () => { await ctx.store.signOut(); ctx.go('/'); } }, '登出'),
+  );
+}
+
+/** Email 通知開關（預設全開） */
+function notifyForm(ctx, priv) {
+  const boxes = Object.entries(NOTIFY_TYPES).map(([k, label]) => {
+    const cb = h('input', { type: 'checkbox', checked: wantsMail(priv, k) });
+    return { k, cb, el: h('label', { class: 'hp-check' }, cb, label) };
+  });
+  const btn = h('button', { class: 'hp-btn hp-btn--primary', type: 'submit' }, '儲存通知設定');
+  return h('form', {
+    class: 'hp-card hp-form',
+    onsubmit: async (e) => {
+      e.preventDefault();
+      btn.disabled = true;
+      try {
+        await ctx.store.savePrivate({ notify: Object.fromEntries(boxes.map((b) => [b.k, b.cb.checked])) });
+        toast('已儲存');
+      } catch (e2) { toast(e2.message, 'error'); } finally { btn.disabled = false; }
+    },
+  },
+    h('h2', {}, 'Email 通知'),
+    h('p', { class: 'hp-muted' }, `通知會寄到 ${ctx.user.email}。對方看不到你的 email。${ctx.store.isDemo ? '（展示模式不會真的寄信）' : ''}`),
+    h('fieldset', {}, h('legend', {}, '這些事發生時寄信給我：'), boxes.map((b) => b.el)),
+    btn,
   );
 }
 

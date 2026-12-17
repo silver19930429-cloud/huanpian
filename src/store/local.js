@@ -81,9 +81,12 @@ export async function getProfiles(uids) {
 export async function getPrivate() { return load().privates[me().uid] || null; }
 export async function savePrivate(data) {
   const db = load();
-  db.privates[me().uid] = data;
+  db.privates[me().uid] = { ...(db.privates[me().uid] || {}), ...data };
   save(db);
 }
+
+/** 展示模式不寄信 */
+export async function idToken() { return null; }
 
 export async function createPlan(plan, images) {
   const u = me();

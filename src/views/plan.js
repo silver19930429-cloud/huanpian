@@ -3,6 +3,7 @@ import {
   remainingByStyle, signupState, buildOverview, canCancel, STATUS_LABEL,
 } from '../logic/slots.js';
 import { myCardsPanel, photoButton } from './cards.js';
+import { notify } from '../notify.js';
 import { pttPostText } from '../logic/pttText.js';
 import { addressInputs, requireSetup } from './profile.js';
 import { socialChips } from './socials.js';
@@ -106,6 +107,7 @@ async function signupForm(box, ctx, plan, remain) {
           styles, raincoat: plan.allowRaincoat && raincoat.checked, address: addr.read(), note: note.value.trim(),
         });
         toast(`報名成功！你的編號是 ${got.join('、')}`);
+        notify('signup', plan.id);
         ctx.rerender();
       } catch (err) { toast(err.message, 'error'); submit.disabled = false; }
     },

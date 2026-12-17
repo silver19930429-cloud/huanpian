@@ -101,9 +101,13 @@ export async function getPrivate() {
   const s = await getDoc(doc(db, 'privates', me().uid));
   return s.exists() ? s.data() : null;
 }
+/** 只更新傳進來的欄位（例如存地址不會把通知設定洗掉） */
 export async function savePrivate(data) {
-  await setDoc(doc(db, 'privates', me().uid), data);
+  await setDoc(doc(db, 'privates', me().uid), data, { merge: true });
 }
+
+/** 呼叫寄信 API 用的登入證明 */
+export async function idToken() { return auth.currentUser ? auth.currentUser.getIdToken() : null; }
 
 export async function createPlan(plan, images) {
   const u = me();
