@@ -158,3 +158,23 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
 
   expect(errors).toEqual([]);
 });
+
+test('Firebase：在別的分頁點驗證連結後，重新整理就能用（不會出現權限錯誤）', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const run = Date.now().toString(36);
+  await page.goto('/#/login?next=%2Fme');
+  await page.getByRole('button', { name: '還沒有帳號？註冊' }).click();
+  await page.getByLabel('Email').fill(`late-${run}@example.com`);
+  await page.getByLabel('密碼').fill('secret123');
+  await page.locator('form').getByRole('button', { name: '註冊' }).click();
+  await expect(page.getByRole('heading', { name: '請驗證你的 Email' })).toBeVisible();
+  await verifyAllEmails();
+  await page.goto('/#/me');
+  await page.reload();
+  await expect(page.getByLabel('ID', { exact: true })).toBeVisible();
+  await expect(page.getByText('Missing or insufficient permissions')).toHaveCount(0);
+  await expect(page.getByLabel('收件人姓名')).toBeVisible();
+  await expect(page.locator('main')).not.toContainText('null'); // 新帳號的個人資料頁不能印出 null
+  expect(errors).toEqual([]);
+});

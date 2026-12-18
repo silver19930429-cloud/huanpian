@@ -66,7 +66,7 @@ function demoBanner() {
   if (!store.isDemo) return null;
   return h('div', { class: 'hp-demo' },
     '展示模式：資料只存在這台瀏覽器，不會寄出任何東西。',
-    user ? h('button', { class: 'hp-linkbtn', onclick: async () => { await store.signOut(); ctx.go('/login'); } }, '換一個身分') : null,
+    user ? h('button', { class: 'hp-linkbtn', onclick: async () => { history.replaceState(null, '', '#/login'); await store.signOut(); } }, '換一個身分') : null,
   );
 }
 

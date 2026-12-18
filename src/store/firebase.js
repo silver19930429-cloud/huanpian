@@ -29,7 +29,17 @@ const toMs = (v) => (v?.toMillis ? v.toMillis() : v || 0);
 
 const wrapUser = (u) => u && { uid: u.uid, email: u.email, emailVerified: u.emailVerified };
 export const currentUser = () => wrapUser(auth.currentUser);
-export const onAuth = (cb) => onAuthStateChanged(auth, (u) => cb(wrapUser(u)));
+export const onAuth = (cb) => onAuthStateChanged(auth, async (u) => {
+  // 在別的分頁點了驗證連結後，重新整理時 Firebase 會知道「已驗證」，
+  // 但手上的登入憑證還是舊的（寫著未驗證），權限規則就會擋。先換一張新的再繼續。
+  if (u?.emailVerified) {
+    try {
+      const { claims } = await u.getIdTokenResult();
+      if (claims.email_verified !== true) await u.getIdToken(true);
+    } catch { /* 網路不通時照舊，畫面會顯示錯誤 */ }
+  }
+  cb(wrapUser(u));
+});
 
 const AUTH_MSG = {
   'auth/email-already-in-use': '這個 email 已經註冊過了，請直接登入',

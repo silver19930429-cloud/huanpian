@@ -84,7 +84,7 @@ export async function renderProfile(main, ctx, params) {
     saveBtn,
   );
 
-  main.append(
+  main.append(...[
     h('span', { class: 'hp-eyebrow' }, '· Profile ·'),
     h('h1', {}, '個人資料'),
     idSection,
@@ -92,7 +92,7 @@ export async function renderProfile(main, ctx, params) {
     addrForm,
     ctx.profile ? notifyForm(ctx, priv) : null,
     h('button', { class: 'hp-linkbtn', onclick: async () => { await ctx.store.signOut(); ctx.go('/'); } }, '登出'),
-  );
+  ].filter(Boolean)); // 原生 append(null) 會在畫面上印出「null」
 }
 
 const PUSH_TEXT = {
