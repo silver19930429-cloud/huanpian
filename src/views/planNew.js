@@ -13,7 +13,7 @@ export async function renderNewPlan(main, ctx) {
   const desc = h('textarea', { rows: 4, maxLength: 2000, placeholder: '想說的話、主題、寫什麼都可以' });
   const accepts = h('textarea', { rows: 2, maxLength: 500, placeholder: '例如：原創片、手繪片、色彩繽紛的片' });
   const rejects = h('textarea', { rows: 2, maxLength: 500, placeholder: '例如：ibon 片、暗黑系、恐怖' });
-  const allowRaincoat = h('input', { type: 'checkbox', checked: true });
+  const allowRaincoat = h('input', { type: 'checkbox', checked: false });
   const closeDate = h('input', { type: 'date', min: todayStr() });
   const sendBy = h('input', { type: 'date', required: true, min: todayStr(), value: todayStr(7) });
   const visPublic = h('input', { type: 'radio', name: 'visibility', value: 'public', checked: true });
