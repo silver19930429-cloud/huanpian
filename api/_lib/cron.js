@@ -1,4 +1,4 @@
-// 每天跑一次：找出今天要提醒的事，每個人合成一則通知（站內＋推播）。
+// 每天跑一次：找出今天要提醒的事，每個人合成一則通知（站內＋推播＋Email）。
 import { computeReminders } from '../../src/logic/deadlines.js';
 import { buildDigest } from '../../src/logic/notice.js';
 import { deliverNotice } from './deliver.js';
@@ -28,12 +28,13 @@ export async function runReminders(deps) {
     }
   }
 
-  const result = { users: byUser.size, notices: 0, pushed: 0, failed: 0 };
+  const result = { users: byUser.size, notices: 0, pushed: 0, mailed: 0, failed: 0 };
   for (const [uid, list] of byUser) {
     try {
       const r = await deliverNotice(deps, uid, 'remind', buildDigest(list.map((x) => x.item)));
       result.notices += 1;
       result.pushed += r.push;
+      result.mailed += r.mail;
     } catch {
       result.failed += 1;
       await Promise.all(list.map((x) => x.ref.delete().catch(() => {}))); // 明天再試

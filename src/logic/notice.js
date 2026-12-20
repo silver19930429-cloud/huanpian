@@ -15,6 +15,34 @@ export function wantsPush(priv, type) {
   return priv?.notify?.[type] !== false;
 }
 
+/** 也會寄 Email 的通知種類（站長公告不寄信，免得一次寄給所有人超過每天的寄信額度） */
+export const MAIL_TYPES = ['signup', 'sent', 'received', 'remind'];
+
+/** 使用者的 Email 設定：沒設定就是全部開啟 */
+export function wantsMail(priv, type) {
+  return MAIL_TYPES.includes(type) && priv?.mail?.[type] !== false;
+}
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/**
+ * 把一則通知 { title, body, url } 變成一封信 { subject, html, text }。
+ * site：網站網址（例如 https://huanpian.tw），通知裡的 #/… 會接在後面。
+ */
+export function buildMail(notice, site) {
+  const url = `${site.replace(/\/+$/, '')}/${notice.url || ''}`;
+  const lines = String(notice.body || '').split('\n').filter(Boolean);
+  const text = [notice.title, '', ...lines, '', `打開幻片：${url}`, '', '—— 幻片｜明信片交換收寄回報', '不想收這類信？到網站的「個人資料 → 通知」關掉。'].join('\n');
+  const html = `<!doctype html><html><body style="margin:0;background:#f1e6e2;padding:24px 12px;font-family:'Noto Sans TC',sans-serif;color:#3b2f2c">
+<div style="max-width:520px;margin:0 auto;background:#fbf7f2;border:1px solid #e2d3cc;border-top:8px solid #dbe7dc;border-radius:2px;padding:24px">
+<h1 style="font-size:20px;margin:0 0 16px">${esc(notice.title)}</h1>
+${lines.map((l) => `<p style="margin:0 0 10px;line-height:1.7">${esc(l)}</p>`).join('\n')}
+<p style="margin:20px 0"><a href="${esc(url)}" style="display:inline-block;background:#2f5d50;color:#fff;text-decoration:none;padding:10px 20px;border-radius:999px;font-weight:700">打開幻片</a></p>
+<p style="margin:0;font-size:12px;color:#6e5d58">幻片｜明信片交換收寄回報。不想收這類信？到網站的「個人資料 → 通知」關掉。</p>
+</div></body></html>`;
+  return { subject: `【幻片】${notice.title}`, html, text };
+}
+
 /**
  * 組一則通知：{ title, body, url }。url 是站內路徑（#/…）。
  * signup：{ plan, who, slots }    給主揪
