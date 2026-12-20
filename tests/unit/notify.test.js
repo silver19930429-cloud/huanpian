@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { handleNotify } from '../../api/_lib/notify.js';
-import { buildNotice, wantsPush } from '../../src/logic/notice.js';
+import { buildNotice, wantsPush, wantsMail, buildMail } from '../../src/logic/notice.js';
+import { deliverNotice } from '../../api/_lib/deliver.js';
 import { fakeDb } from './fakeDb.js';
 
 const SUB = (id) => ({ endpoint: `https://push.example.com/${id}`, keys: { p256dh: 'k', auth: 'a' } });
@@ -99,5 +100,61 @@ describe('通知（站內＋推播）', () => {
     expect(n).toEqual({ title: 'a 收到你的片了', body: '「換片」的 A1，在 12/1 收到。', url: '#/p/p9' });
     expect(wantsPush(null, 'sent')).toBe(true);
     expect(wantsPush({ notify: { sent: false } }, 'sent')).toBe(false);
+  });
+});
+
+describe('Email 通知', () => {
+  let mails, mdeps;
+  const EMAILS = { host: 'host@example.com', amy: 'amy@example.com' }; // bob 沒有驗證過的信箱
+  beforeEach(() => {
+    mails = [];
+    mdeps = { ...deps, site: 'https://huanpian.tw', mail: async (m) => { mails.push(m); }, emailOf: async (uid) => EMAILS[uid] || null };
+  });
+
+  it('寄出：收件人除了站內通知也收到信，連結指向計畫', async () => {
+    await handleNotify('host', { type: 'sent', planId: 'p1', cards: ['A1-h2m', 'A3-h2m'] }, mdeps);
+    expect(mails).toHaveLength(1); // bob 沒有信箱就不寄
+    expect(mails[0]).toEqual(expect.objectContaining({ to: 'amy@example.com', subject: '【幻片】hostie 已經寄出給你了' }));
+    expect(mails[0].text).toContain('https://huanpian.tw/#/p/p1');
+    expect(db.notices('bob')).toHaveLength(1);
+  });
+
+  it('關掉某類 Email：不寄信，但推播與站內通知照舊', async () => {
+    db.store.set('privates/host', { mail: { signup: false } });
+    await handleNotify('amy', { type: 'signup', planId: 'p1' }, mdeps);
+    expect(mails).toHaveLength(0);
+    expect(pushed).toHaveLength(1);
+    expect(db.notices('host')).toHaveLength(1);
+  });
+
+  it('關掉推播不影響 Email', async () => {
+    db.store.set('privates/host', { notify: { signup: false } });
+    await handleNotify('amy', { type: 'signup', planId: 'p1' }, mdeps);
+    expect(pushed).toHaveLength(0);
+    expect(mails.map((m) => m.to)).toEqual(['host@example.com']);
+  });
+
+  it('信寄不出去也不影響通知，而且不會重送', async () => {
+    mdeps.mail = async () => { throw new Error('resend-429'); };
+    expect((await handleNotify('amy', { type: 'signup', planId: 'p1' }, mdeps)).results).toEqual(['sent']);
+    expect(db.notices('host')).toHaveLength(1);
+    expect((await handleNotify('amy', { type: 'signup', planId: 'p1' }, mdeps)).results).toEqual(['duplicate']);
+  });
+
+  it('站長公告不寄信；沒設定寄信時完全不寄', async () => {
+    const r = await deliverNotice(mdeps, 'amy', 'news', { title: '新功能', body: '說明', url: '#/notices' });
+    expect(r.mail).toBe(0);
+    await handleNotify('amy', { type: 'signup', planId: 'p1' }, deps);
+    expect(mails).toHaveLength(0);
+  });
+
+  it('預設全開；信的內容會跳脫 HTML、每行一段', () => {
+    expect(wantsMail(null, 'remind')).toBe(true);
+    expect(wantsMail(null, 'news')).toBe(false);
+    expect(wantsMail({ mail: { sent: false } }, 'sent')).toBe(false);
+    const m = buildMail({ title: '<b>x</b>', body: '第一行\n第二行', url: '#/notices' }, 'https://huanpian.tw/');
+    expect(m.html).toContain('&lt;b&gt;x&lt;/b&gt;');
+    expect(m.html).toContain('<p style="margin:0 0 10px;line-height:1.7">第二行</p>');
+    expect(m.text).toContain('https://huanpian.tw/#/notices');
   });
 });

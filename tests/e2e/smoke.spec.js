@@ -381,19 +381,26 @@ test('寄出／收到回報', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('推播設定可以關掉、存檔後還記得；沒有通知時有說明', async ({ page }) => {
+test('推播和 Email 設定可以分開關掉、存檔後還記得；沒有通知時有說明', async ({ page }) => {
   await page.goto('/?demo=1#/login');
   await loginAs(page, 'nina@example.com');
   await setup(page, 'nina', '台南市片友路 9 號');
   await expect(page.getByRole('heading', { name: '通知', exact: true })).toBeVisible();
   await expect(page.getByText('展示模式不能開推播')).toBeVisible();
-  await expect(page.getByLabel('對方寄出要給我的片')).toBeChecked();
-  await page.getByLabel('對方寄出要給我的片').uncheck();
+  const push = page.locator('fieldset').filter({ hasText: '推播給我' });
+  const mail = page.locator('.hp-mail-prefs');
+  await expect(mail.getByText('寄到 nina@example.com')).toBeVisible();
+  await expect(mail.getByLabel('站長公告')).toHaveCount(0); // 公告不寄信
+  await expect(push.getByLabel('對方寄出要給我的片')).toBeChecked();
+  await push.getByLabel('對方寄出要給我的片').uncheck();
+  await mail.getByLabel('對方收到我寄的片').uncheck();
   await page.getByRole('button', { name: '儲存通知設定' }).click();
   await shot(page, '13-notify-settings');
   await page.reload();
-  await expect(page.getByLabel('對方寄出要給我的片')).not.toBeChecked();
-  await expect(page.getByLabel('有人報名我開的計畫')).toBeChecked();
+  await expect(push.getByLabel('對方寄出要給我的片')).not.toBeChecked();
+  await expect(push.getByLabel('有人報名我開的計畫')).toBeChecked();
+  await expect(mail.getByLabel('對方寄出要給我的片')).toBeChecked();
+  await expect(mail.getByLabel('對方收到我寄的片')).not.toBeChecked();
   await expect(page.getByLabel('地址', { exact: true })).toHaveValue('台南市片友路 9 號'); // 存通知不會洗掉地址
   await page.getByRole('link', { name: '通知' }).click();
   await expect(page.getByText('還沒有通知。')).toBeVisible();

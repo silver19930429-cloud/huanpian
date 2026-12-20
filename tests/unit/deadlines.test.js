@@ -76,7 +76,7 @@ describe('每天的提醒', () => {
     const pushed = [];
     const deps = { db, push: async (sub, m) => { pushed.push({ to: sub.endpoint, ...m }); return 'ok'; }, now: () => 1, today: '2026-12-22' };
     const r = await runReminders(deps);
-    expect(r).toEqual({ users: 2, notices: 2, pushed: 1, failed: 0 });
+    expect(r).toEqual({ users: 2, notices: 2, pushed: 1, mailed: 0, failed: 0 });
     expect(pushed[0].to).toBe('https://push.example.com/amy');
     expect(pushed[0].title).toBe('你有 2 件明信片待辦');
     expect(pushed[0].body).toContain('「第二團」A1 要寄給 hostie，寄出期限是 12/24，快到囉。');

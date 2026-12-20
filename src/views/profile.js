@@ -1,4 +1,4 @@
-import { NOTIFY_TYPES, wantsPush } from '../logic/notice.js';
+import { NOTIFY_TYPES, MAIL_TYPES, wantsPush, wantsMail } from '../logic/notice.js';
 import { pushState, enablePush, disablePush } from '../push.js';
 import { h, field, toast } from '../ui.js';
 import { validateHandle } from '../logic/slots.js';
@@ -128,6 +128,10 @@ function notifyForm(ctx, priv) {
     const cb = h('input', { type: 'checkbox', checked: wantsPush(priv, k) });
     return { k, cb, el: h('label', { class: 'hp-check' }, cb, label) };
   });
+  const mails = MAIL_TYPES.map((k) => {
+    const cb = h('input', { type: 'checkbox', checked: wantsMail(priv, k) });
+    return { k, cb, el: h('label', { class: 'hp-check' }, cb, NOTIFY_TYPES[k]) };
+  });
   const btn = h('button', { class: 'hp-btn hp-btn--primary', type: 'submit' }, '儲存通知設定');
   return h('form', {
     class: 'hp-card hp-form',
@@ -135,16 +139,23 @@ function notifyForm(ctx, priv) {
       e.preventDefault();
       btn.disabled = true;
       try {
-        await ctx.store.savePrivate({ notify: Object.fromEntries(boxes.map((b) => [b.k, b.cb.checked])) });
+        await ctx.store.savePrivate({
+          notify: Object.fromEntries(boxes.map((b) => [b.k, b.cb.checked])),
+          mail: Object.fromEntries(mails.map((b) => [b.k, b.cb.checked])),
+        });
         toast('已儲存');
       } catch (e2) { toast(e2.message, 'error'); } finally { btn.disabled = false; }
     },
   },
     h('h2', {}, '通知'),
-    h('p', { class: 'hp-muted' }, '所有通知都會出現在上方的「通知」頁。開啟推播後，手機或電腦也會直接跳出通知。'),
+    h('p', { class: 'hp-muted' }, '所有通知都會出現在上方的「通知」頁，重要的事也會寄 Email。開啟推播後，手機或電腦也會直接跳出通知。'),
     status,
     pushBtn,
     h('fieldset', {}, h('legend', {}, '這些事發生時推播給我：'), boxes.map((b) => b.el)),
+    h('fieldset', { class: 'hp-mail-prefs' },
+      h('legend', {}, '這些事發生時也寄 Email 給我：'),
+      h('p', { class: 'hp-muted' }, `寄到 ${ctx.user.email}，對方看不到你的 email。${ctx.store.isDemo ? '（展示模式不會真的寄信）' : ''}`),
+      mails.map((b) => b.el)),
     btn,
   );
 }
