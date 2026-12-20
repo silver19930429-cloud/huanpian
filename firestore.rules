@@ -9,6 +9,32 @@ service cloud.firestore {
     function verified() { return signedIn() && request.auth.token.email_verified == true; }
     function isMe(uid) { return signedIn() && request.auth.uid == uid; }
     function validHandle(h) { return h is string && h.matches('^[A-Za-z0-9_]{2,20}$'); }
+    // 站長：admins/{uid} 只能在 Firebase console 手動加，網站上沒辦法寫
+    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+
+    // 本人可以查自己是不是站長（決定要不要顯示站長頁）
+    match /admins/{uid} {
+      allow read: if isMe(uid);
+    }
+
+    // 意見回饋：登入的人都能送；只有站長看得到、能標記處理好
+    match /feedback/{id} {
+      allow create: if verified() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'text', 'page', 'at'])
+        && request.resource.data.text is string
+        && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 1000
+        && request.resource.data.page is string && request.resource.data.page.size() <= 200
+        && request.resource.data.at is int;
+      allow read, delete: if isAdmin();
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done'])
+        && request.resource.data.done is bool;
+    }
+
+    // 發過的站長公告：伺服器寫入，只有站長看得到
+    match /announcements/{id} {
+      allow read: if isAdmin();
+    }
 
     // ID 不可重複：handles/{小寫ID} 記錄是誰的
     match /handles/{key} {

@@ -8,10 +8,11 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, setDoc, collection, query, where,
-  writeBatch, updateDoc, serverTimestamp, orderBy, deleteDoc, limit,
+  writeBatch, updateDoc, serverTimestamp, orderBy, deleteDoc, limit, addDoc,
 } from 'firebase/firestore';
 import { connectAuthEmulator } from 'firebase/auth';
 import { firebaseConfig } from '../config.js';
+import { checkFeedback, checkNews } from '../logic/admin.js';
 import { lowestFreeNumber, signupState, parseSlotId, cardId, canCancel, renameStyles } from '../logic/slots.js';
 
 const app = initializeApp(firebaseConfig);
@@ -136,6 +137,45 @@ export async function savePushSub(id, sub) {
 }
 export async function deletePushSub(id) {
   await deleteDoc(doc(db, 'users', me().uid, 'pushSubs', id));
+}
+
+// ── 意見回饋與站長 ──
+/** 是不是站長：admins/{uid} 只能在 Firebase console 手動加 */
+export async function isAdmin() {
+  if (!auth.currentUser) return false;
+  try { return (await getDoc(doc(db, 'admins', auth.currentUser.uid))).exists(); } catch { return false; }
+}
+/** 送意見回饋給站長，回傳這則的 id（之後用來通知站長） */
+export async function sendFeedback(text, page = '') {
+  const ref = await addDoc(collection(db, 'feedback'), {
+    uid: me().uid, text: checkFeedback(text), page: String(page).slice(0, 200), at: Date.now(),
+  });
+  return ref.id;
+}
+/** 站長看意見回饋：新的在上，最多 100 則 */
+export async function listFeedback() {
+  const snap = await getDocs(query(collection(db, 'feedback'), orderBy('at', 'desc'), limit(100)));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+export async function setFeedbackDone(id, done) {
+  await updateDoc(doc(db, 'feedback', id), { done: !!done });
+}
+/** 站長發公告給所有使用者（由伺服器送），回傳 { users, pushed, failed } */
+export async function broadcast(news) {
+  const data = checkNews(news);
+  const res = await fetch('/api/broadcast', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await auth.currentUser.getIdToken()}` },
+    body: JSON.stringify(data),
+  });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`發送失敗（${out.error || res.status}）`);
+  return out;
+}
+/** 發過的公告：新的在上，最多 20 則 */
+export async function listAnnouncements() {
+  const snap = await getDocs(query(collection(db, 'announcements'), orderBy('at', 'desc'), limit(20)));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
 export async function createPlan(plan, images) {

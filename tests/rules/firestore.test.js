@@ -335,6 +335,48 @@ describe('延期與可能遺失', () => {
   });
 });
 
+describe('意見回饋與站長', () => {
+  const FB = { uid: 'amy', text: '希望可以改款式名稱', page: '/p/plan1', at: 1 };
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      const db = c.firestore();
+      await setDoc(doc(db, 'admins', 'host'), {});
+      await setDoc(doc(db, 'feedback', 'f0'), { uid: 'bob', text: '舊的', page: '', at: 0 });
+      await setDoc(doc(db, 'announcements', 'a0'), { title: 't', body: 'b', by: 'host', at: 0, users: 3 });
+    });
+  });
+  it('登入且驗證過的人可以送意見回饋（只能用自己的名義）', async () => {
+    await assertSucceeds(setDoc(doc(verified('amy'), 'feedback', 'f1'), FB));
+    await assertFails(setDoc(doc(verified('bob'), 'feedback', 'f2'), FB));
+    await assertFails(setDoc(doc(env.authenticatedContext('amy').firestore(), 'feedback', 'f3'), FB)); // 沒驗證 email
+    await assertFails(setDoc(doc(env.unauthenticatedContext().firestore(), 'feedback', 'f4'), FB));
+  });
+  it('意見回饋不能空白、不能太長、不能偷塞別的欄位', async () => {
+    await assertFails(setDoc(doc(verified('amy'), 'feedback', 'f1'), { ...FB, text: '' }));
+    await assertFails(setDoc(doc(verified('amy'), 'feedback', 'f1'), { ...FB, text: 'x'.repeat(1001) }));
+    await assertFails(setDoc(doc(verified('amy'), 'feedback', 'f1'), { ...FB, done: true }));
+  });
+  it('只有站長看得到意見回饋，也只有站長能標記處理好', async () => {
+    await assertSucceeds(getDocs(collection(verified('host'), 'feedback')));
+    await assertFails(getDocs(collection(verified('amy'), 'feedback')));
+    await assertFails(getDoc(doc(verified('bob'), 'feedback', 'f0'))); // 自己送的也看不到
+    await assertSucceeds(updateDoc(doc(verified('host'), 'feedback', 'f0'), { done: true }));
+    await assertFails(updateDoc(doc(verified('host'), 'feedback', 'f0'), { text: '改掉' }));
+    await assertFails(updateDoc(doc(verified('bob'), 'feedback', 'f0'), { done: true }));
+  });
+  it('站長名單只能查自己，網站上不能把自己加成站長', async () => {
+    await assertSucceeds(getDoc(doc(verified('host'), 'admins', 'host')));
+    await assertSucceeds(getDoc(doc(verified('amy'), 'admins', 'amy')));
+    await assertFails(getDoc(doc(verified('amy'), 'admins', 'host')));
+    await assertFails(setDoc(doc(verified('amy'), 'admins', 'amy'), {}));
+  });
+  it('發過的公告只有站長看得到，網站上不能直接寫', async () => {
+    await assertSucceeds(getDocs(collection(verified('host'), 'announcements')));
+    await assertFails(getDocs(collection(verified('amy'), 'announcements')));
+    await assertFails(setDoc(doc(verified('host'), 'announcements', 'a1'), { title: 't', body: 'b' }));
+  });
+});
+
 describe('公開／私人計畫', () => {
   beforeEach(async () => {
     await env.withSecurityRulesDisabled(async (c) => {

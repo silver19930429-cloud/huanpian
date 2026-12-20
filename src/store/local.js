@@ -2,6 +2,7 @@
 // 用途：預覽網址、自動測試、還沒設定 Firebase 前先試玩。
 import { lowestFreeNumber, signupState, cardId, canCancel, renameStyles } from '../logic/slots.js';
 import { buildNotice } from '../logic/notice.js';
+import { checkFeedback, checkNews, feedbackNotice, newsNotice } from '../logic/admin.js';
 
 const KEY = 'hp-demo-db';
 const empty = () => ({ users: {}, session: null, profiles: {}, handles: {}, privates: {}, plans: {}, notices: {} });
@@ -92,7 +93,8 @@ export async function idToken() { return null; }
 function addNotice(db, uid, type, data) {
   db.notices ||= {};
   const list = (db.notices[uid] ||= []);
-  list.unshift({ id: newId(), type, ...buildNotice(type, data), read: false, at: Date.now() });
+  const notice = type === 'feedback' || type === 'news' ? data : buildNotice(type, data);
+  list.unshift({ id: newId(), type, ...notice, read: false, at: Date.now() });
   list.length = Math.min(list.length, 50);
 }
 export async function listNotices() { return [...(load().notices?.[me().uid] || [])]; }
@@ -103,6 +105,43 @@ export async function markNoticesRead(ids) {
 }
 export async function savePushSub() { throw new Error('展示模式不能開推播'); }
 export async function deletePushSub() {}
+
+// ── 意見回饋與站長 ──
+// 展示模式的站長：用 admin@example.com 登入（正式模式是 Firestore 的 admins/{uid}）
+const DEMO_ADMIN = uidOf('admin@example.com');
+export async function isAdmin() { return currentUser()?.uid === DEMO_ADMIN; }
+function requireAdmin() { if (me().uid !== DEMO_ADMIN) throw new Error('只有站長可以用'); }
+
+export async function sendFeedback(text, page = '') {
+  const u = me();
+  const db = load();
+  const id = newId();
+  const t = checkFeedback(text);
+  (db.feedback ||= []).unshift({ id, uid: u.uid, text: t, page: String(page).slice(0, 200), at: Date.now() });
+  addNotice(db, DEMO_ADMIN, 'feedback', feedbackNotice({ who: db.profiles[u.uid]?.handle || '片友', text: t }));
+  save(db);
+  return id;
+}
+export async function listFeedback() { requireAdmin(); return [...(load().feedback || [])]; }
+export async function setFeedbackDone(id, done) {
+  requireAdmin();
+  const db = load();
+  const f = (db.feedback || []).find((x) => x.id === id);
+  if (f) f.done = !!done;
+  save(db);
+}
+export async function broadcast(news) {
+  requireAdmin();
+  const data = checkNews(news);
+  const db = load();
+  const people = Object.keys(db.profiles);
+  people.forEach((uid) => addNotice(db, uid, 'news', newsNotice(data)));
+  const result = { users: people.length, pushed: 0, failed: 0 };
+  (db.announcements ||= []).unshift({ id: newId(), ...data, by: me().uid, at: Date.now(), ...result });
+  save(db);
+  return result;
+}
+export async function listAnnouncements() { requireAdmin(); return [...(load().announcements || [])]; }
 
 export async function createPlan(plan, images) {
   const u = me();

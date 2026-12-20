@@ -1,20 +1,24 @@
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 
-/** 測試用：在開發伺服器上也提供 /api/notify（正式環境由 Vercel 跑 api/ 資料夾）。PUSH_DRY_RUN 時推播只寫進檔案 */
+/** 測試用：在開發伺服器上也提供 /api/notify、/api/broadcast（正式環境由 Vercel 跑 api/ 資料夾）。PUSH_DRY_RUN 時推播只寫進檔案 */
 const devApi = {
   name: 'hp-dev-api',
   configureServer(server) {
     if (process.env.HP_DEV_API !== '1') return;
-    server.middlewares.use('/api/notify', async (req, res) => {
-      let raw = '';
-      for await (const chunk of req) raw += chunk;
-      req.body = raw ? JSON.parse(raw) : {};
-      res.status = (code) => { res.statusCode = code; return res; };
-      res.json = (obj) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(obj)); };
-      const { default: handler } = await import('./api/notify.js');
-      await handler(req, res);
-    });
+    // 路徑要寫死，設定檔被打包後才找得到
+    const apis = { notify: () => import('./api/notify.js'), broadcast: () => import('./api/broadcast.js') };
+    for (const name of Object.keys(apis)) {
+      server.middlewares.use(`/api/${name}`, async (req, res) => {
+        let raw = '';
+        for await (const chunk of req) raw += chunk;
+        req.body = raw ? JSON.parse(raw) : {};
+        res.status = (code) => { res.statusCode = code; return res; };
+        res.json = (obj) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(obj)); };
+        const { default: handler } = await apis[name]();
+        await handler(req, res);
+      });
+    }
   },
 };
 

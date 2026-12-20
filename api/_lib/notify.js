@@ -1,6 +1,7 @@
 // 通知對方（站內通知＋推播）的主要邏輯。所有資料都從資料庫重新讀過，不相信前端送來的內容。
 // deps: { db (firebase-admin Firestore), push(sub, payload), now() }
-import { buildNotice, NOTIFY_TYPES } from '../../src/logic/notice.js';
+import { buildNotice } from '../../src/logic/notice.js';
+import { feedbackNotice } from '../../src/logic/admin.js';
 import { deliverNotice } from './deliver.js';
 
 export class NotifyError extends Error {
@@ -34,7 +35,8 @@ async function deliver(deps, { planId, plan, to, type, key, data }) {
  */
 export async function handleNotify(uid, body, deps) {
   const { type, planId } = body || {};
-  if (!NOTIFY_TYPES[type]) throw new NotifyError('bad-type');
+  if (type === 'feedback') return notifyFeedback(uid, body, deps);
+  if (!['signup', 'sent', 'received'].includes(type)) throw new NotifyError('bad-type');
   if (typeof planId !== 'string' || !ID.test(planId)) throw new NotifyError('bad-plan');
   const planSnap = await deps.db.doc(`plans/${planId}`).get();
   if (!planSnap.exists) throw new NotifyError('no-plan', 404);
@@ -86,4 +88,29 @@ export async function handleNotify(uid, body, deps) {
     data: { who, slots: [c.slot], date: c.receivedAt, message: c.message },
   });
   return { results: [r] };
+}
+
+/** 有人送了意見回饋：通知所有站長（admins/{uid}）。同一則只通知一次。 */
+async function notifyFeedback(uid, body, deps) {
+  const id = body.feedback;
+  if (typeof id !== 'string' || !ID.test(id)) throw new NotifyError('bad-feedback');
+  const ref = deps.db.doc(`feedback/${id}`);
+  const fb = (await ref.get()).data();
+  if (!fb) throw new NotifyError('no-feedback', 404);
+  if (fb.uid !== uid) throw new NotifyError('not-yours', 403);
+  const mark = deps.db.doc(`feedbackNotified/${id}`);
+  try { await mark.create({ at: deps.now() }); } catch { return { results: ['duplicate'] }; }
+  const who = (await deps.db.doc(`profiles/${uid}`).get()).data()?.handle || '片友';
+  const admins = await deps.db.collection('admins').get();
+  const results = [];
+  try {
+    for (const a of admins.docs) {
+      await deliverNotice(deps, a.id, 'feedback', feedbackNotice({ who, text: fb.text }));
+      results.push('sent');
+    }
+  } catch (err) {
+    await mark.delete().catch(() => {});
+    throw err;
+  }
+  return { results };
 }
