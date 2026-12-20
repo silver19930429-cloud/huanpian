@@ -10,18 +10,22 @@ import { renderNewPlan } from './views/planNew.js';
 import { renderPlan } from './views/plan.js';
 import { renderAlbum } from './views/album.js';
 import { renderNotices } from './views/notices.js';
+import { renderFeedback } from './views/feedback.js';
+import { renderAdmin } from './views/admin.js';
 import { registerSw } from './push.js';
 import { handleAddHomeParam } from './a2h.js';
 
 const app = document.getElementById('app');
 let user = null;
 let profile = null;
+let admin = false; // 是不是站長
 let authReady = false;
 
 /** 給每個畫面用的共用資訊 */
 export const ctx = {
   get user() { return user; },
   get profile() { return profile; },
+  get isAdmin() { return admin; },
   store,
   go(path) { location.hash = path; },
   async refreshProfile() { profile = user ? await store.getProfile(user.uid) : null; },
@@ -62,6 +66,15 @@ async function refreshUnread() {
   } catch (e) { console.warn('notices', e?.message); } // 讀不到就不顯示
 }
 
+/** 頁尾：每頁最下面的小字連結 */
+function footer(path) {
+  const from = ['/feedback', '/login'].includes(path) ? '' : `?from=${encodeURIComponent(path)}`;
+  return h('footer', { class: 'hp-footer' },
+    h('a', { href: `#/feedback${from}` }, '意見回饋'),
+    admin ? h('a', { href: '#/admin' }, '站長頁') : null,
+  );
+}
+
 function demoBanner() {
   if (!store.isDemo) return null;
   return h('div', { class: 'hp-demo' },
@@ -74,7 +87,7 @@ async function route() {
   if (!authReady) return;
   const { path, params } = parseHash();
   const main = h('main', { class: 'hp-main' });
-  app.replaceChildren(demoBanner() || '', header(path), main);
+  app.replaceChildren(demoBanner() || '', header(path), main, footer(path));
   if (path !== '/notices') refreshUnread();
   window.scrollTo(0, 0);
 
@@ -93,6 +106,8 @@ async function route() {
       return needLogin(path);
     }
     if (path === '/notices') return await renderNotices(main, ctx);
+    if (path === '/feedback') return renderFeedback(main, ctx, params);
+    if (path === '/admin') return await renderAdmin(main, ctx);
     if (path === '/me') return await renderProfile(main, ctx, params);
     if (path === '/new') return await renderNewPlan(main, ctx);
     return await renderHome(main, ctx);
@@ -105,6 +120,7 @@ async function route() {
 store.onAuth(async (u) => {
   user = u;
   await ctx.refreshProfile().catch(() => { profile = null; });
+  admin = u?.emailVerified ? await store.isAdmin().catch(() => false) : false;
   authReady = true;
   route();
 });

@@ -308,6 +308,20 @@ a.hp-social:hover { text-decoration: underline; }
 .hp-push-hint a { color: var(--leaf); font-weight: 700; }
 .hp-push-status { margin: 0; }
 
+/* 頁尾、意見回饋、站長頁 */
+#app { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; } /* 內容少時頁尾也貼在最下面 */
+#app > .hp-main { flex: 1 0 auto; width: 100%; }
+.hp-footer { display: flex; justify-content: center; flex-wrap: wrap; gap: var(--space-4); padding: var(--space-4) var(--space-4) var(--space-5); border-top: 1px solid var(--line); font-size: .85rem; }
+.hp-footer a { color: var(--ink-muted); }
+.hp-feedback-count { text-align: right; margin-top: calc(-1 * var(--space-2)); }
+.hp-feedback-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.hp-feedback { padding-bottom: var(--space-3); border-bottom: 1px solid var(--line); }
+.hp-feedback:last-child { border-bottom: 0; padding-bottom: 0; }
+.hp-feedback--done .hp-feedback__text { color: var(--ink-muted); }
+.hp-feedback__meta { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: baseline; }
+.hp-feedback__meta a { overflow-wrap: anywhere; }
+.hp-feedback__text { margin: var(--space-1) 0 0; }
+
 /* font 簡寫會把數字樣式重設回古典數字，所以最後再統一設一次等高數字 */
 h1, h2, strong, .hp-id, .hp-logo, .hp-style__code, .hp-steps li::before, .hp-seal,
 .hp-plan-card strong, .hp-postcard figcaption strong, .hp-overview__who strong { font-variant-numeric: lining-nums; }

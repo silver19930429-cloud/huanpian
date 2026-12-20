@@ -1,0 +1,86 @@
+// 真正的 Firebase 版本：意見回饋 → 站長收到 → 站長發公告（正式權限規則＋開發伺服器上的 /api）
+import { test, expect } from '@playwright/test';
+
+const AUTH = 'http://127.0.0.1:9099';
+const FS = 'http://127.0.0.1:8080';
+const PROJECT = 'demo-huanpian';
+const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
+
+async function accounts() {
+  const res = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:query`, { method: 'POST', headers: OWNER, body: '{}' });
+  return (await res.json()).userInfo || [];
+}
+async function verifyAllEmails() {
+  for (const u of await accounts()) {
+    await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:update`, {
+      method: 'POST', headers: OWNER, body: JSON.stringify({ localId: u.localId, emailVerified: true }),
+    });
+  }
+}
+/** 像在 Firebase console 手動加站長一樣：直接寫 admins/{uid}（不經過權限規則） */
+async function makeAdmin(email) {
+  const u = (await accounts()).find((a) => a.email === email);
+  await fetch(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents/admins/${u.localId}`, { method: 'PATCH', headers: OWNER, body: '{"fields":{}}' });
+}
+
+async function register(page, email, handle) {
+  await page.goto('/#/login?next=%2Fme');
+  await page.getByRole('button', { name: '還沒有帳號？註冊' }).click();
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('密碼').fill('secret123');
+  await page.locator('form').getByRole('button', { name: '註冊' }).click();
+  await expect(page.getByRole('heading', { name: '請驗證你的 Email' })).toBeVisible();
+  await verifyAllEmails();
+  await page.getByRole('button', { name: '我已經點了驗證連結' }).click();
+  await page.getByLabel('ID', { exact: true }).fill(handle);
+  await page.getByRole('button', { name: '設定 ID' }).click();
+  await expect(page.locator('.hp-id')).toHaveText(handle);
+}
+
+test('Firebase：意見回饋、站長頁、全站公告', async ({ browser }) => {
+  const run = Date.now().toString(36);
+  const errors = [];
+  const open = async () => {
+    const page = await (await browser.newContext()).newPage();
+    page.on('pageerror', (e) => errors.push(e.message));
+    return page;
+  };
+
+  const boss = await open();
+  const bossEmail = `boss-${run}@example.com`;
+  await register(boss, bossEmail, `boss_${run}`);
+  await expect(boss.locator('.hp-footer').getByRole('link', { name: '站長頁' })).toHaveCount(0);
+  await makeAdmin(bossEmail);
+
+  const amy = await open();
+  await register(amy, `amy-${run}@example.com`, `amy_${run}`);
+  await amy.locator('.hp-footer').getByRole('link', { name: '意見回饋' }).click();
+  await amy.getByLabel('你的意見').fill(`模擬器測試回饋 ${run}`);
+  await amy.getByRole('button', { name: '送出' }).click();
+  await expect(amy.getByRole('heading', { name: '謝謝你！' })).toBeVisible();
+  // 一般人進站長頁看不到東西
+  await amy.goto('/#/admin');
+  await expect(amy.getByText('這一頁只有站長能看。')).toBeVisible();
+
+  // 站長重新整理後頁尾出現「站長頁」，也收到回饋通知
+  await boss.reload();
+  await boss.locator('.hp-footer').getByRole('link', { name: '站長頁' }).click();
+  const item = boss.locator('.hp-feedback').filter({ hasText: `模擬器測試回饋 ${run}` });
+  await expect(item.getByText(`amy_${run}`)).toBeVisible();
+  await item.getByRole('button', { name: '標記處理好' }).click();
+  await expect(boss.locator('.hp-feedback').filter({ hasText: `模擬器測試回饋 ${run}` }).getByText('處理好了')).toBeVisible();
+  await boss.goto('/#/notices');
+  await expect(boss.getByText(`amy_${run} 送來一則意見回饋`)).toBeVisible();
+
+  // 發公告
+  await boss.goto('/#/admin');
+  await boss.getByLabel('標題').fill(`測試公告 ${run}`);
+  await boss.getByLabel('內容').fill('這是一則模擬器公告');
+  await boss.getByRole('button', { name: '發送給所有人' }).click();
+  await boss.locator('dialog').getByRole('button', { name: '發送' }).click();
+  await expect(boss.getByText(/已發給 \d+ 位使用者/)).toBeVisible();
+
+  await amy.goto('/#/notices');
+  await expect(amy.getByText(`站長公告：測試公告 ${run}`)).toBeVisible();
+  expect(errors).toEqual([]);
+});
