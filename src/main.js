@@ -44,8 +44,8 @@ function parseHash() {
 function header(path) {
   const nav = user
     ? [
-        h('a', { href: '#/' }, '我的計畫'),
         h('a', { href: '#/explore' }, '公開計畫'),
+        h('a', { href: '#/' }, '我的計畫'),
         h('a', { href: '#/new' }, '開新計畫'),
         h('a', { href: '#/notices', class: 'hp-nav__notices' }, '通知', h('span', { class: 'hp-dot', hidden: true, 'aria-label': '有新通知' })),
         h('a', { href: '#/me', class: 'hp-nav__me' }, profile ? profile.handle : '個人資料'),
