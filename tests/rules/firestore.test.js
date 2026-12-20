@@ -127,6 +127,22 @@ describe('報名', () => {
     await assertSucceeds(deleteDoc(doc(verified('host'), 'plans', P, 'slots', 'A1')));
     await assertSucceeds(deleteDoc(doc(verified('host'), 'plans', P, 'entries', 'amy')));
   });
+  it('被主揪移除後可以重新報名（舊的參加清單還在也可以）', async () => {
+    for (let i = 0; i < 5; i++) {
+      await assertSucceeds(signupBatch(verified('amy'), 'amy', 'amy', ['A1']).commit());
+      const host = verified('host');
+      const b = writeBatch(host);
+      b.delete(doc(host, 'plans', P, 'slots', 'A1'));
+      b.delete(doc(host, 'plans', P, 'entries', 'amy'));
+      b.delete(doc(host, 'plans', P, 'addresses', 'amy'));
+      await assertSucceeds(b.commit());
+    }
+    await assertSucceeds(signupBatch(verified('amy'), 'amy', 'amy', ['A1']).commit());
+  });
+  it('沒有報名不能改參加清單', async () => {
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'users', 'amy', 'joined', P), { joinedAt: 1 }));
+    await assertFails(setDoc(doc(verified('amy'), 'users', 'amy', 'joined', P), { joinedAt: 2 }));
+  });
 });
 
 describe('計畫內的地址只給配對雙方', () => {

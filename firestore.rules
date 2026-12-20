@@ -37,9 +37,11 @@ service cloud.firestore {
     }
 
     // 我參加的計畫清單：只有本人
+    // 被主揪移除時，主揪刪不到這份清單（只有本人能刪），舊的一筆會留著；
+    // 所以重新報名時要允許「覆寫」那一筆，不然整個報名會被擋下
     match /users/{uid}/joined/{planId} {
       allow read, delete: if isMe(uid);
-      allow create: if verified() && isMe(uid)
+      allow create, update: if verified() && isMe(uid)
         && existsAfter(/databases/$(database)/documents/plans/$(planId)/entries/$(uid));
     }
 
