@@ -1,8 +1,8 @@
 // Firestore 權限規則測試：跑在 Firebase 模擬器上（npm run test:rules）
 import { readFileSync } from 'node:fs';
-import { beforeAll, beforeEach, afterAll, describe, it } from 'vitest';
+import { beforeAll, beforeEach, afterAll, describe, it, expect } from 'vitest';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, deleteDoc, updateDoc, writeBatch } from 'firebase/firestore';
+import { doc, getDoc, getDocs, setDoc, deleteDoc, updateDoc, writeBatch, collection, query, where } from 'firebase/firestore';
 
 let env;
 const P = 'plan1';
@@ -164,13 +164,13 @@ describe('計畫', () => {
   it('建立計畫時連同圖片和主揪地址一起寫入', async () => {
     const db = verified('amy');
     const b = writeBatch(db);
-    b.set(doc(db, 'plans', 'p2'), { title: 'x', hostUid: 'amy', hostHandle: 'amy', closed: false, styles: [{ code: 'A', quantity: 1 }] });
+    b.set(doc(db, 'plans', 'p2'), { title: 'x', hostUid: 'amy', hostHandle: 'amy', closed: false, visibility: 'public', styles: [{ code: 'A', quantity: 1 }] });
     b.set(doc(db, 'plans', 'p2', 'images', 'A'), { dataUrl: 'data:' });
     b.set(doc(db, 'plans', 'p2', 'addresses', 'amy'), { line: 'x' });
     await assertSucceeds(b.commit());
   });
   it('不能用別人的身分開計畫', async () => {
-    await assertFails(setDoc(doc(verified('amy'), 'plans', 'p3'), { title: 'x', hostUid: 'bob', hostHandle: 'bob', closed: false, styles: [{ code: 'A', quantity: 1 }] }));
+    await assertFails(setDoc(doc(verified('amy'), 'plans', 'p3'), { title: 'x', hostUid: 'bob', hostHandle: 'bob', closed: false, visibility: 'public', styles: [{ code: 'A', quantity: 1 }] }));
   });
 });
 
@@ -295,5 +295,45 @@ describe('延期與可能遺失', () => {
     await assertFails(updateDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-m2h'), { lost: true, lostAt: '2026-12-20', sentAt: '2026-12-19' }));
     await assertSucceeds(updateDoc(doc(verified('host'), 'plans', P, 'cards', 'A1-m2h'), { lost: true, lostAt: '2026-12-20' }));
     await assertSucceeds(updateDoc(doc(verified('host'), 'plans', P, 'cards', 'A1-m2h'), { status: 'received', receivedAt: '2026-12-25', receivedPhotoId: null, message: '' }));
+  });
+});
+
+describe('公開／私人計畫', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      const db = c.firestore();
+      await setDoc(doc(db, 'plans', 'pub'), { title: 'pub', hostUid: 'amy', hostHandle: 'amy', closed: false, visibility: 'public', styles: [{ code: 'A', quantity: 1 }] });
+      await setDoc(doc(db, 'plans', 'priv'), { title: 'priv', hostUid: 'amy', hostHandle: 'amy', closed: false, visibility: 'private', styles: [{ code: 'A', quantity: 1 }] });
+    });
+  });
+  const publicQ = (db) => query(collection(db, 'plans'), where('visibility', '==', 'public'));
+  it('沒登入也能列出公開計畫', async () => {
+    const anon = env.unauthenticatedContext().firestore();
+    const s = await assertSucceeds(getDocs(publicQ(anon)));
+    expect(s.docs.map((d) => d.id)).toEqual(['pub']);
+  });
+  it('不能一次列出所有計畫（私人計畫不會被翻出來）', async () => {
+    await assertFails(getDocs(collection(env.unauthenticatedContext().firestore(), 'plans')));
+    await assertFails(getDocs(collection(verified('bob'), 'plans')));
+    await assertFails(getDocs(query(collection(verified('bob'), 'plans'), where('visibility', '==', 'private'))));
+  });
+  it('有連結就能看私人計畫', async () => {
+    await assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(), 'plans', 'priv')));
+  });
+  it('主揪能列出自己開的（公開、私人都有），不能列別人的', async () => {
+    const s = await assertSucceeds(getDocs(query(collection(verified('amy'), 'plans'), where('hostUid', '==', 'amy'))));
+    expect(s.docs.map((d) => d.id).sort()).toEqual(['priv', 'pub']);
+    await assertFails(getDocs(query(collection(verified('bob'), 'plans'), where('hostUid', '==', 'amy'))));
+  });
+  it('主揪能切換公開／私人，只能填這兩種；別人不能改', async () => {
+    await assertSucceeds(updateDoc(doc(verified('amy'), 'plans', 'priv'), { visibility: 'public' }));
+    await assertFails(updateDoc(doc(verified('amy'), 'plans', 'priv'), { visibility: 'secret' }));
+    await assertFails(updateDoc(doc(verified('bob'), 'plans', 'pub'), { visibility: 'private' }));
+  });
+  it('開計畫一定要選公開或私人', async () => {
+    const base = { title: 'x', hostUid: 'bob', hostHandle: 'bob', closed: false, styles: [{ code: 'A', quantity: 1 }] };
+    await assertFails(setDoc(doc(verified('bob'), 'plans', 'p4'), base));
+    await assertFails(setDoc(doc(verified('bob'), 'plans', 'p5'), { ...base, visibility: 'everyone' }));
+    await assertSucceeds(setDoc(doc(verified('bob'), 'plans', 'p6'), { ...base, visibility: 'private' }));
   });
 });

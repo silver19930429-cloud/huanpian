@@ -193,6 +193,17 @@ export async function setClosed(id, closed) {
   save(db);
 }
 
+export async function setVisibility(id, visibility) {
+  const u = me();
+  const db = load();
+  if (db.plans[id]?.hostUid !== u.uid) throw new Error('只有主揪可以改');
+  db.plans[id].visibility = visibility;
+  save(db);
+}
+export async function listPublic() {
+  return Object.values(load().plans).filter((p) => p.visibility === 'public').map(strip);
+}
+
 export async function listHosting(uid) {
   return Object.values(load().plans).filter((p) => p.hostUid === uid).map(strip)
     .sort((a, b) => b.createdAt - a.createdAt);

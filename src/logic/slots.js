@@ -161,3 +161,19 @@ export function albumItems(entries, cards, plan) {
     .map((c) => ({ slot: c.slot, dir: c.dir, from: handle[c.from] || '片友', to: handle[c.to] || '片友', date: c.receivedAt, photoId: c.receivedPhotoId, message: c.message }))
     .sort((a, b) => (b.date || '').localeCompare(a.date || '') || compareSlotIds(a.slot, b.slot));
 }
+
+/** 公開方式：public＝出現在「公開計畫」頁；private＝只有拿到連結的人看得到。舊計畫沒有這個欄位，當作私人。 */
+export const VISIBILITY_LABEL = { public: '公開', private: '私人' };
+export function isPublicPlan(plan) { return plan?.visibility === 'public'; }
+
+/**
+ * 「公開計畫」頁要列的：公開、而且現在還能報名的計畫，新開的在前。
+ * @param plans 計畫列表
+ * @param slotsByPlan { [planId]: 已被報走的編號 }
+ */
+export function openPublicPlans(plans, slotsByPlan, now = new Date()) {
+  return plans
+    .filter((p) => isPublicPlan(p) && signupState(p, slotsByPlan[p.id] || [], now) === 'open')
+    .map((p) => ({ ...p, remaining: totalRemaining(p.styles, slotsByPlan[p.id] || []) }))
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+}
