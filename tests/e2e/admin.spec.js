@@ -27,6 +27,13 @@ test('意見回饋、站長頁、全站公告', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
 
+  // 沒登入的首頁也有頁尾：意見回饋、贊助（另開新分頁）
+  await page.goto('/?demo=1#/');
+  const sponsor = page.locator('.hp-footer').getByRole('link', { name: '贊助幻片' });
+  await expect(sponsor).toHaveAttribute('href', 'https://portaly.cc/Duoduo0429/support');
+  await expect(sponsor).toHaveAttribute('target', '_blank');
+  await shot(page, '23-home-footer');
+
   // 站長先設定 ID
   await page.goto('/?demo=1#/login');
   await loginAs(page, 'admin@example.com');

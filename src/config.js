@@ -11,3 +11,6 @@ export const firebaseConfig = {
 
 const forcedDemo = new URLSearchParams(location.search).has('demo');
 export const DEMO = forcedDemo || !firebaseConfig.apiKey || !firebaseConfig.projectId;
+
+/** 贊助連結（頁尾小字「贊助幻片」）。留空就不顯示 */
+export const SPONSOR_URL = 'https://portaly.cc/Duoduo0429/support';

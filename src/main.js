@@ -14,6 +14,7 @@ import { renderFeedback } from './views/feedback.js';
 import { renderAdmin } from './views/admin.js';
 import { registerSw } from './push.js';
 import { handleAddHomeParam } from './a2h.js';
+import { SPONSOR_URL } from './config.js';
 
 const app = document.getElementById('app');
 let user = null;
@@ -71,6 +72,7 @@ function footer(path) {
   const from = ['/feedback', '/login'].includes(path) ? '' : `?from=${encodeURIComponent(path)}`;
   return h('footer', { class: 'hp-footer' },
     h('a', { href: `#/feedback${from}` }, '意見回饋'),
+    SPONSOR_URL ? h('a', { href: SPONSOR_URL, target: '_blank', rel: 'noopener' }, '贊助幻片') : null,
     admin ? h('a', { href: '#/admin' }, '站長頁') : null,
   );
 }
