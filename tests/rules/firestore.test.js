@@ -206,6 +206,16 @@ describe('計畫', () => {
     b.set(doc(db, 'plans', 'p2', 'addresses', 'amy'), { line: 'x' });
     await assertSucceeds(b.commit());
   });
+  it('盲片交換：不放圖也能開計畫；交換方式只能是兩種之一，開了不能改', async () => {
+    const db = verified('amy');
+    const base = { title: 'x', hostUid: 'amy', hostHandle: 'amy', closed: false, visibility: 'public', styles: [{ code: 'A', name: '盲片', quantity: 3 }] };
+    const b = writeBatch(db);
+    b.set(doc(db, 'plans', 'pb'), { ...base, kind: 'blind' });
+    b.set(doc(db, 'plans', 'pb', 'addresses', 'amy'), { line: 'x' });
+    await assertSucceeds(b.commit());
+    await assertFails(setDoc(doc(db, 'plans', 'pz'), { ...base, kind: 'weird' }));
+    await assertFails(updateDoc(doc(db, 'plans', 'pb'), { kind: 'styles' }));
+  });
   it('不能用別人的身分開計畫', async () => {
     await assertFails(setDoc(doc(verified('amy'), 'plans', 'p3'), { title: 'x', hostUid: 'bob', hostHandle: 'bob', closed: false, visibility: 'public', styles: [{ code: 'A', quantity: 1 }] }));
   });

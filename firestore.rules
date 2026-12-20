@@ -101,6 +101,8 @@ service cloud.firestore {
       allow create: if verified() && request.resource.data.hostUid == request.auth.uid
         && request.resource.data.closed == false
         && request.resource.data.visibility in ['public', 'private']
+        // 交換方式：指定款式或盲片（盲片不用放圖）
+        && (!('kind' in request.resource.data) || request.resource.data.kind in ['styles', 'blind'])
         && request.resource.data.styles is list
         && request.resource.data.styles.size() >= 1 && request.resource.data.styles.size() <= 6
         && request.resource.data.hostHandle == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.handle;

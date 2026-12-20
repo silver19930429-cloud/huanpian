@@ -189,3 +189,9 @@ export function renameStyles(styles, names = {}) {
     return { code: s.code, name, quantity: s.quantity };
   });
 }
+
+/** 交換方式：指定款式（看圖選款）或盲片交換（不放圖、收到才知道是哪張）。舊計畫沒有這欄＝指定款式 */
+export const PLAN_KINDS = ['styles', 'blind'];
+export function isBlind(plan) {
+  return plan?.kind === 'blind';
+}
