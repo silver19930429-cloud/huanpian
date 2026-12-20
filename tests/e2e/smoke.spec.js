@@ -51,6 +51,7 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
   await expect(page.locator('.hp-style__img img')).toBeVisible();
   await page.getByLabel('數量').fill('2');
   await page.getByLabel('婉拒的片').fill('ibon 片');
+  await expect(page.getByLabel('片友可以要求「穿雨衣」')).not.toBeChecked(); // 預設不勾
   await shot(page, '04-new-plan');
   await page.getByRole('button', { name: '建立計畫' }).click();
 
