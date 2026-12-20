@@ -72,6 +72,15 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   await expect(page.getByRole('heading', { name: '模擬器換片' })).toBeVisible();
   await expect(page.locator('.hp-postcard img')).toBeVisible();
   const planUrl = page.url();
+  // 主揪事後補充說明、幫款式取名（真的寫進 Firestore，重新整理後還在）
+  await page.getByRole('button', { name: '編輯計畫內容' }).click();
+  await page.getByLabel('說明').fill('補充：請寫上你的城市');
+  await page.getByLabel('A 款').fill('聖誕樹款');
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.getByText('已更新計畫內容')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('補充：請寫上你的城市')).toBeVisible();
+  await expect(page.locator('.hp-postcard figcaption')).toContainText('聖誕樹款');
 
   // 片友
   await page.getByRole('link', { name: `host_${run}` }).click();

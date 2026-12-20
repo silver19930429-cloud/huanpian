@@ -177,3 +177,15 @@ export function openPublicPlans(plans, slotsByPlan, now = new Date()) {
     .map((p) => ({ ...p, remaining: totalRemaining(p.styles, slotsByPlan[p.id] || []) }))
     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 }
+
+/**
+ * 款式改名：只換 name，代號與數量照舊（編號已經發出去了，不能動）。
+ * @param {{code:string, name?:string, quantity:number}[]} styles
+ * @param {Record<string,string>} names 例如 { A: '聖誕樹款' }
+ */
+export function renameStyles(styles, names = {}) {
+  return styles.map((s) => {
+    const name = typeof names[s.code] === 'string' ? names[s.code].trim().slice(0, 40) : (s.name || '');
+    return { code: s.code, name, quantity: s.quantity };
+  });
+}

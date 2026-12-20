@@ -195,3 +195,19 @@ describe('公開計畫列表', () => {
     expect(out.map((p) => p.remaining)).toEqual([2, 1]);
   });
 });
+
+import { renameStyles } from '../../src/logic/slots.js';
+describe('款式改名', () => {
+  const styles = [{ code: 'A', name: '', quantity: 5 }, { code: 'B', name: '貓咪', quantity: 3 }];
+  it('只換名字，代號和數量不變', () => {
+    expect(renameStyles(styles, { A: ' 聖誕樹款 ', B: '' })).toEqual([
+      { code: 'A', name: '聖誕樹款', quantity: 5 }, { code: 'B', name: '', quantity: 3 },
+    ]);
+  });
+  it('沒給的款式保留原名', () => {
+    expect(renameStyles(styles, { A: '麋鹿' })[1]).toEqual({ code: 'B', name: '貓咪', quantity: 3 });
+  });
+  it('名字最多 40 字', () => {
+    expect(renameStyles(styles, { A: 'x'.repeat(50) })[0].name).toHaveLength(40);
+  });
+});

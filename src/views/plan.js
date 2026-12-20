@@ -52,16 +52,8 @@ export async function renderPlan(main, ctx, id) {
     )),
   ));
 
-  // ── 規則
-  const rules = [
-    plan.description && h('p', { class: 'hp-pre' }, plan.description),
-    plan.accepts && h('div', {}, h('h3', {}, '想收到'), h('p', { class: 'hp-pre' }, plan.accepts)),
-    plan.rejects && h('div', {}, h('h3', {}, '婉拒'), h('p', { class: 'hp-pre' }, plan.rejects)),
-    h('p', { class: 'hp-muted' },
-      `換幾款就回寄幾張給主揪。收到後 ${plan.receiveWithinDays} 天內回報。`,
-      plan.allowRaincoat ? '可以要求穿雨衣。' : ''),
-  ].filter(Boolean);
-  main.append(h('section', { class: 'hp-card' }, rules));
+  // ── 規則（主揪可以直接在這裡改）
+  main.append(rulesCard(ctx, plan, isHost));
 
   // ── 動作區
   const action = h('section', { class: 'hp-card hp-action' });
@@ -93,6 +85,72 @@ export async function renderPlan(main, ctx, id) {
 
   // ── 總表
   main.append(overviewTable(ctx, plan, entries, cards, delays, isHost || !!myEntry, isHost, profiles));
+}
+
+function rulesCard(ctx, plan, isHost) {
+  const card = h('section', { class: 'hp-card hp-rules' });
+  const show = () => {
+    const rules = [
+      plan.description && h('p', { class: 'hp-pre' }, plan.description),
+      plan.accepts && h('div', {}, h('h3', {}, '想收到'), h('p', { class: 'hp-pre' }, plan.accepts)),
+      plan.rejects && h('div', {}, h('h3', {}, '婉拒'), h('p', { class: 'hp-pre' }, plan.rejects)),
+      h('p', { class: 'hp-muted' },
+        `換幾款就回寄幾張給主揪。收到後 ${plan.receiveWithinDays} 天內回報。`,
+        plan.allowRaincoat ? '可以要求穿雨衣。' : ''),
+    ].filter(Boolean);
+    card.replaceChildren(
+      isHost ? h('div', { class: 'hp-rules__bar' },
+        h('button', { type: 'button', class: 'hp-btn hp-btn--small', onclick: edit }, '編輯計畫內容')) : '',
+      ...rules,
+    );
+  };
+  const edit = () => card.replaceChildren(planEditForm(ctx, plan, show));
+  show();
+  return card;
+}
+
+/** 主揪修改計畫文字與款式名稱；款式數量、日期改了會打亂編號，所以不開放 */
+function planEditForm(ctx, plan, onCancel) {
+  const title = h('input', { required: true, maxLength: 60, value: plan.title });
+  const desc = h('textarea', { rows: 6, maxLength: 2000, placeholder: '想說的話、主題、寫什麼都可以' }, plan.description || '');
+  const accepts = h('textarea', { rows: 2, maxLength: 500 }, plan.accepts || '');
+  const rejects = h('textarea', { rows: 2, maxLength: 500 }, plan.rejects || '');
+  const names = plan.styles.map((s) => ({
+    code: s.code,
+    input: h('input', { maxLength: 40, value: s.name || '', placeholder: `不填就叫「${s.code} 款」` }),
+  }));
+  const save = h('button', { type: 'submit', class: 'hp-btn hp-btn--primary' }, '儲存');
+  return h('form', {
+    class: 'hp-form',
+    onsubmit: async (e) => {
+      e.preventDefault();
+      save.disabled = true;
+      try {
+        await ctx.store.updatePlanInfo(plan.id, {
+          title: title.value.trim(),
+          description: desc.value.trim(),
+          accepts: accepts.value.trim(),
+          rejects: rejects.value.trim(),
+          styleNames: Object.fromEntries(names.map((n) => [n.code, n.input.value])),
+        });
+        toast('已更新計畫內容');
+        ctx.rerender();
+      } catch (err) { toast(err.message, 'error'); save.disabled = false; }
+    },
+  },
+    h('h2', {}, '編輯計畫內容'),
+    field('計畫名稱', title),
+    field('說明', desc),
+    field('想收到的片', accepts),
+    field('婉拒的片', rejects),
+    h('fieldset', {},
+      h('legend', {}, '款式名稱'),
+      names.map((n) => field(`${n.code} 款`, n.input)),
+      h('p', { class: 'hp-field__hint' }, '片友的編號（例如 A1）不會變。數量和日期已經公布，不能改。')),
+    h('div', { class: 'hp-row' },
+      save,
+      h('button', { type: 'button', class: 'hp-btn', onclick: onCancel }, '取消')),
+  );
 }
 
 async function signupForm(box, ctx, plan, remain) {
