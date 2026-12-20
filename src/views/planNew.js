@@ -1,5 +1,6 @@
 import { h, field, toast, compressImage, todayStr } from '../ui.js';
 import { styleCode } from '../logic/slots.js';
+import { blindPostcard } from './blind.js';
 import { requireSetup } from './profile.js';
 
 const MAX_STYLES = 6;
@@ -17,6 +18,9 @@ export async function renderNewPlan(main, ctx) {
   const sendBy = h('input', { type: 'date', required: true, min: todayStr(), value: todayStr(7) });
   const visPublic = h('input', { type: 'radio', name: 'visibility', value: 'public', checked: true });
   const visPrivate = h('input', { type: 'radio', name: 'visibility', value: 'private' });
+  const kindStyles = h('input', { type: 'radio', name: 'kind', value: 'styles', checked: true, onchange: () => setKind() });
+  const kindBlind = h('input', { type: 'radio', name: 'kind', value: 'blind', onchange: () => setKind() });
+  const blind = () => kindBlind.checked;
   const receiveDays = h('input', { type: 'number', required: true, min: 7, max: 90, value: 30 });
 
   // 款式：每款一張圖＋數量
@@ -37,13 +41,17 @@ export async function renderNewPlan(main, ctx) {
         } catch (e) { toast(e.message, 'error'); }
       },
     });
-    s.name = h('input', { maxLength: 40, placeholder: '款式名稱（選填）' });
+    s.name = h('input', { maxLength: 40, placeholder: '款式名稱（選填，例如：聖誕樹款）', 'aria-label': '款式名稱' });
+    s.fileBtn = h('label', { class: 'hp-filebtn' }, '選明信片圖', file);
+    s.preview = preview;
+    s.blindImg = blindPostcard('hp-style__img');
     s.qty = h('input', { type: 'number', min: 1, max: 99, value: 10, required: true, 'aria-label': '數量' });
     s.el = h('div', { class: 'hp-style' },
       h('div', { class: 'hp-style__code' }),
       preview,
+      s.blindImg,
       h('div', { class: 'hp-style__fields' },
-        h('label', { class: 'hp-filebtn' }, '選明信片圖', file),
+        s.fileBtn,
         s.name,
         h('label', { class: 'hp-inline' }, '數量', s.qty, '張'),
         h('button', {
@@ -60,6 +68,19 @@ export async function renderNewPlan(main, ctx) {
     styles.push(s);
     styleList.append(s.el);
     relabel();
+    setKind();
+  }
+  // 盲片交換：不用選圖，畫面上用幻片的預設盲片圖
+  const styleHint = h('p', { class: 'hp-muted' });
+  function setKind() {
+    for (const s of styles) {
+      s.preview.hidden = blind();
+      s.fileBtn.hidden = blind();
+      s.blindImg.hidden = !blind();
+    }
+    styleHint.textContent = blind()
+      ? '盲片不用放圖，計畫頁會顯示預設的盲片圖。想分組的話（例如風景、動物）可以加好幾款。'
+      : '每一款會自動編號，例如 A1～A10。片友選款式，系統依先後給號碼。';
   }
   function relabel() {
     styles.forEach((s, i) => { s.el.querySelector('.hp-style__code').textContent = `${styleCode(i)} 款`; });
@@ -71,7 +92,7 @@ export async function renderNewPlan(main, ctx) {
     class: 'hp-form',
     onsubmit: async (e) => {
       e.preventDefault();
-      if (styles.some((s) => !s.dataUrl)) return toast('每一款都要放一張明信片圖', 'error');
+      if (!blind() && styles.some((s) => !s.dataUrl)) return toast('每一款都要放一張明信片圖', 'error');
       if (closeDate.value && closeDate.value > sendBy.value) return toast('報名截止日要在寄出期限之前', 'error');
       submit.disabled = true;
       try {
@@ -85,10 +106,11 @@ export async function renderNewPlan(main, ctx) {
           signupCloseDate: closeDate.value || null,
           sendBy: sendBy.value,
           receiveWithinDays: Number(receiveDays.value),
+          kind: blind() ? 'blind' : 'styles',
           visibility: visPrivate.checked ? 'private' : 'public',
           styles: styles.map((s, i) => {
             const code = styleCode(i);
-            images[code] = s.dataUrl;
+            if (!blind()) images[code] = s.dataUrl;
             return { code, name: s.name.value.trim(), quantity: Number(s.qty.value) };
           }),
         };
@@ -113,7 +135,11 @@ export async function renderNewPlan(main, ctx) {
     ),
     h('section', { class: 'hp-card' },
       h('h2', {}, '你提供的明信片'),
-      h('p', { class: 'hp-muted' }, '每一款會自動編號，例如 A1～A10。片友選款式，系統依先後給號碼。'),
+      h('fieldset', {},
+        h('legend', {}, '交換方式'),
+        h('label', { class: 'hp-check' }, kindStyles, h('span', {}, h('strong', {}, '指定款式'), '：放明信片圖，片友看圖選款')),
+        h('label', { class: 'hp-check' }, kindBlind, h('span', {}, h('strong', {}, '盲片交換'), '：不放圖，收到才知道是哪一張'))),
+      styleHint,
       styleList,
       h('button', { type: 'button', class: 'hp-btn', onclick: addStyle }, '＋ 再加一款'),
     ),

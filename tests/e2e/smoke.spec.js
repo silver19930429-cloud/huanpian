@@ -211,6 +211,42 @@ test('公開計畫頁：列出公開的計畫，私人的要有連結', async ({
   expect(errors).toEqual([]);
 });
 
+test('盲片交換：不用放圖，計畫頁顯示預設盲片圖', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?demo=1#/login?next=%2Fnew');
+  await loginAs(page, 'host@example.com');
+  await setup(page, 'hostie', '台北市中正區主揪路 1 號');
+  await page.getByRole('link', { name: '開新計畫' }).click();
+  await page.getByLabel('計畫名稱').fill('盲片大亂鬥');
+  await page.getByLabel(/^盲片交換/).check();
+  await expect(page.getByText('選明信片圖')).toBeHidden();
+  await expect(page.locator('.hp-style .hp-blind')).toBeVisible();
+  await page.getByLabel('款式名稱').fill('風景盲片');
+  await page.getByLabel('數量').fill('3');
+  await shot(page, '04c-new-plan-blind');
+  await page.getByRole('button', { name: '建立計畫' }).click();
+  await expect(page.getByRole('heading', { name: '盲片大亂鬥' })).toBeVisible();
+  await expect(page.locator('.hp-tag--blind')).toHaveText('盲片交換');
+  await expect(page.locator('.hp-postcard .hp-blind')).toBeVisible();
+  await expect(page.locator('.hp-postcard figcaption')).toContainText('A 款 風景盲片');
+  await expect(page.locator('.hp-ptt')).toHaveValue(/盲片交換/);
+  await shot(page, '05b-plan-blind');
+
+  // 換回指定款式時，還是要放圖
+  await page.getByRole('link', { name: '開新計畫' }).click();
+  await page.getByLabel(/^盲片交換/).check();
+  await page.getByLabel(/^指定款式/).check();
+  await expect(page.getByText('選明信片圖')).toBeVisible();
+  await page.getByLabel('計畫名稱').fill('要放圖');
+  await page.getByRole('button', { name: '建立計畫' }).click();
+  await expect(page.getByText('每一款都要放一張明信片圖')).toBeVisible();
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  expect(errors).toEqual([]);
+});
+
 test('找不到計畫時有說明，不是空白', async ({ page }) => {
   await page.goto('/?demo=1#/p/nope');
   await expect(page.getByText('找不到這個計畫')).toBeVisible();

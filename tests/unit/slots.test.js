@@ -211,3 +211,17 @@ describe('款式改名', () => {
     expect(renameStyles(styles, { A: 'x'.repeat(50) })[0].name).toHaveLength(40);
   });
 });
+
+import { isBlind } from '../../src/logic/slots.js';
+describe('盲片交換', () => {
+  const plan = { title: '盲換', kind: 'blind', styles: [{ code: 'A', name: '盲片', quantity: 5 }], signupCloseDate: null, sendBy: '2026-12-24' };
+  it('舊計畫沒有交換方式＝指定款式', () => {
+    expect(isBlind({})).toBe(false);
+    expect(isBlind(plan)).toBe(true);
+  });
+  it('分享文字會說明是盲片', () => {
+    expect(pttPostText(plan, 'u')).toContain('盲片交換：不放圖，收到才知道是哪一張！');
+    expect(socialShareText(plan, 'u')).toContain('盲片交換');
+    expect(pttPostText({ ...plan, kind: 'styles' }, 'u')).not.toContain('盲片交換');
+  });
+});

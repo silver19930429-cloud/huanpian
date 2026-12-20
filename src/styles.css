@@ -333,3 +333,14 @@ h1, h2, strong, .hp-id, .hp-logo, .hp-style__code, .hp-steps li::before, .hp-sea
 
 /* 計畫頁：主揪編輯計畫內容 */
 .hp-rules__bar { display: flex; justify-content: flex-end; margin-bottom: var(--space-2); }
+
+/* 盲片交換：預設明信片圖（信封色底＋封蠟問號） */
+.hp-blind {
+  display: grid; place-content: center; justify-items: center; gap: var(--space-1);
+  aspect-ratio: 3 / 2; background: var(--peach); border-radius: var(--radius-paper);
+}
+.hp-blind__seal { width: 40px; height: 40px; font-size: 1.5rem; }
+.hp-blind__label { font: 600 .85rem/1 var(--font-label); color: var(--ink); letter-spacing: .2em; }
+.hp-postcard .hp-blind { width: 100%; outline: var(--border-stamp) var(--gold); outline-offset: 3px; }
+.hp-postcard .hp-blind__seal { width: 52px; height: 52px; font-size: 1.8rem; }
+.hp-tag--blind { background: var(--peach); color: var(--ink); }

@@ -1,6 +1,6 @@
 import { h, field, toast, fmtDate, askConfirm, todayStr } from '../ui.js';
 import {
-  remainingByStyle, signupState, buildOverview, canCancel, cardId, planDone, albumItems, isPublicPlan,
+  remainingByStyle, signupState, buildOverview, canCancel, cardId, planDone, albumItems, isPublicPlan, isBlind,
 } from '../logic/slots.js';
 import { displayStatus, DISPLAY_LABEL } from '../logic/deadlines.js';
 import { myCardsPanel, photoButton } from './cards.js';
@@ -8,6 +8,7 @@ import { notify } from '../notify.js';
 import { pttPostText, pttReportText } from '../logic/pttText.js';
 import { addressInputs, requireSetup } from './profile.js';
 import { socialChips } from './socials.js';
+import { blindPostcard } from './blind.js';
 import { socialShareText } from '../logic/pttText.js';
 
 const STATE_LABEL = { open: '報名中', full: '額滿', closed: '已截止', done: '已完成' };
@@ -34,6 +35,7 @@ export async function renderPlan(main, ctx, id) {
   main.append(h('section', { class: 'hp-plan-head' },
     h('span', { class: 'hp-eyebrow' }, '· Postcard swap ·'),
     h('span', { class: `hp-badge hp-badge--${state}` }, STATE_LABEL[state]),
+    isBlind(plan) ? h('span', { class: 'hp-tag hp-tag--blind' }, '盲片交換') : null,
     h('h1', {}, plan.title),
     h('p', { class: 'hp-host' }, `主揪 ${plan.hostHandle}`, socialChips(profiles[plan.hostUid]?.socials)),
     h('p', { class: 'hp-muted' },
@@ -44,7 +46,8 @@ export async function renderPlan(main, ctx, id) {
   // ── 款式
   main.append(h('section', { class: 'hp-gallery' },
     plan.styles.map((s) => h('figure', { class: 'hp-postcard' },
-      images[s.code] ? h('img', { src: images[s.code], alt: `${s.code} 款明信片`, loading: 'lazy' }) : h('div', { class: 'hp-postcard__ph' }),
+      images[s.code] ? h('img', { src: images[s.code], alt: `${s.code} 款明信片`, loading: 'lazy' })
+        : isBlind(plan) ? blindPostcard() : h('div', { class: 'hp-postcard__ph' }),
       h('figcaption', {},
         h('strong', {}, `${s.code} 款`), s.name ? ` ${s.name}` : '',
         h('span', { class: 'hp-remain' }, `剩 ${remain[s.code]} / ${s.quantity} 張`),
