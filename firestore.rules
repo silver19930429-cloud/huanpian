@@ -172,9 +172,16 @@ service cloud.firestore {
             && d.keys().hasOnly(['slot', 'dir', 'from', 'to', 'status', 'sentAt', 'sentPhotoId', 'receivedAt', 'receivedPhotoId', 'message', 'lost', 'lostAt'])
             && (!('message' in d) || (d.message is string && d.message.size() <= 300));
         }
+        // 回報寄出一定要附自己上傳的照片（和卡片同一批寫入）
+        function sentPhotoOk(pid) {
+          return pid is string
+            && existsAfter(/databases/$(database)/documents/plans/$(planId)/photos/$(pid))
+            && getAfter(/databases/$(database)/documents/plans/$(planId)/photos/$(pid)).data.uid == request.auth.uid;
+        }
         allow read: if true;
         allow create: if verified() && validCard(request.resource.data)
-          && ((request.resource.data.status == 'sent' && request.auth.uid == request.resource.data.from)
+          && ((request.resource.data.status == 'sent' && request.auth.uid == request.resource.data.from
+               && sentPhotoOk(request.resource.data.sentPhotoId))
               || (request.resource.data.status == 'received' && request.auth.uid == request.resource.data.to));
         allow update: if verified() && resource.data.status == 'sent' && (
           // 收件人回報收到

@@ -271,6 +271,7 @@ function canSeePhotos(p, uid) { return uid === p.hostUid || !!p.entries[uid]; }
 export async function listCards(id) { return { ...(load().plans[id]?.cards || {}) }; }
 
 export async function markSent(id, items, { date, photo }) {
+  if (!photo) throw new Error('回報寄出要附一張寄出的照片');
   const u = me();
   const db = load();
   const p = db.plans[id];

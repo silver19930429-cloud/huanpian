@@ -161,10 +161,11 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   const recvNotice = await expectNotice((n) => n.title === `host_${run} 收到你的片了`);
   expect(recvNotice.body).toContain('對方說：「收到囉」');
   await page.getByLabel(/A1 寄給 amy/).check();
+  await page.getByLabel(/附一張寄出的照片/).setInputFiles(IMG);
   await page.getByRole('button', { name: '回報寄出（1 張）' }).click();
   await expect(page.getByTestId('progress')).toHaveText('整個計畫共 2 張：已寄出 2 張、已收到 1 張');
-  await page.getByRole('button', { name: '寄出照片' }).click();
-  await expect(page.locator('img.hp-photo')).toBeVisible();
+  await page.getByRole('button', { name: '寄出照片' }).first().click();
+  await expect(page.locator('img.hp-photo').first()).toBeVisible();
   // 通知：片友收到「主揪寄出了」
   await expectNotice((n) => n.title === `host_${run} 已經寄出給你了`);
 

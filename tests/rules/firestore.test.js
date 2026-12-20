@@ -211,19 +211,39 @@ describe('計畫', () => {
   });
 });
 
+/** 每人一張自己上傳的寄出照片：ph-host、ph-amy、ph-bob */
+const seedSentPhotos = () => env.withSecurityRulesDisabled(async (c) => {
+  for (const uid of ['host', 'amy', 'bob']) await setDoc(doc(c.firestore(), 'plans', P, 'photos', `ph-${uid}`), { uid, dataUrl: 'data:x' });
+});
+
 describe('寄出／收到', () => {
   const card = (slot, dir, from, to, extra = {}) => ({
-    slot, dir, from, to, status: 'sent', sentAt: '2026-12-18', sentPhotoId: null, receivedAt: null, receivedPhotoId: null, message: '', ...extra,
+    slot, dir, from, to, status: 'sent', sentAt: '2026-12-18', sentPhotoId: `ph-${from}`, receivedAt: null, receivedPhotoId: null, message: '', ...extra,
   });
   beforeEach(async () => {
     await signupBatch(verified('amy'), 'amy', 'amy', ['A1']).commit();
     await signupBatch(verified('bob'), 'bob', 'bob', ['A2']).commit();
+    await seedSentPhotos();
   });
   it('主揪回報寄給片友', async () => {
     await assertSucceeds(setDoc(doc(verified('host'), 'plans', P, 'cards', 'A1-h2m'), card('A1', 'h2m', 'host', 'amy')));
   });
   it('片友回報寄給主揪', async () => {
     await assertSucceeds(setDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-m2h'), card('A1', 'm2h', 'amy', 'host')));
+  });
+  it('回報寄出一定要附照片', async () => {
+    await assertFails(setDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-m2h'), card('A1', 'm2h', 'amy', 'host', { sentPhotoId: null })));
+    await assertFails(setDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-m2h'), card('A1', 'm2h', 'amy', 'host', { sentPhotoId: 'nope' })));
+  });
+  it('不能拿別人的照片回報寄出', async () => {
+    await assertFails(setDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-m2h'), card('A1', 'm2h', 'amy', 'host', { sentPhotoId: 'ph-bob' })));
+  });
+  it('照片和寄出回報同一批寫入', async () => {
+    const db = verified('amy');
+    const b = writeBatch(db);
+    b.set(doc(db, 'plans', P, 'photos', 'new1'), { uid: 'amy', dataUrl: 'data:x' });
+    b.set(doc(db, 'plans', P, 'cards', 'A1-m2h'), card('A1', 'm2h', 'amy', 'host', { sentPhotoId: 'new1' }));
+    await assertSucceeds(b.commit());
   });
   it('不能替別人回報寄出', async () => {
     await assertFails(setDoc(doc(verified('bob'), 'plans', P, 'cards', 'A1-m2h'), card('A1', 'm2h', 'amy', 'host')));
@@ -298,11 +318,12 @@ describe('通知（站內通知、推播訂閱）', () => {
 });
 
 describe('延期與可能遺失', () => {
-  const card = (slot, dir, from, to) => ({ slot, dir, from, to, status: 'sent', sentAt: '2026-11-01', sentPhotoId: null, receivedAt: null, receivedPhotoId: null, message: '' });
+  const card = (slot, dir, from, to) => ({ slot, dir, from, to, status: 'sent', sentAt: '2026-11-01', sentPhotoId: `ph-${from}`, receivedAt: null, receivedPhotoId: null, message: '' });
   const delay = (slot, dir, from, count) => ({ slot, dir, from, count });
   beforeEach(async () => {
     await signupBatch(verified('amy'), 'amy', 'amy', ['A1']).commit();
     await signupBatch(verified('bob'), 'bob', 'bob', ['A2']).commit();
+    await seedSentPhotos();
   });
   it('寄件人可以延期 2 次，第 3 次不行', async () => {
     const ref = doc(verified('amy'), 'plans', P, 'delays', 'A1-m2h');

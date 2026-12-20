@@ -5,7 +5,7 @@ import { dueDate, delayCount, canDelay, canMarkLost, MAX_DELAYS } from '../logic
 import { notify } from '../notify.js';
 
 /** 選一張照片（選填）：回傳 { el, read() → dataUrl|null } */
-function photoPicker(label = '附一張照片（選填）') {
+function photoPicker(label = '附一張照片（選填）', onChange = () => {}) {
   let data = null;
   const preview = h('div', { class: 'hp-photo-pick__preview' });
   const name = h('span', { class: 'hp-muted' }, '還沒選');
@@ -14,11 +14,13 @@ function photoPicker(label = '附一張照片（選填）') {
     onchange: async () => {
       const f = input.files?.[0];
       data = null; preview.replaceChildren(); name.textContent = f ? f.name : '還沒選';
+      onChange();
       if (!f) return;
       try {
         data = await compressImage(f);
         preview.append(h('img', { src: data, alt: '照片預覽' }));
-      } catch (err) { toast(err.message, 'error'); input.value = ''; }
+      } catch (err) { toast(err.message, 'error'); input.value = ''; name.textContent = '還沒選'; }
+      onChange();
     },
   });
   const f = field(label, input);
@@ -96,20 +98,23 @@ function sendBlock(ctx, plan, { toSend, sent }, delays) {
     });
     const all = h('input', { type: 'checkbox', onchange: () => { checks.forEach((x) => { x.cb.checked = all.checked; }); sync(); } });
     const date = h('input', { type: 'date', value: todayStr(), max: todayStr() });
-    const photo = photoPicker('附一張寄出的照片（選填，勾選的片共用一張）');
+    const photo = photoPicker('附一張寄出的照片（必填，勾選的片共用一張）', () => sync());
     const submit = h('button', { type: 'submit', class: 'hp-btn hp-btn--primary hp-btn--block', disabled: true }, '回報寄出');
     function sync() {
       const n = checks.filter((x) => x.cb.checked).length;
       all.checked = n === checks.length;
-      submit.disabled = n === 0;
+      submit.disabled = n === 0 || !photo.read();
       submit.textContent = n ? `回報寄出（${n} 張）` : '回報寄出';
+      hint.textContent = n && !photo.read() ? '選一張寄出的照片，才能回報寄出。' : '';
     }
+    const hint = h('p', { class: 'hp-muted', 'aria-live': 'polite' });
     box.append(h('form', {
       class: 'hp-form',
       onsubmit: async (e) => {
         e.preventDefault();
         const items = checks.filter((x) => x.cb.checked).map((x) => ({ slot: x.c.slot, dir: x.c.dir }));
         if (!items.length) return;
+        if (!photo.read()) return toast('請先選一張寄出的照片', 'error');
         submit.disabled = true;
         try {
           await ctx.store.markSent(plan.id, items, { date: date.value || todayStr(), photo: photo.read() });
@@ -123,6 +128,7 @@ function sendBlock(ctx, plan, { toSend, sent }, delays) {
       h('div', { class: 'hp-checklist' }, checks.map((x) => x.el)),
       field('寄出日期', date),
       photo.el,
+      hint,
       submit,
     ));
   }
