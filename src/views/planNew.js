@@ -15,6 +15,8 @@ export async function renderNewPlan(main, ctx) {
   const allowRaincoat = h('input', { type: 'checkbox', checked: true });
   const closeDate = h('input', { type: 'date', min: todayStr() });
   const sendBy = h('input', { type: 'date', required: true, min: todayStr(), value: todayStr(7) });
+  const visPublic = h('input', { type: 'radio', name: 'visibility', value: 'public', checked: true });
+  const visPrivate = h('input', { type: 'radio', name: 'visibility', value: 'private' });
   const receiveDays = h('input', { type: 'number', required: true, min: 7, max: 90, value: 30 });
 
   // 款式：每款一張圖＋數量
@@ -83,6 +85,7 @@ export async function renderNewPlan(main, ctx) {
           signupCloseDate: closeDate.value || null,
           sendBy: sendBy.value,
           receiveWithinDays: Number(receiveDays.value),
+          visibility: visPrivate.checked ? 'private' : 'public',
           styles: styles.map((s, i) => {
             const code = styleCode(i);
             images[code] = s.dataUrl;
@@ -102,6 +105,11 @@ export async function renderNewPlan(main, ctx) {
       h('h2', {}, '基本資料'),
       field('計畫名稱', title),
       field('說明', desc),
+      h('fieldset', {},
+        h('legend', {}, '誰可以報名'),
+        h('label', { class: 'hp-check' }, visPublic, h('span', {}, h('strong', {}, '公開'), '：列在「公開計畫」頁，大家都能找到、報名')),
+        h('label', { class: 'hp-check' }, visPrivate, h('span', {}, h('strong', {}, '私人'), '：不會被列出，只有拿到你分享的連結的人能報名')),
+        h('p', { class: 'hp-muted' }, '之後在計畫頁也可以改。')),
     ),
     h('section', { class: 'hp-card' },
       h('h2', {}, '你提供的明信片'),

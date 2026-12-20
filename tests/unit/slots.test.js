@@ -170,3 +170,28 @@ describe('第 5 階段：完成、相簿、收寄回報文字', () => {
     expect(t).toContain('已收到 1 / 2 張');
   });
 });
+
+import { isPublicPlan, openPublicPlans } from '../../src/logic/slots.js';
+describe('公開計畫列表', () => {
+  const st = [{ code: 'A', quantity: 2 }];
+  const base = { styles: st, closed: false, signupCloseDate: null };
+  it('沒有設定的舊計畫當作私人', () => {
+    expect(isPublicPlan({})).toBe(false);
+    expect(isPublicPlan({ visibility: 'private' })).toBe(false);
+    expect(isPublicPlan({ visibility: 'public' })).toBe(true);
+  });
+  it('只列公開又還能報名的，新的在前，附剩餘張數', () => {
+    const plans = [
+      { ...base, id: 'old', visibility: 'public', createdAt: 1 },
+      { ...base, id: 'new', visibility: 'public', createdAt: 2 },
+      { ...base, id: 'priv', visibility: 'private', createdAt: 3 },
+      { ...base, id: 'legacy', createdAt: 4 },
+      { ...base, id: 'full', visibility: 'public', createdAt: 5 },
+      { ...base, id: 'closed', visibility: 'public', closed: true, createdAt: 6 },
+      { ...base, id: 'late', visibility: 'public', signupCloseDate: '2026-01-01', createdAt: 7 },
+    ];
+    const out = openPublicPlans(plans, { old: ['A1'], full: ['A1', 'A2'] }, new Date(2026, 5, 1));
+    expect(out.map((p) => p.id)).toEqual(['new', 'old']);
+    expect(out.map((p) => p.remaining)).toEqual([2, 1]);
+  });
+});

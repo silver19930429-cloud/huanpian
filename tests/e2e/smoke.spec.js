@@ -134,6 +134,64 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
+test('公開計畫頁：列出公開的計畫，私人的要有連結', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+
+  // 沒登入也看得到，沒有計畫時有說明
+  await page.goto('/?demo=1#/');
+  await page.locator('.hp-hero').getByRole('link', { name: '看公開計畫' }).click();
+  await expect(page.getByRole('heading', { name: '公開計畫' })).toBeVisible();
+  await expect(page.getByText('現在沒有公開中的計畫。')).toBeVisible();
+  await shot(page, '19-explore-empty');
+
+  await page.getByRole('link', { name: '登入', exact: true }).click();
+  await loginAs(page, 'host@example.com');
+  await setup(page, 'hostie', '台北市中正區主揪路 1 號');
+  const newPlan = async (title, priv) => {
+    await page.getByRole('link', { name: '開新計畫' }).click();
+    await page.getByLabel('計畫名稱').fill(title);
+    if (priv) await page.getByLabel(/^私人/).check();
+    await page.locator('input[type=file]').setInputFiles(IMG);
+    await expect(page.locator('.hp-style__img img')).toBeVisible();
+    await page.getByLabel('數量').fill('3');
+    if (!priv) await shot(page, '04b-new-plan-visibility');
+    await page.getByRole('button', { name: '建立計畫' }).click();
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    return page.url();
+  };
+  await newPlan('大家來換片', false);
+  await expect(page.getByText('目前是「公開」')).toBeVisible();
+  const privUrl = await newPlan('好友限定', true);
+  await expect(page.getByText('目前是「私人」')).toBeVisible();
+
+  // 別人：公開計畫頁只看到公開的；私人的靠連結還是能報名
+  await page.getByRole('button', { name: '換一個身分' }).click();
+  await loginAs(page, 'amy@example.com');
+  await setup(page, 'amy', '新北市板橋區片友街 2 號');
+  await page.getByRole('link', { name: '公開計畫', exact: true }).click();
+  await expect(page.locator('.hp-plan-card')).toHaveCount(1);
+  await expect(page.locator('.hp-plan-card')).toContainText('大家來換片');
+  await expect(page.locator('.hp-plan-card')).toContainText('主揪 hostie · 還剩 3 張');
+  await shot(page, '19-explore');
+  await page.goto(privUrl);
+  await expect(page.getByRole('heading', { name: '報名' })).toBeVisible();
+
+  // 主揪把私人改成公開 → 出現在列表
+  await page.getByRole('button', { name: '換一個身分' }).click();
+  await loginAs(page, 'host@example.com');
+  await page.goto(privUrl);
+  await page.getByRole('button', { name: '改成公開' }).click();
+  await expect(page.getByText('目前是「公開」')).toBeVisible();
+  await page.getByRole('link', { name: '公開計畫', exact: true }).click();
+  await expect(page.locator('.hp-plan-card')).toHaveCount(2);
+  await expect(page.locator('.hp-plan-card').first()).toContainText('你開的');
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  expect(errors).toEqual([]);
+});
+
 test('找不到計畫時有說明，不是空白', async ({ page }) => {
   await page.goto('/?demo=1#/p/nope');
   await expect(page.getByText('找不到這個計畫')).toBeVisible();
