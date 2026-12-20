@@ -76,10 +76,30 @@ service cloud.firestore {
         && request.resource.data.styles is list
         && request.resource.data.styles.size() >= 1 && request.resource.data.styles.size() <= 6
         && request.resource.data.hostHandle == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.handle;
-      // 主揪只能改「開放/截止」、公開/私人和說明，不能改款式、數量和主揪
+      // 款式只能改名字：款數、代號、數量都不能動（編號已經發出去了）
+      function sameStyle(a, b, i) {
+        return i >= a.size() || (
+          b[i].keys().hasOnly(['code', 'name', 'quantity'])
+          && b[i].code == a[i].code && b[i].quantity == a[i].quantity
+          && (!('name' in b[i]) || (b[i].name is string && b[i].name.size() <= 40)));
+      }
+      function onlyRenamed(a, b) {
+        return b is list && b.size() == a.size()
+          && sameStyle(a, b, 0) && sameStyle(a, b, 1) && sameStyle(a, b, 2)
+          && sameStyle(a, b, 3) && sameStyle(a, b, 4) && sameStyle(a, b, 5);
+      }
+      function okText(d, k, max) { return !(k in d) || (d[k] is string && d[k].size() <= max); }
+      // 主揪可以改：開放/截止、公開/私人、名稱、說明、想收到、婉拒、款式名稱；不能改數量、日期和主揪
       allow update: if isHost()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['closed', 'description', 'visibility'])
-        && (!('visibility' in request.resource.data) || request.resource.data.visibility in ['public', 'private']);
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['closed', 'visibility', 'title', 'description', 'accepts', 'rejects', 'styles'])
+        && (!('visibility' in request.resource.data) || request.resource.data.visibility in ['public', 'private'])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 1 && request.resource.data.title.size() <= 60
+        && okText(request.resource.data, 'description', 2000)
+        && okText(request.resource.data, 'accepts', 500)
+        && okText(request.resource.data, 'rejects', 500)
+        && onlyRenamed(resource.data.styles, request.resource.data.styles);
 
       match /images/{code} {
         allow read: if true;

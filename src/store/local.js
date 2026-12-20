@@ -1,6 +1,6 @@
 // 展示模式：所有資料存在這台瀏覽器的 localStorage，不連任何伺服器。
 // 用途：預覽網址、自動測試、還沒設定 Firebase 前先試玩。
-import { lowestFreeNumber, signupState, cardId, canCancel } from '../logic/slots.js';
+import { lowestFreeNumber, signupState, cardId, canCancel, renameStyles } from '../logic/slots.js';
 import { buildNotice } from '../logic/notice.js';
 
 const KEY = 'hp-demo-db';
@@ -193,6 +193,14 @@ export async function setClosed(id, closed) {
   save(db);
 }
 
+export async function updatePlanInfo(id, { title, description, accepts, rejects, styleNames }) {
+  const u = me();
+  const db = load();
+  const p = db.plans[id];
+  if (p?.hostUid !== u.uid) throw new Error('只有主揪可以改');
+  Object.assign(p, { title, description, accepts, rejects, styles: renameStyles(p.styles, styleNames) });
+  save(db);
+}
 export async function setVisibility(id, visibility) {
   const u = me();
   const db = load();
