@@ -174,6 +174,27 @@ describe('計畫', () => {
     await assertSucceeds(updateDoc(doc(verified('host'), 'plans', P), { closed: true }));
     await assertFails(updateDoc(doc(verified('host'), 'plans', P), { styles: [{ code: 'A', quantity: 99 }] }));
   });
+  it('主揪可以改名稱、說明、想收到、婉拒和款式名稱', async () => {
+    await assertSucceeds(updateDoc(doc(verified('host'), 'plans', P), {
+      title: '新名稱', description: '補充說明', accepts: '手繪片', rejects: 'ibon 片',
+      styles: [{ code: 'A', name: '聖誕樹', quantity: 2 }, { code: 'B', name: '', quantity: 1 }],
+    }));
+  });
+  it('改款式時不能偷改數量、代號或款數', async () => {
+    const host = verified('host');
+    await assertFails(updateDoc(doc(host, 'plans', P), { styles: [{ code: 'A', name: 'x', quantity: 3 }, { code: 'B', quantity: 1 }] }));
+    await assertFails(updateDoc(doc(host, 'plans', P), { styles: [{ code: 'C', quantity: 2 }, { code: 'B', quantity: 1 }] }));
+    await assertFails(updateDoc(doc(host, 'plans', P), { styles: [{ code: 'A', quantity: 2 }] }));
+    await assertFails(updateDoc(doc(host, 'plans', P), { styles: [{ code: 'A', quantity: 2 }, { code: 'B', quantity: 1 }, { code: 'C', quantity: 1 }] }));
+    await assertFails(updateDoc(doc(host, 'plans', P), { styles: [{ code: 'A', quantity: 2, extra: 1 }, { code: 'B', quantity: 1 }] }));
+  });
+  it('不能改寄出期限，名稱不能空白', async () => {
+    await assertFails(updateDoc(doc(verified('host'), 'plans', P), { sendBy: '2099-01-01' }));
+    await assertFails(updateDoc(doc(verified('host'), 'plans', P), { title: '' }));
+  });
+  it('片友不能改說明', async () => {
+    await assertFails(updateDoc(doc(verified('amy'), 'plans', P), { description: '亂改' }));
+  });
   it('別人不能改計畫', async () => {
     await assertFails(updateDoc(doc(verified('amy'), 'plans', P), { closed: true }));
   });

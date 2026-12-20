@@ -112,6 +112,25 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
   await expect(page.getByText('新北市板橋區片友街 2 號')).toBeVisible();
   await shot(page, '08-plan-host-overview');
 
+  // 主揪事後補充說明、幫款式取名；片友的編號不變
+  await page.getByRole('button', { name: '編輯計畫內容' }).click();
+  await page.getByLabel('說明').fill('這次不訂主題，想寫什麼都可以！\n補充：請寫上你的城市');
+  await page.getByLabel('想收到的片').fill('手繪片');
+  await page.getByLabel('A 款').fill('聖誕樹款');
+  await shot(page, '08b-plan-edit');
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.getByText('補充：請寫上你的城市')).toBeVisible();
+  await expect(page.locator('.hp-rules')).toContainText('手繪片');
+  await shot(page, '08c-plan-edited');
+  await expect(page.locator('.hp-postcard figcaption')).toContainText('A 款 聖誕樹款');
+  await expect(page.locator('.hp-remain')).toHaveText('剩 1 / 2 張');
+  await expect(page.locator('.hp-overview__row td').first()).toHaveText('A1');
+  // 取消不會存
+  await page.getByRole('button', { name: '編輯計畫內容' }).click();
+  await page.getByLabel('計畫名稱').fill('亂改');
+  await page.getByRole('button', { name: '取消' }).click();
+  await expect(page.getByRole('heading', { name: '聖誕換片' })).toBeVisible();
+
   // 移除報名：先跳出網站內的確認視窗，按「取消」不會移除
   await page.getByRole('button', { name: '移除報名' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '取消' }).click();
