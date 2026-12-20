@@ -289,9 +289,11 @@ test('寄出／收到回報', async ({ page }) => {
   await page.goto(planUrl);
   await expect(page.getByRole('heading', { name: '我要寄的（2 張待寄）' })).toBeVisible();
   await page.getByLabel('全選').check();
-  await expect(page.getByRole('button', { name: '回報寄出（2 張）' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '回報寄出（2 張）' })).toBeDisabled(); // 還沒選照片
+  await shot(page, '10a-host-send-need-photo');
   await page.getByLabel(/附一張寄出的照片/).setInputFiles(IMG);
   await expect(page.locator('.hp-photo-pick__preview img')).toBeVisible();
+  await expect(page.getByRole('button', { name: '回報寄出（2 張）' })).toBeEnabled();
   await shot(page, '10-host-send');
   await page.getByRole('button', { name: '回報寄出（2 張）' }).click();
   await expect(page.getByText('都寄出了，辛苦了！')).toBeVisible();
@@ -302,6 +304,11 @@ test('寄出／收到回報', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: '撤回' }).click();
   await expect(page.getByRole('heading', { name: '我要寄的（1 張待寄）' })).toBeVisible();
   await page.getByLabel(/A2 寄給 bob/).check();
+  // 沒選照片不能回報寄出
+  await expect(page.getByRole('button', { name: '回報寄出（1 張）' })).toBeDisabled();
+  await expect(page.getByText('選一張寄出的照片，才能回報寄出。')).toBeVisible();
+  await page.getByLabel(/附一張寄出的照片/).setInputFiles(IMG);
+  await expect(page.getByText('選一張寄出的照片，才能回報寄出。')).toBeHidden();
   await page.getByRole('button', { name: '回報寄出（1 張）' }).click();
   await expect(page.getByText('都寄出了，辛苦了！')).toBeVisible();
 
@@ -325,6 +332,7 @@ test('寄出／收到回報', async ({ page }) => {
   await page.getByRole('button', { name: '確認收到' }).click();
   await expect(page.getByText('全部收到了！')).toBeVisible();
   await page.getByLabel(/A1 寄給主揪 hostie/).check();
+  await page.getByLabel(/附一張寄出的照片/).setInputFiles(IMG);
   await page.getByRole('button', { name: '回報寄出（1 張）' }).click();
   await expect(page.getByText('已經開始寄收，不能自己取消報名')).toBeVisible();
   await expect(page.getByRole('button', { name: '取消報名' })).toHaveCount(0);
@@ -442,6 +450,7 @@ test('延期、逾期、可能遺失', async ({ page }) => {
 
   // 片友寄出；一個多月後主揪還沒收到 → 可以標記可能遺失
   await page.getByLabel(/A1 寄給主揪/).check();
+  await page.getByLabel(/附一張寄出的照片/).setInputFiles(IMG);
   await page.getByRole('button', { name: '回報寄出（1 張）' }).click();
   await expect(page.getByText('都寄出了，辛苦了！')).toBeVisible();
   await expect(page.getByRole('button', { name: '標記可能遺失' })).toHaveCount(0); // 剛寄出還不能標

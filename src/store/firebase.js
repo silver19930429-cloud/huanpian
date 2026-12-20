@@ -338,6 +338,7 @@ export async function listCards(id) {
 }
 
 export async function markSent(id, items, { date, photo }) {
+  if (!photo) throw new Error('回報寄出要附一張寄出的照片');
   const u = me();
   const b = writeBatch(db);
   let photoId = null;
