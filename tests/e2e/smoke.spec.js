@@ -407,3 +407,10 @@ test('延期、逾期、可能遺失', async ({ page }) => {
   expect(overflow).toBeLessThanOrEqual(0);
   expect(errors).toEqual([]);
 });
+
+test('標頭順序：公開計畫、我的計畫、開新計畫、通知、個人資料', async ({ page }) => {
+  await page.goto('/?demo=1#/login');
+  await loginAs(page, 'order@example.com');
+  await setup(page, 'orderly', '台北市順序路 1 號');
+  await expect(page.locator('.hp-nav a')).toHaveText(['公開計畫', '我的計畫', '開新計畫', '通知', 'orderly']);
+});
