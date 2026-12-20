@@ -1,6 +1,6 @@
 import { h, field, toast, fmtDate, askConfirm, todayStr } from '../ui.js';
 import {
-  remainingByStyle, signupState, buildOverview, canCancel, cardId, planDone, albumItems,
+  remainingByStyle, signupState, buildOverview, canCancel, cardId, planDone, albumItems, isPublicPlan,
 } from '../logic/slots.js';
 import { displayStatus, DISPLAY_LABEL } from '../logic/deadlines.js';
 import { myCardsPanel, photoButton } from './cards.js';
@@ -191,6 +191,17 @@ async function hostTools(box, ctx, plan, planUrl, report) {
           try { await ctx.store.setClosed(plan.id, !plan.closed); ctx.rerender(); } catch (err) { toast(err.message, 'error'); }
         },
       }, plan.closed ? '重新開放報名' : '提早截止報名'),
+    ),
+    h('div', { class: 'hp-visibility' },
+      h('p', {}, isPublicPlan(plan)
+        ? '目前是「公開」：列在公開計畫頁，大家都能找到。'
+        : '目前是「私人」：不會被列出，只有拿到連結的人看得到。'),
+      h('button', {
+        class: 'hp-btn',
+        onclick: async () => {
+          try { await ctx.store.setVisibility(plan.id, isPublicPlan(plan) ? 'private' : 'public'); ctx.rerender(); } catch (err) { toast(err.message, 'error'); }
+        },
+      }, isPublicPlan(plan) ? '改成私人' : '改成公開'),
     ),
   );
 }

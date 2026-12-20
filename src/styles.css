@@ -73,9 +73,10 @@ input, textarea, select, button { font: inherit; color: inherit; }
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
   padding: var(--space-2) var(--space-4); background: var(--paper); border-bottom: 1px solid var(--line);
 }
-.hp-logo { display: flex; align-items: center; gap: var(--space-2); font: 600 1.35rem/1 var(--font-display); color: var(--ink); text-decoration: none; }
+.hp-logo { display: flex; align-items: center; gap: var(--space-2); font: 600 1.35rem/1 var(--font-display); color: var(--ink); text-decoration: none; white-space: nowrap; flex: none; }
 .hp-logo__img { width: 44px; height: 52px; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(59, 47, 44, .18)); }
 .hp-nav { display: flex; gap: var(--space-3); flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 420px) { .hp-nav { gap: var(--space-1) var(--space-3); } .hp-nav a { font-size: .9rem; } }
 .hp-nav a { color: var(--ink); text-decoration: none; font-size: .95rem; white-space: nowrap; }
 .hp-nav__me { max-width: 9em; overflow-wrap: anywhere; font-weight: 700; color: var(--leaf) !important; }
 .hp-demo { background: var(--sage-soft); color: var(--ink); padding: var(--space-2) var(--space-4); font-size: .85rem; text-align: center; }
@@ -325,3 +326,7 @@ a.hp-social:hover { text-decoration: underline; }
 /* font 簡寫會把數字樣式重設回古典數字，所以最後再統一設一次等高數字 */
 h1, h2, strong, .hp-id, .hp-logo, .hp-style__code, .hp-steps li::before, .hp-seal,
 .hp-plan-card strong, .hp-postcard figcaption strong, .hp-overview__who strong { font-variant-numeric: lining-nums; }
+
+/* 計畫頁：公開／私人切換 */
+.hp-visibility { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.hp-visibility p { color: var(--ink-muted); }

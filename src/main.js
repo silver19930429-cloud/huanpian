@@ -12,6 +12,7 @@ import { renderAlbum } from './views/album.js';
 import { renderNotices } from './views/notices.js';
 import { renderFeedback } from './views/feedback.js';
 import { renderAdmin } from './views/admin.js';
+import { renderExplore } from './views/explore.js';
 import { registerSw } from './push.js';
 import { handleAddHomeParam } from './a2h.js';
 import { SPONSOR_URL } from './config.js';
@@ -44,11 +45,13 @@ function header(path) {
   const nav = user
     ? [
         h('a', { href: '#/' }, '我的計畫'),
+        h('a', { href: '#/explore' }, '公開計畫'),
         h('a', { href: '#/new' }, '開新計畫'),
         h('a', { href: '#/notices', class: 'hp-nav__notices' }, '通知', h('span', { class: 'hp-dot', hidden: true, 'aria-label': '有新通知' })),
         h('a', { href: '#/me', class: 'hp-nav__me' }, profile ? profile.handle : '個人資料'),
       ]
-    : path === '/' ? [] : [h('a', { href: '#/login' }, '登入')]; // 首頁封面已經有「登入開始」
+    : path === '/' ? [h('a', { href: '#/explore' }, '公開計畫')] // 首頁封面已經有「登入開始」
+      : [h('a', { href: '#/explore' }, '公開計畫'), path === '/login' ? null : h('a', { href: '#/login' }, '登入')];
   return h('header', { class: 'hp-header' },
     h('a', { href: '#/', class: 'hp-logo' }, h('img', { class: 'hp-logo__img', src: logoUrl, alt: '', width: 44, height: 52 }), '幻片'),
     h('nav', { class: 'hp-nav' }, nav),
@@ -102,6 +105,7 @@ async function route() {
     if (albumMatch) return await renderAlbum(main, ctx, albumMatch[1]);
     const planMatch = /^\/p\/([\w-]+)$/.exec(path);
     if (planMatch) return await renderPlan(main, ctx, planMatch[1]);
+    if (path === '/explore') return await renderExplore(main, ctx);
 
     if (!user) {
       if (path === '/') return renderHome(main, ctx);

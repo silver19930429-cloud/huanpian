@@ -1,6 +1,6 @@
 rules_version = '2';
 // 幻片 Firestore 權限規則
-// 公開：計畫內容、圖、報名名單（ID、編號）
+// 公開：計畫內容、圖、報名名單（ID、編號）；私人計畫要有連結才看得到，不會被列出
 // 只有本人：email（在 Firebase Auth 裡，不在資料庫）、個人預設地址
 // 只有配對雙方：某計畫裡的收件地址（主揪 ↔ 片友）
 service cloud.firestore {
@@ -63,9 +63,11 @@ service cloud.firestore {
     }
 
     // 我參加的計畫清單：只有本人
+    // 被主揪移除時，主揪刪不到這份清單（只有本人能刪），舊的一筆會留著；
+    // 所以重新報名時要允許「覆寫」那一筆，不然整個報名會被擋下
     match /users/{uid}/joined/{planId} {
       allow read, delete: if isMe(uid);
-      allow create: if verified() && isMe(uid)
+      allow create, update: if verified() && isMe(uid)
         && existsAfter(/databases/$(database)/documents/plans/$(planId)/entries/$(uid));
     }
 
@@ -91,15 +93,21 @@ service cloud.firestore {
       function isHost() { return signedIn() && plan().hostUid == request.auth.uid; }
       function hasEntry(uid) { return exists(/databases/$(database)/documents/plans/$(planId)/entries/$(uid)); }
 
-      allow read: if true;
+      // 拿到連結（計畫代號）就能看；一次列出很多筆時，只能列公開的或自己開的
+      // 私人計畫因此不會出現在「公開計畫」頁，只能靠主揪分享連結
+      allow get: if true;
+      allow list: if resource.data.visibility == 'public'
+        || (signedIn() && resource.data.hostUid == request.auth.uid);
       allow create: if verified() && request.resource.data.hostUid == request.auth.uid
         && request.resource.data.closed == false
+        && request.resource.data.visibility in ['public', 'private']
         && request.resource.data.styles is list
         && request.resource.data.styles.size() >= 1 && request.resource.data.styles.size() <= 6
         && request.resource.data.hostHandle == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.handle;
-      // 主揪只能改「開放/截止」和說明，不能改款式、數量和主揪
+      // 主揪只能改「開放/截止」、公開/私人和說明，不能改款式、數量和主揪
       allow update: if isHost()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['closed', 'description']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['closed', 'description', 'visibility'])
+        && (!('visibility' in request.resource.data) || request.resource.data.visibility in ['public', 'private']);
 
       match /images/{code} {
         allow read: if true;

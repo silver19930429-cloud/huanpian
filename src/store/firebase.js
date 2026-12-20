@@ -290,6 +290,16 @@ export async function getAddress(id, uid) {
 export async function setClosed(id, closed) {
   await updateDoc(doc(db, 'plans', id), { closed });
 }
+/** 主揪切換公開／私人 */
+export async function setVisibility(id, visibility) {
+  await updateDoc(doc(db, 'plans', id), { visibility });
+}
+
+/** 公開的計畫（不管有沒有額滿；畫面再用 slots.js 篩出還能報名的） */
+export async function listPublic() {
+  const s = await getDocs(query(collection(db, 'plans'), where('visibility', '==', 'public')));
+  return s.docs.map((d) => ({ ...d.data(), id: d.id, createdAt: toMs(d.data().createdAt) }));
+}
 
 export async function listHosting(uid) {
   const s = await getDocs(query(collection(db, 'plans'), where('hostUid', '==', uid)));
