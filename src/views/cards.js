@@ -86,7 +86,7 @@ function sendBlock(ctx, plan, { toSend, sent }, delays) {
         h('div', { class: 'hp-sendrow__due' },
           h('span', { class: overdue ? 'hp-status hp-status--overdue' : 'hp-muted' }, overdue ? `逾期（期限 ${fmtDate(due)}）` : `${fmtDate(due)} 前寄出`),
           canDelay(null, delays, c.id) ? h('button', {
-            type: 'button', class: 'hp-linkbtn',
+            type: 'button', class: 'hp-btn hp-btn--small',
             onclick: async () => {
               const left = MAX_DELAYS - delayCount(delays, c.id) - 1;
               if (!(await askConfirm(`${c.slot} 的寄出期限延後 2 週？延期後還可以再延 ${left} 次。`, '延期'))) return;
@@ -140,7 +140,7 @@ function sendBlock(ctx, plan, { toSend, sent }, delays) {
       c.card?.lost ? h('span', { class: 'hp-status hp-status--lost' }, '可能遺失') : null,
       lostButton(ctx, plan, c),
       c.status === 'sent' ? h('button', {
-        type: 'button', class: 'hp-linkbtn',
+        type: 'button', class: 'hp-btn hp-btn--small',
         onclick: async () => {
           if (!(await askConfirm(c.card?.lost ? `把 ${c.slot} 改回「待寄出」，重新寄一張？` : `撤回 ${c.slot} 的寄出回報？`, c.card?.lost ? '重寄' : '撤回'))) return;
           try { await ctx.store.undoSent(plan.id, c.id); toast('已撤回'); ctx.rerender(); } catch (err) { toast(err.message, 'error'); }
@@ -191,7 +191,7 @@ function receiveBlock(ctx, plan, { toReceive, received }, recv = []) {
 function lostButton(ctx, plan, c) {
   if (!canMarkLost(c.card, todayStr())) return null;
   return h('button', {
-    type: 'button', class: 'hp-linkbtn',
+    type: 'button', class: 'hp-btn hp-btn--small',
     onclick: async () => {
       if (!(await askConfirm(`${c.slot} 寄出超過一個月還沒收到，標記成「可能遺失」？之後收到還是可以按「收到了」。`, '標記'))) return;
       try { await ctx.store.markLost(plan.id, c.id, todayStr()); toast('已標記可能遺失'); ctx.rerender(); }
