@@ -86,6 +86,7 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
   await shot(page, '06a-profile-socials');
   await page.goto(planUrl);
   await shot(page, '06-plan-signup');
+  await expect(page.getByLabel(/A 款/)).toBeChecked(); // 只有一款時直接幫忙勾好
   await page.getByLabel(/A 款/).check();
   await page.getByRole('button', { name: '確認報名' }).click();
   await expect(page.getByRole('heading', { name: '你已報名：A1' })).toBeVisible();
@@ -95,6 +96,8 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
   await expect(page.locator('.hp-overview__row').getByRole('link', { name: 'Instagram：amy.cards' }))
     .toHaveAttribute('href', 'https://www.instagram.com/amy.cards');
   await expect(page.locator('.hp-overview__row .hp-status')).toHaveText(['待寄出', '待寄出']);
+  await expect(page.locator('.hp-overview__row th')).toHaveText(['編號', '主揪寄給我', '我寄給主揪']); // 用「我」來講
+  await expect(page.locator('.hp-legend .hp-status')).toHaveText(['待寄出', '已寄出', '已收到', '逾期']);
   await shot(page, '07-plan-joined');
 
   // 片友的首頁列出參加的計畫
@@ -112,6 +115,7 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
   await page.getByRole('button', { name: '換一個身分' }).click();
   await loginAs(page, 'host@example.com');
   await page.goto(planUrl);
+  await expect(page.locator('.hp-overview__row th')).toHaveText(['編號', '我寄給 amy', 'amy 寄給我']);
   await page.getByRole('button', { name: '看地址' }).click();
   await expect(page.getByText('新北市板橋區片友街 2 號')).toBeVisible();
   await shot(page, '08-plan-host-overview');
@@ -135,10 +139,14 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
   await page.getByRole('button', { name: '取消' }).click();
   await expect(page.getByRole('heading', { name: '聖誕換片' })).toBeVisible();
 
-  // 移除報名：先跳出網站內的確認視窗，按「取消」不會移除
+  // 移除報名收在「更多」裡；先跳出網站內的確認視窗，按「取消」不會移除
+  await expect(page.getByRole('button', { name: '移除報名' })).toBeHidden();
+  await page.locator('.hp-overview__row summary', { hasText: '更多' }).click();
+  await shot(page, '09a-more-menu');
   await page.getByRole('button', { name: '移除報名' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '取消' }).click();
   await expect(page.locator('.hp-overview__row')).toHaveCount(1);
+  if (!(await page.getByRole('button', { name: '移除報名' }).isVisible())) await page.locator('.hp-overview__row summary', { hasText: '更多' }).click();
   await page.getByRole('button', { name: '移除報名' }).click();
   await expect(page.getByRole('dialog')).toContainText('確定要移除 amy 的報名嗎？');
   await shot(page, '09-confirm-dialog');
@@ -302,8 +310,16 @@ test('寄出／收到回報', async ({ page }) => {
 
   // 主揪：全選兩張一起回報寄出，附一張照片
   await switchTo('host@example.com');
+  // 我的計畫：卡片上直接寫要寄幾張
+  await page.getByRole('link', { name: '我的計畫' }).click();
+  await expect(page.locator('.hp-plan-card', { hasText: '寄收測試' }).locator('.hp-plan-card__status')).toHaveText('你還有 2 張要寄');
+  await shot(page, '01d-mine-todo');
   await page.goto(planUrl);
+  // 有待辦時「我的收寄」排在款式圖上面
+  const mineFirst = () => page.locator('.hp-mycards').evaluate((el) => !!(el.compareDocumentPosition(document.querySelector('.hp-gallery')) & Node.DOCUMENT_POSITION_FOLLOWING));
+  expect(await mineFirst()).toBe(true);
   await expect(page.getByRole('heading', { name: '我要寄的（2 張待寄）' })).toBeVisible();
+  await expect(page.getByText('先勾選寄出的片，再選一張寄出的照片。')).toBeVisible();
   await page.getByLabel('全選').check();
   await expect(page.getByRole('button', { name: '回報寄出（2 張）' })).toBeDisabled(); // 還沒選照片
   await shot(page, '10a-host-send-need-photo');
@@ -331,6 +347,9 @@ test('寄出／收到回報', async ({ page }) => {
   // amy：通知頁看到「主揪寄出了」（兩張分別回報，所以有兩則），點進計畫
   await switchTo('amy@example.com');
   await expect(page.locator('.hp-nav__notices .hp-dot')).toBeVisible();
+  await page.getByRole('link', { name: '我的計畫' }).click();
+  await expect(page.locator('.hp-plan-card', { hasText: '寄收測試' }).locator('.hp-plan-card__status'))
+    .toHaveText(/你還有 1 張要寄.*1 張對方已寄出，收到記得按/);
   await page.getByRole('link', { name: '通知' }).click();
   await expect(page.getByRole('heading', { name: '通知' })).toBeVisible();
   await expect(page.locator('.hp-notice--new')).toHaveCount(1);
@@ -516,6 +535,17 @@ test('標頭順序：公開計畫、我的計畫、開新計畫、通知、個�
   await loginAs(page, 'order@example.com');
   await setup(page, 'orderly', '台北市順序路 1 號');
   await expect(page.locator('.hp-nav a')).toHaveText(['公開計畫', '我的計畫', '開新計畫', '通知', 'orderly']);
+  await expect(page.locator('.hp-nav a[aria-current="page"]')).toHaveText('orderly'); // 現在在個人資料
+  if (test.info().project.name === 'mobile') {
+    // 手機：選單在畫面最下面一整排，每格至少 44px 高
+    const vh = page.viewportSize().height;
+    const boxes = await page.locator('.hp-nav a').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
+    for (const b of boxes) { expect(b.bottom).toBeGreaterThan(vh - 4); expect(b.height).toBeGreaterThanOrEqual(44); }
+    await shot(page, '25-tabbar');
+    await page.getByRole('link', { name: '我的計畫' }).click();
+    await expect(page.locator('.hp-nav a[aria-current="page"]')).toHaveText('我的計畫');
+    await shot(page, '25b-tabbar-mine');
+  }
 });
 
 test('公開計畫頁：公開中、進行中（跑馬燈）、已完成（郵戳），最下面才是開新計畫', async ({ page }) => {

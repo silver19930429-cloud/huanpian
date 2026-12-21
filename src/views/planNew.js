@@ -167,7 +167,7 @@ export async function renderNewPlan(main, ctx) {
         field('婉拒的片', rejects),
         h('label', { class: 'hp-check' }, allowRaincoat, '片友可以要求「穿雨衣」'),
         field('報名截止日', closeDate, '不填就是「額滿為止」。'),
-        field('收到後幾天內回報', receiveDays, '一般慣例是 30 天。'),
+        field('收到片後，幾天內要上來按「收到了」', receiveDays, '一般慣例是 30 天。'),
       ),
     ),
     submit,
