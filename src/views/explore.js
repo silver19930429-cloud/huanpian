@@ -40,7 +40,7 @@ export async function renderExplore(main, ctx) {
   const mini = (p, kind, hidden) => h('div', { class: `hp-mini hp-mini--${kind}`, 'aria-hidden': hidden ? 'true' : null },
     h('div', { class: 'hp-mini__pic' }, pic(p),
       kind === 'done'
-        ? h('span', { class: 'hp-postmark' }, h('small', {}, '交換完成'), h('b', {}, p.doneDate.slice(5).replace('-', '.')), h('small', {}, p.doneDate.slice(0, 4)))
+        ? h('span', { class: 'hp-postmark' }, h('small', {}, '完成'), h('b', {}, p.doneDate.slice(5).replace('-', '.')), h('small', {}, p.doneDate.slice(0, 4)))
         : h('span', { class: 'hp-mini__badge' }, p.status === 'full' ? '報名已滿' : '報名截止')),
     h('strong', {}, p.title),
     h('span', { class: 'hp-muted' }, `主揪 ${p.hostHandle}`),

@@ -548,7 +548,7 @@ test('公開計畫頁：公開中、進行中（灰色跑馬燈）、已完成�
   const done = page.locator('.hp-mini--done');
   await expect(done).toHaveCount(2);
   await expect(done.first()).toContainText('秋天的信');
-  await expect(done.first().locator('.hp-postmark')).toContainText('交換完成');
+  await expect(done.first().locator('.hp-postmark')).toContainText('完成');
   await expect(done.first().locator('.hp-postmark')).toContainText('2026');
   await expect(page.locator('.hp-mini-grid a')).toHaveCount(0);
 
