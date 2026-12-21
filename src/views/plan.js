@@ -171,7 +171,9 @@ async function signupForm(box, ctx, plan, remain) {
   const priv = await requireSetup(ctx, `/p/${plan.id}`);
   if (!priv) return;
   const picks = plan.styles.map((s) => {
-    const cb = h('input', { type: 'checkbox', value: s.code, disabled: remain[s.code] === 0 });
+    // 只有一款可以換時直接幫忙勾好
+    const only = plan.styles.filter((x) => remain[x.code] > 0).length === 1 && remain[s.code] > 0;
+    const cb = h('input', { type: 'checkbox', value: s.code, disabled: remain[s.code] === 0, checked: only });
     return { cb, el: h('label', { class: 'hp-check' }, cb, `${s.code} 款${s.name ? ` ${s.name}` : ''}`,
       h('span', { class: 'hp-muted' }, remain[s.code] === 0 ? '（換完了）' : `（剩 ${remain[s.code]} 張）`)) };
   });
@@ -301,6 +303,13 @@ function statusCell(ctx, plan, status, card, canSee, shown) {
   );
 }
 
+/** 總表兩個方向的欄名：用「我」來講，比「A → B」好懂 */
+function dirHeads(uid, plan, r) {
+  if (uid === plan.hostUid) return [h('th', {}, `我寄給 ${r.handle}`), h('th', {}, `${r.handle} 寄給我`)];
+  if (uid === r.uid) return [h('th', {}, '主揪寄給我'), h('th', {}, '我寄給主揪')];
+  return [h('th', {}, '主揪寄出'), h('th', {}, `${r.handle} 寄出`)];
+}
+
 function overviewTable(ctx, plan, entries, cards, delays, canSee, isHost, profiles) {
   const today = todayStr();
   const rows = buildOverview(entries, cards);
@@ -312,6 +321,8 @@ function overviewTable(ctx, plan, entries, cards, delays, canSee, isHost, profil
     return section;
   }
   const list = h('ul', { class: 'hp-overview' });
+  section.append(h('p', { class: 'hp-legend' }, ['pending', 'sent', 'received', 'overdue'].map((k) =>
+    h('span', { class: `hp-status hp-status--${k}` }, DISPLAY_LABEL[k]))));
   for (const r of rows) {
     const addrSlot = h('div');
     list.append(h('li', { class: 'hp-overview__row' },
@@ -319,7 +330,7 @@ function overviewTable(ctx, plan, entries, cards, delays, canSee, isHost, profil
         h('strong', {}, r.handle), socialChips(profiles[r.uid]?.socials), r.raincoat ? h('span', { class: 'hp-tag' }, '雨衣') : null,
         r.uid === ctx.user?.uid ? h('span', { class: 'hp-tag hp-tag--me' }, '我') : null),
       h('table', { class: 'hp-overview__cards' },
-        h('thead', {}, h('tr', {}, h('th', {}, '編號'), h('th', {}, `${plan.hostHandle} → ${r.handle}`), h('th', {}, `${r.handle} → ${plan.hostHandle}`))),
+        h('thead', {}, h('tr', {}, h('th', {}, '編號'), ...dirHeads(ctx.user?.uid, plan, r))),
         h('tbody', {}, r.picks.map((p) => h('tr', {},
           h('td', {}, p.slot),
           statusCell(ctx, plan, p.hostToMember, p.h2m, canSee, displayStatus(plan, p.h2m, delays, cardId(p.slot, 'h2m'), today)),

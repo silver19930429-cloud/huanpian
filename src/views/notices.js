@@ -31,6 +31,7 @@ export async function renderNotices(main, ctx) {
     h('a', { href: n.url || '#/' },
       h('strong', { class: 'hp-notice__title' }, n.title),
       h('span', { class: 'hp-notice__body' }, n.body),
-      h('span', { class: 'hp-notice__time hp-muted' }, when(n.at), n.read ? '' : ' · 新')),
+      h('span', { class: 'hp-notice__time hp-muted' }, when(n.at), n.read ? '' : ' · 新'),
+      h('span', { class: 'hp-notice__go', 'aria-hidden': 'true' }, '›')),
   ))));
 }

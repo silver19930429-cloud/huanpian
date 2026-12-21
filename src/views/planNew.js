@@ -164,7 +164,7 @@ export async function renderNewPlan(main, ctx) {
       h('h2', {}, '時間'),
       field('報名截止日', closeDate, '不填就是「額滿為止」。'),
       field('寄出期限', sendBy, '雙方都要在這天前寄出。'),
-      field('收到後幾天內回報', receiveDays, '一般慣例是 30 天。'),
+      field('收到片後，幾天內要上來按「收到了」', receiveDays, '一般慣例是 30 天。'),
     ),
     submit,
   );
