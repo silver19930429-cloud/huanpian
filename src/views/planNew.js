@@ -155,19 +155,25 @@ export async function renderNewPlan(main, ctx) {
       h('button', { type: 'button', class: 'hp-btn', onclick: addStyle }, '＋ 再加一款'),
     ),
     h('section', { class: 'hp-card' },
-      h('h2', {}, '交換條件'),
-      field('想收到的片', accepts),
-      field('婉拒的片', rejects),
-      h('label', { class: 'hp-check' }, allowRaincoat, '片友可以要求「穿雨衣」'),
-    ),
-    h('section', { class: 'hp-card' },
       h('h2', {}, '時間'),
-      field('報名截止日', closeDate, '不填就是「額滿為止」。'),
       field('寄出期限', sendBy, '雙方都要在這天前寄出。'),
-      field('收到後幾天內回報', receiveDays, '一般慣例是 30 天。'),
+    ),
+    // 選填的設定先收起來，第一次開團只要填上面幾項
+    h('details', { class: 'hp-card hp-more-settings' },
+      h('summary', {}, h('strong', {}, '更多設定（選填）'),
+        h('span', { class: 'hp-muted' }, '想收／婉拒的片、穿雨衣、報名截止日、回報天數')),
+      h('div', { class: 'hp-form' },
+        field('想收到的片', accepts),
+        field('婉拒的片', rejects),
+        h('label', { class: 'hp-check' }, allowRaincoat, '片友可以要求「穿雨衣」'),
+        field('報名截止日', closeDate, '不填就是「額滿為止」。'),
+        field('收到後幾天內回報', receiveDays, '一般慣例是 30 天。'),
+      ),
     ),
     submit,
   );
 
+  // 收起來的欄位填錯時（例如回報天數超過範圍），先打開「更多設定」，瀏覽器才看得到那一格
+  form.addEventListener('invalid', (e) => { e.target.closest('details')?.setAttribute('open', ''); }, true);
   main.append(h('span', { class: 'hp-eyebrow' }, '· New swap ·'), h('h1', {}, '開新計畫'), form);
 }
