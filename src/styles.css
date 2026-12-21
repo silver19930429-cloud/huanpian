@@ -158,6 +158,13 @@ fieldset { border: 0; padding: 0; margin: 0; }
 legend { font-weight: 700; margin-bottom: var(--space-1); }
 .hp-details summary { cursor: pointer; color: var(--ink-muted); font-size: .9rem; overflow-wrap: anywhere; }
 .hp-details[open] { display: grid; gap: var(--space-3); }
+.hp-unsaved { margin: 0; color: var(--coral-ink); font-size: .9rem; font-weight: 700; }
+.hp-notify-prefs > summary { min-height: 44px; display: flex; align-items: center; color: var(--leaf); font-weight: 700; font-size: .95rem; }
+.hp-more-settings > summary { display: grid; gap: 2px; min-height: 44px; padding-left: 1.4em; position: relative; cursor: pointer; list-style: none; }
+.hp-more-settings > summary::-webkit-details-marker { display: none; }
+.hp-more-settings > summary::before { content: '＋'; position: absolute; left: 0; top: 0; color: var(--leaf); font-weight: 700; }
+.hp-more-settings[open] > summary::before { content: '－'; }
+.hp-more-settings[open] > summary { margin-bottom: var(--space-3); }
 .hp-divider { text-align: center; color: var(--ink-muted); margin: var(--space-4) 0; font-size: .85rem; }
 .hp-inline { display: flex; align-items: center; gap: var(--space-2); }
 .hp-inline input { width: 5em !important; }

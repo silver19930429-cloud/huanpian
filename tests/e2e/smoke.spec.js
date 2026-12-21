@@ -51,6 +51,8 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
   await page.locator('input[type=file]').setInputFiles(IMG);
   await expect(page.locator('.hp-style__img img')).toBeVisible();
   await page.getByLabel('數量').fill('2');
+  await expect(page.getByLabel('婉拒的片')).toBeHidden(); // 選填的收在「更多設定」
+  await page.getByText('更多設定（選填）').click();
   await page.getByLabel('婉拒的片').fill('ibon 片');
   await expect(page.getByLabel('片友可以要求「穿雨衣」')).not.toBeChecked(); // 預設不勾
   await shot(page, '04-new-plan');
@@ -425,14 +427,26 @@ test('推播和 Email 設定可以分開關掉、存檔後還記得；沒有通�
   await expect(page.getByText('展示模式不能開推播')).toBeVisible();
   const push = page.locator('fieldset').filter({ hasText: '推播給我' });
   const mail = page.locator('.hp-mail-prefs');
+  const openPrefs = () => page.getByText('選擇哪些事要推播、寄 Email 給我').click(); // 每一類的開關先收起來
+  await expect(push).toBeHidden();
+  await openPrefs();
   await expect(mail.getByText('寄到 nina@example.com')).toBeVisible();
   await expect(mail.getByLabel('站長公告')).toHaveCount(0); // 公告不寄信
   await expect(push.getByLabel('對方寄出要給我的片')).toBeChecked();
   await push.getByLabel('對方寄出要給我的片').uncheck();
   await mail.getByLabel('對方收到我寄的片').uncheck();
+  await expect(page.locator('.hp-notify-prefs .hp-unsaved')).toBeVisible(); // 還沒儲存的提醒
+  await shot(page, '13a-notify-unsaved');
+  // 還沒存就點選單：先問要不要離開，按取消留在原頁
+  await page.getByRole('link', { name: '通知' }).click();
+  await expect(page.getByRole('dialog')).toContainText('通知設定還沒儲存');
+  await page.getByRole('dialog').getByRole('button', { name: '取消' }).click();
+  await expect(page.getByRole('heading', { name: '個人資料' })).toBeVisible();
   await page.getByRole('button', { name: '儲存通知設定' }).click();
+  await expect(page.locator('.hp-notify-prefs .hp-unsaved')).toBeHidden();
   await shot(page, '13-notify-settings');
   await page.reload();
+  await openPrefs();
   await expect(push.getByLabel('對方寄出要給我的片')).not.toBeChecked();
   await expect(push.getByLabel('有人報名我開的計畫')).toBeChecked();
   await expect(mail.getByLabel('對方寄出要給我的片')).toBeChecked();
