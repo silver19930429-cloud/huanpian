@@ -74,13 +74,33 @@ test('Firebase：意見回饋、站長頁、全站公告', async ({ browser }) =
 
   // 發公告
   await boss.goto('/#/admin');
-  await boss.getByLabel('標題').fill(`測試公告 ${run}`);
-  await boss.getByLabel('內容').fill('這是一則模擬器公告');
+  const newsForm = boss.locator('form').filter({ has: boss.getByRole('heading', { name: '發通知給所有人', exact: true }) });
+  await newsForm.getByLabel('標題').fill(`測試公告 ${run}`);
+  await newsForm.getByLabel('內容').fill('這是一則模擬器公告');
   await boss.getByRole('button', { name: '發送給所有人' }).click();
   await boss.locator('dialog').getByRole('button', { name: '發送' }).click();
   await expect(boss.getByText(/已發給 \d+ 位使用者/)).toBeVisible();
 
+  // 修改發過的公告：amy 通知頁裡的那一則也跟著改
+  const sent = boss.locator('section').filter({ has: boss.getByRole('heading', { name: '發過的公告' }) })
+    .locator('.hp-feedback').filter({ hasText: `測試公告 ${run}` });
+  await sent.getByRole('button', { name: '修改' }).click();
+  await boss.locator('section').filter({ has: boss.getByRole('heading', { name: '發過的公告' }) }).getByLabel('標題').fill(`改過的公告 ${run}`);
+  await boss.getByRole('button', { name: '儲存修改' }).click();
+  await expect(boss.getByText(/已經改好了，\d+ 則通知一起更新/)).toBeVisible();
+
   await amy.goto('/#/notices');
-  await expect(amy.getByText(`站長公告：測試公告 ${run}`)).toBeVisible();
+  await expect(amy.getByText(`站長公告：改過的公告 ${run}`)).toBeVisible();
+
+  // 站長寫更新紀錄，大家（沒登入也可以）在更新紀錄頁看得到；一般人不能寫
+  await boss.goto('/#/admin');
+  const logForm = boss.locator('.hp-changelog-admin form');
+  await logForm.getByLabel('標題', { exact: true }).fill(`模擬器更新 ${run}`);
+  await logForm.getByLabel('內容', { exact: true }).fill('第一點\n第二點');
+  await logForm.getByRole('button', { name: '發佈更新紀錄' }).click();
+  await expect(boss.getByText('已經發佈到更新紀錄')).toBeVisible();
+  const guest = await open();
+  await guest.goto('/#/changelog');
+  await expect(guest.locator('.hp-changelog__day').filter({ hasText: `模擬器更新 ${run}` }).locator('li')).toHaveText(['第一點', '第二點']);
   expect(errors).toEqual([]);
 });

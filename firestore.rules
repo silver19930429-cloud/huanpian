@@ -36,6 +36,19 @@ service cloud.firestore {
       allow read: if isAdmin();
     }
 
+    // 更新紀錄：大家都能看；只有站長能新增、修改、刪除（不會發通知）
+    match /changelog/{id} {
+      allow read: if true;
+      allow delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['date', 'title', 'items', 'at', 'hidden'])
+        && request.resource.data.date is string && request.resource.data.date.size() == 10
+        && request.resource.data.title is string && request.resource.data.title.size() <= 40
+        && request.resource.data.items is list && request.resource.data.items.size() <= 10
+        && request.resource.data.at is int
+        && (!('hidden' in request.resource.data) || request.resource.data.hidden is bool);
+    }
+
     // ID 不可重複：handles/{小寫ID} 記錄是誰的
     match /handles/{key} {
       allow read: if true;

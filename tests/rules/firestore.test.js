@@ -417,6 +417,31 @@ describe('意見回饋與站長', () => {
   });
 });
 
+describe('更新紀錄', () => {
+  const LOG = { date: '2026-12-22', title: '幻片小更新', items: ['一點'], at: 1 };
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), 'admins', 'host'), {});
+      await setDoc(doc(c.firestore(), 'changelog', 'c0'), LOG);
+    });
+  });
+  it('大家都能看，沒登入也可以', async () => {
+    await assertSucceeds(getDocs(collection(env.unauthenticatedContext().firestore(), 'changelog')));
+  });
+  it('只有站長能新增、修改、刪除', async () => {
+    await assertSucceeds(setDoc(doc(verified('host'), 'changelog', 'c1'), LOG));
+    await assertSucceeds(setDoc(doc(verified('host'), 'changelog', 'b-2026-12-21'), { ...LOG, items: [], hidden: true }));
+    await assertSucceeds(deleteDoc(doc(verified('host'), 'changelog', 'c0')));
+    await assertFails(setDoc(doc(verified('amy'), 'changelog', 'c2'), LOG));
+    await assertFails(deleteDoc(doc(verified('amy'), 'changelog', 'c1')));
+  });
+  it('格式不對會被擋', async () => {
+    await assertFails(setDoc(doc(verified('host'), 'changelog', 'c3'), { ...LOG, title: 'x'.repeat(41) }));
+    await assertFails(setDoc(doc(verified('host'), 'changelog', 'c3'), { ...LOG, items: Array(11).fill('x') }));
+    await assertFails(setDoc(doc(verified('host'), 'changelog', 'c3'), { ...LOG, extra: 1 }));
+  });
+});
+
 describe('公開／私人計畫', () => {
   beforeEach(async () => {
     await env.withSecurityRulesDisabled(async (c) => {

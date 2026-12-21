@@ -70,25 +70,35 @@ test('意見回饋、站長頁、全站公告', async ({ page }) => {
   await expect(item.getByText('amy', { exact: true })).toBeVisible();
   await expect(item.getByRole('link', { name: '個人資料' })).toBeVisible(); // 從哪一頁送的
   await expect(page.getByText('共 1 則，1 則還沒處理。')).toBeVisible();
-  await page.getByLabel('標題').fill('新功能：意見回饋');
-  await page.getByLabel('內容').fill('每頁最下面多了「意見回饋」，想到什麼都可以告訴我！');
+  const newsForm = page.locator('form').filter({ has: page.getByRole('heading', { name: '發通知給所有人', exact: true }) });
+  await newsForm.getByLabel('標題').fill('新功能：意見回饋');
+  await newsForm.getByLabel('內容').fill('每頁最下面多了「意見回饋」，想到什麼都可以告訴我！');
   await shot(page, '21-admin');
   await item.getByRole('button', { name: '標記處理好' }).click();
   await expect(page.getByText('共 1 則，0 則還沒處理。')).toBeVisible();
 
   // 發公告（要先確認）
-  await page.getByLabel('標題').fill('新功能：意見回饋');
-  await page.getByLabel('內容').fill('每頁最下面多了「意見回饋」，想到什麼都可以告訴我！');
+  await newsForm.getByLabel('標題').fill('新功能：意見回饋');
+  await newsForm.getByLabel('內容').fill('每頁最下面多了「意見回饋」，想到什麼都可以告訴我！');
   await page.getByRole('button', { name: '發送給所有人' }).click();
   await expect(page.getByText('要把「新功能：意見回饋」發給所有使用者嗎？')).toBeVisible();
   await page.locator('dialog').getByRole('button', { name: '發送' }).click();
   await expect(page.getByText('已發給 2 位使用者')).toBeVisible();
   await expect(page.locator('.hp-feedback').filter({ hasText: '發給 2 人' })).toBeVisible();
 
+  // 修改發過的公告：片友通知頁裡的那一則也跟著改
+  const sent = page.locator('section').filter({ has: page.getByRole('heading', { name: '發過的公告' }) }).locator('.hp-feedback');
+  await sent.getByRole('button', { name: '修改' }).click();
+  await sent.getByLabel('標題').fill('新功能：意見回饋上線');
+  await shot(page, '21b-admin-edit-news');
+  await sent.getByRole('button', { name: '儲存修改' }).click();
+  await expect(page.getByText('已經改好了，2 則通知一起更新')).toBeVisible();
+  await expect(page.locator('.hp-feedback').filter({ hasText: '改過' })).toContainText('新功能：意見回饋上線');
+
   // 片友收到公告
   await switchUser(page, 'amy@example.com');
   await page.goto('/?demo=1#/notices');
-  await expect(page.getByText('站長公告：新功能：意見回饋')).toBeVisible();
+  await expect(page.getByText('站長公告：新功能：意見回饋上線')).toBeVisible();
   await shot(page, '22-notice-news');
 
   // 375px 不能橫向捲動

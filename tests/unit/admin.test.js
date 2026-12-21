@@ -62,6 +62,27 @@ describe('站長發公告', () => {
   });
 });
 
+describe('修改發過的公告', () => {
+  it('公告紀錄和每個人通知頁裡的那一則都改掉，不會再推播', async () => {
+    await handleBroadcast('eden', { title: '新功能', body: '可以送意見回饋了' }, deps);
+    // 舊版發的公告：通知裡沒有記公告 id，用原本的文字找
+    db.store.set('announcements/old', { title: '舊公告', body: '舊內容', by: 'eden', at: 1, users: 1 });
+    db.store.set('users/amy/notices/legacy', { type: 'news', title: '站長公告：舊公告', body: '舊內容', url: '#/notices', read: true, at: 1 });
+    pushed = [];
+    const annId = [...db.store.keys()].find((k) => k.startsWith('announcements/n')).split('/')[1];
+    expect(await handleBroadcast('eden', { action: 'edit', id: annId, title: '新功能上線', body: '改過' }, deps)).toEqual({ updated: 3 });
+    expect(db.notices('bob')[0]).toMatchObject({ title: '站長公告：新功能上線', body: '改過' });
+    expect(db.store.get(`announcements/${annId}`)).toMatchObject({ title: '新功能上線', body: '改過', users: 3, editedAt: 1000 });
+    expect(await handleBroadcast('eden', { action: 'edit', id: 'old', title: '舊公告改', body: '新內容' }, deps)).toEqual({ updated: 1 });
+    expect(db.store.get('users/amy/notices/legacy')).toMatchObject({ title: '站長公告：舊公告改', body: '新內容', read: true });
+    expect(pushed).toEqual([]);
+  });
+  it('不是站長不能改；找不到的公告會回錯誤', async () => {
+    await expect(handleBroadcast('amy', { action: 'edit', id: 'x', title: 'a', body: 'b' }, deps)).rejects.toThrow('not-admin');
+    await expect(handleBroadcast('eden', { action: 'edit', id: 'nope', title: 'a', body: 'b' }, deps)).rejects.toThrow('not-found');
+  });
+});
+
 describe('意見回饋通知站長', () => {
   it('送出的人可以通知站長，同一則只通知一次', async () => {
     expect(await handleNotify('amy', { type: 'feedback', feedback: 'f1' }, deps)).toEqual({ results: ['sent'] });
