@@ -3,6 +3,7 @@ import {
   openPublicPlans, closedPublicPlans, signupState, isBlind, isPublicPlan, filterByCategory, planCategory, CATEGORIES, CATEGORY_NOUN, CATEGORY_LABEL,
 } from '../logic/slots.js';
 import { categoryTag, categoryFilter } from './category.js';
+import { blindPostcard } from './blind.js';
 
 /** 進行中超過這個數量就改成跑馬燈 */
 const MARQUEE_MIN = 3;
@@ -17,24 +18,31 @@ export async function renderExplore(main, ctx, params = new URLSearchParams()) {
   const plans = await ctx.store.listPublic();
   const slots = await Promise.all(plans.map((p) => ctx.store.listSlots(p.id)));
   const slotsByPlan = Object.fromEntries(plans.map((p, i) => [p.id, slots[i]]));
-  const list = openPublicPlans(plans, slotsByPlan);
+  const uid = ctx.user?.uid;
+  // 自己開的排到後面，先看到別人的計畫
+  const open = openPublicPlans(plans, slotsByPlan);
+  const list = [...open.filter((p) => p.hostUid !== uid), ...open.filter((p) => p.hostUid === uid)];
 
   // 不能報名的才需要讀報名和收寄狀態，判斷進行中或已完成
   const closed = plans.filter((p) => isPublicPlan(p) && signupState(p, slotsByPlan[p.id]) !== 'open');
   const extra = await Promise.all(closed.map((p) => Promise.all([ctx.store.listEntries(p.id), ctx.store.listCards(p.id)])));
   const dataByPlan = Object.fromEntries(closed.map((p, i) => [p.id, { slots: slotsByPlan[p.id], entries: extra[i][0], cards: extra[i][1] }]));
   const { ongoing, done } = closedPublicPlans(plans, dataByPlan);
-  const covers = Object.fromEntries(await Promise.all([...ongoing, ...done].map(async (p) =>
+  const covers = Object.fromEntries(await Promise.all([...list, ...ongoing, ...done].map(async (p) =>
     [p.id, isBlind(p) || !p.styles?.[0] ? null : await ctx.store.getPlanCover(p.id, p.styles[0].code).catch(() => null)])));
-  const uid = ctx.user?.uid;
   let cat = CATEGORIES.includes(params.get('cat')) ? params.get('cat') : 'all';
 
-  const card = (p) => h('a', { class: `hp-plan-card${p.hostUid === uid ? ' hp-plan-card--host' : ''}`, href: `#/p/${p.id}` },
-    h('span', { class: 'hp-plan-card__tags' }, categoryTag(p), p.hostUid === uid ? h('span', { class: 'hp-tag' }, '你開的') : null),
-    h('strong', {}, p.title),
-    h('span', { class: 'hp-muted' }, `主揪 ${p.hostHandle} · 還剩 ${p.remaining} 張`),
-    h('span', { class: 'hp-muted' },
-      p.signupCloseDate ? `報名到 ${fmtDate(p.signupCloseDate)}` : '額滿為止', ` · ${fmtDate(p.sendBy)} 前寄出`),
+  // 公開中：左邊一張款式縮圖（盲片顯示預設圖），右邊是名稱與資訊
+  const card = (p) => h('a', { class: `hp-plan-card hp-plan-card--thumb${p.hostUid === uid ? ' hp-plan-card--host' : ''}`, href: `#/p/${p.id}` },
+    h('div', { class: 'hp-plan-card__thumb' }, covers[p.id]
+      ? h('img', { src: covers[p.id], alt: '', loading: 'lazy' })
+      : isBlind(p) ? blindPostcard() : h('span', { class: 'hp-plan-card__noimg' }, CATEGORY_NOUN[planCategory(p)])),
+    h('div', { class: 'hp-plan-card__body' },
+      h('span', { class: 'hp-plan-card__tags' }, categoryTag(p), p.hostUid === uid ? h('span', { class: 'hp-tag' }, '你開的') : null),
+      h('strong', {}, p.title),
+      h('span', { class: 'hp-muted' }, `主揪 ${p.hostHandle} · 還剩 ${p.remaining} 張`),
+      h('span', { class: 'hp-muted' },
+        p.signupCloseDate ? `報名到 ${fmtDate(p.signupCloseDate)}` : '額滿為止', ` · ${fmtDate(p.sendBy)} 前寄出`)),
   );
 
   // 只有預覽圖、名稱、主揪，不能點進去看收寄細節

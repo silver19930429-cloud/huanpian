@@ -408,6 +408,15 @@ h1, h2, strong, .hp-id, .hp-logo, .hp-style__code, .hp-steps li::before, .hp-sea
 .hp-postcard .hp-blind { width: 100%; outline: var(--border-stamp) var(--gold); outline-offset: 3px; }
 .hp-postcard .hp-blind__seal { width: 52px; height: 52px; font-size: 1.8rem; }
 .hp-tag--blind { background: var(--peach); color: var(--ink); }
+/* 公開中的計畫卡：左邊款式縮圖 */
+.hp-plan-card--thumb { grid-template-columns: 80px 1fr; gap: var(--space-3); align-items: center; }
+.hp-plan-card__body { display: grid; gap: 2px; min-width: 0; }
+.hp-plan-card__thumb { width: 80px; aspect-ratio: 3 / 2; border-radius: var(--radius-paper); border: 3px solid #fff; box-shadow: var(--shadow-card); background: var(--peach); overflow: hidden; display: grid; place-items: center; }
+.hp-plan-card__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hp-plan-card__thumb .hp-blind { width: 100%; height: 100%; aspect-ratio: auto; gap: 0; }
+.hp-plan-card__thumb .hp-blind__seal { width: 24px; height: 24px; font-size: .9rem; }
+.hp-plan-card__thumb .hp-blind__label { display: none; }
+.hp-plan-card__noimg { font: 600 .85rem/1 var(--font-display); color: var(--ink); }
 
 /* 公開計畫：進行中（灰色、跑馬燈）、已完成（完成日期郵戳）。只有預覽圖，不能點 */
 .hp-mini { display: grid; gap: 2px; align-content: start; min-width: 0; }
