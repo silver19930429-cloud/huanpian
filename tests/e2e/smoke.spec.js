@@ -133,10 +133,14 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
   await page.getByRole('button', { name: '取消' }).click();
   await expect(page.getByRole('heading', { name: '聖誕換片' })).toBeVisible();
 
-  // 移除報名：先跳出網站內的確認視窗，按「取消」不會移除
+  // 移除報名收在「更多」裡；先跳出網站內的確認視窗，按「取消」不會移除
+  await expect(page.getByRole('button', { name: '移除報名' })).toBeHidden();
+  await page.locator('.hp-overview__row summary', { hasText: '更多' }).click();
+  await shot(page, '09a-more-menu');
   await page.getByRole('button', { name: '移除報名' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '取消' }).click();
   await expect(page.locator('.hp-overview__row')).toHaveCount(1);
+  if (!(await page.getByRole('button', { name: '移除報名' }).isVisible())) await page.locator('.hp-overview__row summary', { hasText: '更多' }).click();
   await page.getByRole('button', { name: '移除報名' }).click();
   await expect(page.getByRole('dialog')).toContainText('確定要移除 amy 的報名嗎？');
   await shot(page, '09-confirm-dialog');

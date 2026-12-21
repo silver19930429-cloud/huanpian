@@ -216,7 +216,7 @@ async function joinedBox(box, ctx, plan, entry, cards) {
     h('p', {}, `請在 ${fmtDate(plan.sendBy)} 前寄 ${entry.picks.length} 張給主揪 ${plan.hostHandle}。`),
     hostAddr ? addressCard('主揪的收件資料', hostAddr) : null,
     !canCancel(entry, cards) ? h('p', { class: 'hp-muted' }, '已經開始寄收，不能自己取消報名；有狀況請聯絡主揪。') : h('button', {
-      class: 'hp-linkbtn hp-linkbtn--danger',
+      type: 'button', class: 'hp-btn hp-btn--small hp-btn--danger-line hp-cancel',
       onclick: async () => {
         if (!(await askConfirm('確定要取消報名嗎？你的編號會讓給下一位。', '取消報名'))) return;
         try { await ctx.store.cancelSignup(plan.id, entry.uid); toast('已取消報名'); ctx.rerender(); }
@@ -326,25 +326,29 @@ function overviewTable(ctx, plan, entries, cards, delays, canSee, isHost, profil
           statusCell(ctx, plan, p.memberToHost, p.m2h, canSee, displayStatus(plan, p.m2h, delays, cardId(p.slot, 'm2h'), today)),
         ))),
       ),
-      isHost ? h('div', { class: 'hp-row' },
+      isHost ? h('div', { class: 'hp-row hp-overview__actions' },
         h('button', {
-          class: 'hp-linkbtn',
+          type: 'button', class: 'hp-btn hp-btn--small',
           onclick: async (e) => {
-            e.target.remove();
+            e.currentTarget.remove();
             try {
               const a = await ctx.store.getAddress(plan.id, r.uid);
               addrSlot.replaceChildren(a ? addressCard(`${r.handle} 的收件資料`, a) : h('p', {}, '沒有地址'));
             } catch (err) { toast(err.message, 'error'); }
           },
         }, '看地址'),
-        h('button', {
-          class: 'hp-linkbtn hp-linkbtn--danger',
-          onclick: async () => {
-            if (!(await askConfirm(`確定要移除 ${r.handle} 的報名嗎？這位片友的寄收紀錄也會一起刪掉。`, '移除'))) return;
-            try { await ctx.store.cancelSignup(plan.id, r.uid); toast('已移除'); ctx.rerender(); }
-            catch (err) { toast(err.message, 'error'); }
-          },
-        }, '移除報名'),
+        // 移除報名很少用、又刪得掉紀錄：收進右邊的「更多」裡，不跟「看地址」貼在一起
+        h('details', { class: 'hp-more' },
+          h('summary', { class: 'hp-btn hp-btn--small' }, '更多'),
+          h('div', { class: 'hp-more__menu' },
+            h('button', {
+              type: 'button', class: 'hp-btn hp-btn--small hp-btn--danger-line',
+              onclick: async () => {
+                if (!(await askConfirm(`確定要移除 ${r.handle} 的報名嗎？這位片友的寄收紀錄也會一起刪掉。`, '移除'))) return;
+                try { await ctx.store.cancelSignup(plan.id, r.uid); toast('已移除'); ctx.rerender(); }
+                catch (err) { toast(err.message, 'error'); }
+              },
+            }, '移除報名'))),
       ) : null,
       addrSlot,
     ));
