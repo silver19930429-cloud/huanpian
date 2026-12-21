@@ -111,7 +111,13 @@ input, textarea, select, button { font: inherit; color: inherit; }
 .hp-field input, .hp-field textarea, .hp-style input:not([type=file]):not([type=checkbox]) {
   width: 100%; min-height: 44px; padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line); border-radius: var(--radius-card); background: #fff;
+  min-width: 0; /* grid 裡的輸入框不要撐破卡片 */
 }
+/* iPhone Safari 的日期框天生比較寬、文字置中，會凸出卡片：改成跟其他輸入框一樣 */
+.hp-field input[type=date], .hp-form input[type=date] {
+  -webkit-appearance: none; appearance: none; display: block; max-width: 100%; text-align: left;
+}
+input[type=date]::-webkit-date-and-time-value { text-align: left; margin: 0; }
 .hp-check { display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-1) 0; }
 .hp-check input { width: 20px; height: 20px; margin-top: 4px; accent-color: var(--leaf); }
 fieldset { border: 0; padding: 0; margin: 0; }
@@ -293,6 +299,9 @@ a.hp-social:hover { text-decoration: underline; }
 .hp-a2h__steps li::before { content: counter(a2h); width: 32px; height: 32px; border-radius: 50%; background: var(--leaf); color: #fff; font-weight: 700; display: grid; place-items: center; }
 .hp-a2h__ic { display: inline-block; width: 22px; height: 22px; vertical-align: -5px; margin: 0 2px; color: var(--leaf); }
 .hp-a2h__key { display: inline-block; border: 1px solid var(--line); background: var(--paper); border-radius: var(--radius-paper); padding: 0 8px; font-weight: 700; white-space: nowrap; }
+.hp-main:empty::before { content: '載入中…'; display: block; text-align: center; color: var(--ink-muted); padding: var(--space-6) 0; }
+.hp-start-card { display: grid; gap: var(--space-2); justify-items: start; }
+.hp-start-card h2, .hp-start-card p { margin: 0; }
 .hp-a2h-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .hp-a2h-card p { margin: 0; }
 

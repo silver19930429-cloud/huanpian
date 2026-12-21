@@ -8,7 +8,7 @@ const when = (ms) => {
 };
 
 /** 回饋是從哪一頁送的：換成看得懂的名字 */
-const PAGES = { '/': '首頁', '/me': '個人資料', '/notices': '通知', '/new': '開新計畫', '/explore': '公開計畫' };
+const PAGES = { '/': '首頁', '/me': '個人資料', '/notices': '通知', '/new': '開新計畫', '/explore': '公開計畫', '/mine': '我的計畫' };
 const pageName = (path) => PAGES[path] || (/^\/p\/[\w-]+\/album$/.test(path) ? '收片相簿' : /^\/p\/[\w-]+$/.test(path) ? '計畫頁' : path);
 
 export async function renderAdmin(main, ctx) {

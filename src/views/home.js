@@ -30,7 +30,7 @@ export async function renderHome(main, ctx) {
     h('strong', {}, p.title),
     h('span', { class: 'hp-muted' }, `主揪 ${p.hostHandle} · ${fmtDate(p.sendBy)} 前寄出${p.closed ? ' · 已截止' : ''}`),
   );
-  main.append(
+  main.append(...[
     h('span', { class: 'hp-eyebrow' }, '· My postcards ·'),
     h('h1', {}, '我的計畫'),
     h('section', { class: 'hp-card' },
@@ -48,5 +48,5 @@ export async function renderHome(main, ctx) {
     a2hInstalled() ? null : h('section', { class: 'hp-card hp-a2h-card' },
       h('p', {}, '把幻片加到手機主畫面，下次點圖示就能打開。'),
       a2hButton()),
-  );
+  ].filter(Boolean)); // 原生 append(null) 會在畫面上印出「null」
 }
