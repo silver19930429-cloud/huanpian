@@ -504,7 +504,7 @@ test('標頭順序：公開計畫、我的計畫、開新計畫、通知、個�
   await expect(page.locator('.hp-nav a')).toHaveText(['公開計畫', '我的計畫', '開新計畫', '通知', 'orderly']);
 });
 
-test('公開計畫頁：公開中、進行中（灰色跑馬燈）、已完成（郵戳），最下面才是開新計畫', async ({ page }) => {
+test('公開計畫頁：公開中、進行中（跑馬燈）、已完成（郵戳），最下面才是開新計畫', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const { readFileSync } = await import('node:fs');
@@ -535,7 +535,7 @@ test('公開計畫頁：公開中、進行中（灰色跑馬燈）、已完成�
   await expect(page.locator('.hp-plan-card')).toHaveCount(1);
   await expect(page.locator('.hp-plan-card')).toContainText('還能報名的團');
 
-  // 進行中：5 個 → 跑馬燈（同一串放兩次），灰色、不能點、看不到收寄細節
+  // 進行中：5 個 → 跑馬燈（同一串放兩次），不能點、看不到收寄細節
   const marquee = page.locator('.hp-marquee');
   await expect(marquee.locator('.hp-mini:not([aria-hidden])')).toHaveCount(5);
   await expect(marquee.locator('.hp-mini')).toHaveCount(10);

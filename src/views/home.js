@@ -38,7 +38,7 @@ export async function renderHome(main, ctx) {
       h('h2', {}, `我開的（${hosting.length}）`),
       hosting.length
         ? h('div', { class: 'hp-plan-list' }, hosting.map((p) => card(p, '主揪')))
-        : h('p', { class: 'hp-empty' }, '還沒開過計畫。', h('a', { href: '#/new' }, '開一個吧！')),
+        : h('a', { class: 'hp-btn hp-btn--primary', href: '#/new' }, '開新計畫'),
     ),
     h('section', { class: 'hp-card' },
       h('h2', {}, `我參加的（${joined.length}）`),

@@ -10,7 +10,7 @@ const MARQUEE_MIN = 3;
 /**
  * 公開計畫（沒登入也能看），分三區：
  * 公開中：還能報名，點進去報名。
- * 進行中：報名已滿或截止，灰色、不能點，只看預覽圖。
+ * 進行中：報名已滿或截止，不能點，只看預覽圖（右下角小標「報名已滿」）。
  * 已完成：全部收到了，蓋完成日期郵戳，同樣不能點。
  */
 export async function renderExplore(main, ctx, params = new URLSearchParams()) {
