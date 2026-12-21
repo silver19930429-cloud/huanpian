@@ -194,6 +194,7 @@ test('公開計畫頁：列出公開的計畫，私人的要有連結', async ({
   await expect(page.locator('.hp-plan-card')).toHaveCount(1);
   await expect(page.locator('.hp-plan-card')).toContainText('大家來換片');
   await expect(page.locator('.hp-plan-card')).toContainText('主揪 hostie · 還剩 3 張');
+  await expect(page.locator('.hp-plan-card__thumb img')).toHaveCount(1); // 公開中的卡片也有款式縮圖
   await shot(page, '19-explore');
   await page.goto(privUrl);
   await expect(page.getByRole('heading', { name: '報名' })).toBeVisible();
