@@ -224,6 +224,9 @@ describe('計畫', () => {
     await assertSucceeds(updateDoc(doc(db, 'plans', 'pc'), { category: 'letter' }));
     await assertFails(updateDoc(doc(db, 'plans', 'pc'), { category: 'sticker' }));
     await assertFails(updateDoc(doc(verified('bob'), 'plans', 'pc'), { category: 'postcard' }));
+    // 舊計畫沒有 category 欄位，主揪也可以補上
+    await assertSucceeds(setDoc(doc(db, 'plans', 'pold'), base));
+    await assertSucceeds(updateDoc(doc(db, 'plans', 'pold'), { category: 'card' }));
   });
   it('不能用別人的身分開計畫', async () => {
     await assertFails(setDoc(doc(verified('amy'), 'plans', 'p3'), { title: 'x', hostUid: 'bob', hostHandle: 'bob', closed: false, visibility: 'public', styles: [{ code: 'A', quantity: 1 }] }));

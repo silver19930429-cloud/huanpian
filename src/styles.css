@@ -446,3 +446,12 @@ h1, h2, strong, .hp-id, .hp-logo, .hp-style__code, .hp-steps li::before, .hp-sea
 .hp-cat-filter__btn.hp-cat--postcard[aria-pressed="true"] { background: var(--peach); }
 .hp-cat-filter__btn.hp-cat--card[aria-pressed="true"] { background: var(--sage-soft); }
 .hp-cat-filter__btn.hp-cat--letter[aria-pressed="true"] { background: var(--paper); border: 2px solid var(--gold); }
+
+/* 有新版本：畫面下方的提示條，按了才重新整理 */
+.hp-update {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 90;
+  display: flex; align-items: center; gap: var(--space-3); width: max-content; max-width: calc(100% - 32px);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-radius: var(--radius-oval);
+  background: var(--paper); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow-card); font-size: .95rem;
+}
+.hp-update .hp-btn { flex: none; }
