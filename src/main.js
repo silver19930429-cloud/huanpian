@@ -13,6 +13,7 @@ import { renderNotices } from './views/notices.js';
 import { renderFeedback } from './views/feedback.js';
 import { renderAdmin } from './views/admin.js';
 import { renderExplore } from './views/explore.js';
+import { renderChangelog } from './views/changelog.js';
 import { registerSw } from './push.js';
 import { handleAddHomeParam } from './a2h.js';
 import { SPONSOR_URL } from './config.js';
@@ -70,11 +71,12 @@ async function refreshUnread() {
   } catch (e) { console.warn('notices', e?.message); } // 讀不到就不顯示
 }
 
-/** 頁尾：每頁最下面的小字連結 */
+/** 頁尾：每頁最下面的小字連結（意見回饋／更新紀錄／贊助幻片；站長多一個站長頁） */
 function footer(path) {
-  const from = ['/feedback', '/login'].includes(path) ? '' : `?from=${encodeURIComponent(path)}`;
+  const from = ['/feedback', '/login', '/changelog'].includes(path) ? '' : `?from=${encodeURIComponent(path)}`;
   return h('footer', { class: 'hp-footer' },
     h('a', { href: `#/feedback${from}` }, '意見回饋'),
+    h('a', { href: '#/changelog' }, '更新紀錄'),
     SPONSOR_URL ? h('a', { href: SPONSOR_URL, target: '_blank', rel: 'noopener' }, '贊助幻片') : null,
     admin ? h('a', { href: '#/admin' }, '站長頁') : null,
   );
@@ -110,6 +112,7 @@ async function route() {
       return await renderPlan(main, ctx, planMatch[1], params);
     }
     if (path === '/explore') return await renderExplore(main, ctx);
+    if (path === '/changelog') return renderChangelog(main); // 沒登入也能看
 
     if (!user) {
       if (path === '/') return renderHome(main, ctx);
