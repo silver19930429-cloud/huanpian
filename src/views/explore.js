@@ -1,11 +1,28 @@
 import { h, fmtDate } from '../ui.js';
-import { openPublicPlans } from '../logic/slots.js';
+import { openPublicPlans, closedPublicPlans, signupState, isBlind, isPublicPlan } from '../logic/slots.js';
 
-/** 公開計畫：主揪選「公開」、而且現在還能報名的計畫。沒登入也能看。 */
+/** 進行中超過這個數量就改成跑馬燈 */
+const MARQUEE_MIN = 3;
+
+/**
+ * 公開計畫（沒登入也能看），分三區：
+ * 公開中：還能報名，點進去報名。
+ * 進行中：報名已滿或截止，灰色、不能點，只看預覽圖。
+ * 已完成：全部收到了，蓋完成日期郵戳，同樣不能點。
+ */
 export async function renderExplore(main, ctx) {
   const plans = await ctx.store.listPublic();
   const slots = await Promise.all(plans.map((p) => ctx.store.listSlots(p.id)));
-  const list = openPublicPlans(plans, Object.fromEntries(plans.map((p, i) => [p.id, slots[i]])));
+  const slotsByPlan = Object.fromEntries(plans.map((p, i) => [p.id, slots[i]]));
+  const list = openPublicPlans(plans, slotsByPlan);
+
+  // 不能報名的才需要讀報名和收寄狀態，判斷進行中或已完成
+  const closed = plans.filter((p) => isPublicPlan(p) && signupState(p, slotsByPlan[p.id]) !== 'open');
+  const extra = await Promise.all(closed.map((p) => Promise.all([ctx.store.listEntries(p.id), ctx.store.listCards(p.id)])));
+  const dataByPlan = Object.fromEntries(closed.map((p, i) => [p.id, { slots: slotsByPlan[p.id], entries: extra[i][0], cards: extra[i][1] }]));
+  const { ongoing, done } = closedPublicPlans(plans, dataByPlan);
+  const covers = Object.fromEntries(await Promise.all([...ongoing, ...done].map(async (p) =>
+    [p.id, isBlind(p) || !p.styles?.[0] ? null : await ctx.store.getPlanCover(p.id, p.styles[0].code).catch(() => null)])));
   const uid = ctx.user?.uid;
 
   const card = (p) => h('a', { class: `hp-plan-card${p.hostUid === uid ? ' hp-plan-card--host' : ''}`, href: `#/p/${p.id}` },
@@ -16,14 +33,48 @@ export async function renderExplore(main, ctx) {
       p.signupCloseDate ? `報名到 ${fmtDate(p.signupCloseDate)}` : '額滿為止', ` · ${fmtDate(p.sendBy)} 前寄出`),
   );
 
+  // 只有預覽圖、名稱、主揪，不能點進去看收寄細節
+  const pic = (p) => covers[p.id]
+    ? h('img', { class: 'hp-mini__img', src: covers[p.id], alt: '', loading: 'lazy' })
+    : h('div', { class: 'hp-mini__img hp-mini__img--blank' }, isBlind(p) ? '盲片交換' : '明信片');
+  const mini = (p, kind, hidden) => h('div', { class: `hp-mini hp-mini--${kind}`, 'aria-hidden': hidden ? 'true' : null },
+    h('div', { class: 'hp-mini__pic' }, pic(p),
+      kind === 'done'
+        ? h('span', { class: 'hp-postmark' }, h('small', {}, '完成'), h('b', {}, p.doneDate.slice(5).replace('-', '.')), h('small', {}, p.doneDate.slice(0, 4)))
+        : h('span', { class: 'hp-mini__badge' }, p.status === 'full' ? '報名已滿' : '報名截止')),
+    h('strong', {}, p.title),
+    h('span', { class: 'hp-muted' }, `主揪 ${p.hostHandle}`),
+  );
+
+  const ongoingBody = () => {
+    if (!ongoing.length) return h('p', { class: 'hp-empty' }, '現在沒有進行中的計畫。');
+    if (ongoing.length < MARQUEE_MIN) return h('div', { class: 'hp-mini-row' }, ongoing.map((p) => mini(p, 'ongoing')));
+    // 跑馬燈：同一串放兩次，往左移一半剛好接回開頭；每張約 5 秒
+    return h('div', { class: 'hp-marquee' },
+      h('div', { class: 'hp-marquee__track', style: `--hp-marquee-time:${ongoing.length * 5}s` },
+        ongoing.map((p) => mini(p, 'ongoing')), ongoing.map((p) => mini(p, 'ongoing', true))));
+  };
+
   main.append(
     h('span', { class: 'hp-eyebrow' }, '· Open swaps ·'),
     h('h1', {}, '公開計畫'),
-    h('p', { class: 'hp-muted' }, '這裡是主揪設成「公開」、現在還能報名的計畫，點進去就能報名。私人計畫不會出現在這裡，要有主揪分享的連結才看得到。'),
+    h('p', { class: 'hp-muted' }, '主揪設成「公開」的計畫都在這裡。私人計畫不會出現，要有主揪分享的連結才看得到。'),
     h('section', { class: 'hp-card' },
+      h('h2', {}, '公開中'),
+      h('p', { class: 'hp-muted' }, '現在還能報名，點進去就能報名。'),
       list.length
         ? h('div', { class: 'hp-plan-list' }, list.map(card))
         : h('p', { class: 'hp-empty' }, '現在沒有公開中的計畫。')),
+    h('section', { class: 'hp-card' },
+      h('h2', {}, '進行中'),
+      h('p', { class: 'hp-muted' }, '報名已滿，大家正在寄片。'),
+      ongoingBody()),
+    h('section', { class: 'hp-card' },
+      h('h2', {}, '已完成'),
+      h('p', { class: 'hp-muted' }, '每張片都收到了。'),
+      done.length
+        ? h('div', { class: 'hp-mini-grid' }, done.map((p) => mini(p, 'done')))
+        : h('p', { class: 'hp-empty' }, '還沒有交換完成的計畫。')),
     h('section', { class: 'hp-card hp-start-card' },
       h('h2', {}, '沒有喜歡的？自己開一個吧！'),
       h('p', { class: 'hp-muted' }, '選好明信片款式、人數和寄出期限，把連結分享到社群，大家就能來報名。'),

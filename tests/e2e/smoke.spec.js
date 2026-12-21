@@ -503,3 +503,59 @@ test('標頭順序：公開計畫、我的計畫、開新計畫、通知、個�
   await setup(page, 'orderly', '台北市順序路 1 號');
   await expect(page.locator('.hp-nav a')).toHaveText(['公開計畫', '我的計畫', '開新計畫', '通知', 'orderly']);
 });
+
+test('公開計畫頁：公開中、進行中（灰色跑馬燈）、已完成（郵戳），最下面才是開新計畫', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const { readFileSync } = await import('node:fs');
+  const img = 'data:image/jpeg;base64,' + readFileSync(IMG).toString('base64');
+  // 直接放幾個計畫進展示模式的資料：1 個公開中、4 個額滿進行中、2 個已完成、1 個私人額滿
+  await page.goto('/?demo=1#/');
+  await page.evaluate((img) => {
+    const plans = {};
+    const entry = { uid: 'u_m', handle: 'amy', picks: ['A1'], raincoat: false, createdAt: 1 };
+    const mk = (id, title, extra = {}, n = 0) => {
+      plans[id] = {
+        id, title, hostUid: 'u_h', hostHandle: 'hostie', visibility: 'public', closed: false, createdAt: 100 + n,
+        sendBy: '2026-12-31', signupCloseDate: null, styles: [{ code: 'A', name: '', quantity: 1 }],
+        images: { A: img }, slots: { A1: 'u_m' }, entries: { u_m: entry }, addresses: {}, cards: {}, ...extra,
+      };
+    };
+    mk('open1', '還能報名的團', { styles: [{ code: 'A', name: '', quantity: 3 }] }, 9);
+    ['聖誕樹', '貓咪郵局', '海邊小鎮', '雪景'].forEach((t, i) => mk(`go${i}`, `${t}交換`, {}, i));
+    mk('blindgo', '盲片也滿了', { kind: 'blind', images: {} }, 5);
+    const got = (d) => ({ 'A1-h2m': { slot: 'A1', dir: 'h2m', status: 'received', receivedAt: d }, 'A1-m2h': { slot: 'A1', dir: 'm2h', status: 'received', receivedAt: d } });
+    mk('done1', '秋天的信', { cards: got('2026-11-02') }, 6);
+    mk('done2', '夏日回憶', { cards: got('2026-08-15') }, 7);
+    mk('priv', '私人不列', { visibility: 'private' }, 8);
+    localStorage.setItem('hp-demo-db', JSON.stringify({ users: {}, session: null, profiles: {}, handles: {}, privates: {}, plans, notices: {} }));
+  }, img);
+  await page.goto('/?demo=1#/explore');
+  await expect(page.getByRole('heading', { name: '公開中' })).toBeVisible();
+  await expect(page.locator('.hp-plan-card')).toHaveCount(1);
+  await expect(page.locator('.hp-plan-card')).toContainText('還能報名的團');
+
+  // 進行中：5 個 → 跑馬燈（同一串放兩次），灰色、不能點、看不到收寄細節
+  const marquee = page.locator('.hp-marquee');
+  await expect(marquee.locator('.hp-mini:not([aria-hidden])')).toHaveCount(5);
+  await expect(marquee.locator('.hp-mini')).toHaveCount(10);
+  await expect(marquee.locator('a')).toHaveCount(0);
+  await expect(marquee.locator('.hp-mini__badge').first()).toHaveText('報名已滿');
+  await expect(marquee).toContainText('盲片交換');
+  await expect(marquee).not.toContainText('私人不列');
+
+  // 已完成：郵戳上是完成日期，最近完成的在前
+  const done = page.locator('.hp-mini--done');
+  await expect(done).toHaveCount(2);
+  await expect(done.first()).toContainText('秋天的信');
+  await expect(done.first().locator('.hp-postmark')).toContainText('完成');
+  await expect(done.first().locator('.hp-postmark')).toContainText('2026');
+  await expect(page.locator('.hp-mini-grid a')).toHaveCount(0);
+
+  // 最下面才是開新計畫
+  await expect(page.locator('.hp-main > section').last()).toHaveClass(/hp-start-card/);
+  // 手機不能橫向捲動
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await shot(page, '19c-explore-sections');
+  expect(errors).toEqual([]);
+});
