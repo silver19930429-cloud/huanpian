@@ -512,6 +512,17 @@ test('標頭順序：公開計畫、我的計畫、開新計畫、通知、個�
   await loginAs(page, 'order@example.com');
   await setup(page, 'orderly', '台北市順序路 1 號');
   await expect(page.locator('.hp-nav a')).toHaveText(['公開計畫', '我的計畫', '開新計畫', '通知', 'orderly']);
+  await expect(page.locator('.hp-nav a[aria-current="page"]')).toHaveText('orderly'); // 現在在個人資料
+  if (test.info().project.name === 'mobile') {
+    // 手機：選單在畫面最下面一整排，每格至少 44px 高
+    const vh = page.viewportSize().height;
+    const boxes = await page.locator('.hp-nav a').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
+    for (const b of boxes) { expect(b.bottom).toBeGreaterThan(vh - 4); expect(b.height).toBeGreaterThanOrEqual(44); }
+    await shot(page, '25-tabbar');
+    await page.getByRole('link', { name: '我的計畫' }).click();
+    await expect(page.locator('.hp-nav a[aria-current="page"]')).toHaveText('我的計畫');
+    await shot(page, '25b-tabbar-mine');
+  }
 });
 
 test('公開計畫頁：公開中、進行中（跑馬燈）、已完成（郵戳），最下面才是開新計畫', async ({ page }) => {
