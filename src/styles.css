@@ -167,6 +167,9 @@ legend { font-weight: 700; margin-bottom: var(--space-1); }
 }
 .hp-plan-card--host { border-left-color: var(--peach); }
 .hp-plan-card strong { font: 600 1.15rem/1.3 var(--font-display); overflow-wrap: anywhere; }
+.hp-plan-card__status { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin-top: var(--space-1); font-size: .9rem; }
+.hp-plan-card__todo { color: var(--leaf); font-weight: 700; }
+.hp-plan-card__todo--late { color: var(--coral-ink); }
 
 /* 建立計畫：款式 */
 .hp-styles { display: grid; gap: var(--space-3); margin-bottom: var(--space-3); }
