@@ -14,6 +14,7 @@ import { renderFeedback } from './views/feedback.js';
 import { renderAdmin } from './views/admin.js';
 import { renderExplore } from './views/explore.js';
 import { startUpdateCheck } from './update.js';
+import { startPullToRefresh } from './pull.js';
 import { renderChangelog } from './views/changelog.js';
 import { registerSw } from './push.js';
 import { handleAddHomeParam } from './a2h.js';
@@ -143,4 +144,5 @@ store.onAuth(async (u) => {
 window.addEventListener('hashchange', route);
 handleAddHomeParam();
 startUpdateCheck();
+startPullToRefresh();
 if (!store.isDemo && 'Notification' in window && Notification.permission === 'granted') registerSw();
