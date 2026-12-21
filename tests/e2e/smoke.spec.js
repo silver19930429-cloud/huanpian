@@ -625,7 +625,7 @@ test('計畫類別：開團選明信片／卡片／信件，公開計畫可以�
   expect(errors).toEqual([]);
 });
 
-test('有新版本時，畫面下方提示「點一下更新」，按了重新整理', async ({ page }) => {
+test('有新版本時，畫面下方提示「更新／暫時不用」', async ({ page }) => {
   // 線上沒有 version.json（或拿不到）就不提示
   await page.route('**/version.json*', (r) => r.fulfill({ status: 404, body: '' }));
   await page.goto('/?demo=1#/explore');
@@ -638,10 +638,16 @@ test('有新版本時，畫面下方提示「點一下更新」，按了重新�
   await page.route('**/version.json*', (r) => r.fulfill({ json: { build: 'newer-build' } }));
   await page.reload();
   const bar = page.locator('.hp-update');
-  await expect(bar).toContainText('幻片有新版本了');
+  await expect(bar).toContainText('有新版本');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-24-update-bar.png` });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
-  await Promise.all([page.waitForEvent('load'), bar.getByRole('button', { name: '點一下更新' }).click()]);
+  // 暫時不用：收起來
+  await bar.getByRole('button', { name: '暫時不用' }).click();
+  await expect(bar).toHaveCount(0);
+  // 重新打開還是舊版 → 再提示；按「更新」重新整理
+  await page.reload();
+  await expect(bar).toBeVisible();
+  await Promise.all([page.waitForEvent('load'), bar.getByRole('button', { name: '更新', exact: true }).click()]);
   await expect(page.getByRole('heading', { name: '公開計畫' })).toBeVisible();
 });
