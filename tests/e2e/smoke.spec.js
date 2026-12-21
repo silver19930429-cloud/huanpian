@@ -6,6 +6,7 @@ const IMG = fileURLToPath(new URL('./fixtures/postcard.jpg', import.meta.url));
 const SHOTS = process.env.SHOTS_DIR;
 const shot = async (page, name) => {
   if (SHOTS) await page.evaluate(() => document.fonts.ready);
+  if (SHOTS) await page.addStyleTag({ content: '.hp-toast { display: none !important; }' }); // 截圖不要被提示泡泡擋住
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-${name}.png`, fullPage: true });
 };
 
@@ -206,6 +207,18 @@ test('公開計畫頁：列出公開的計畫，私人的要有連結', async ({
   await page.getByRole('link', { name: '公開計畫', exact: true }).click();
   await expect(page.locator('.hp-plan-card')).toHaveCount(2);
   await expect(page.locator('.hp-plan-card').first()).toContainText('你開的');
+
+  // 登入後的主頁＝公開計畫，下面鼓勵自己開一個
+  await page.locator('.hp-logo').click();
+  await expect(page.getByRole('heading', { name: '公開計畫' })).toBeVisible();
+  await expect(page.locator('.hp-plan-card')).toHaveCount(2);
+  await expect(page.getByRole('heading', { name: '沒有喜歡的？自己開一個吧！' })).toBeVisible();
+  await expect(page.locator('.hp-start-card').getByRole('link', { name: '開新計畫' })).toHaveAttribute('href', '#/new');
+  await shot(page, '01b-home-explore');
+  // 我的計畫頁不能冒出「null」
+  await page.getByRole('link', { name: '我的計畫' }).click();
+  await expect(page.getByText('我開的（2）')).toBeVisible();
+  await expect(page.locator('.hp-main')).not.toContainText('null');
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);

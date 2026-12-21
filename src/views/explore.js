@@ -23,8 +23,10 @@ export async function renderExplore(main, ctx) {
     h('section', { class: 'hp-card' },
       list.length
         ? h('div', { class: 'hp-plan-list' }, list.map(card))
-        : h('p', { class: 'hp-empty' }, '現在沒有公開中的計畫。',
-          uid ? h('a', { href: '#/new' }, '自己開一個吧！') : h('a', { href: '#/login?next=%2Fnew' }, '登入開一個吧！')),
-    ),
+        : h('p', { class: 'hp-empty' }, '現在沒有公開中的計畫。')),
+    h('section', { class: 'hp-card hp-start-card' },
+      h('h2', {}, '沒有喜歡的？自己開一個吧！'),
+      h('p', { class: 'hp-muted' }, '選好明信片款式、人數和寄出期限，把連結分享到社群，大家就能來報名。'),
+      h('a', { class: 'hp-btn hp-btn--primary', href: uid ? '#/new' : '#/login?next=%2Fnew' }, uid ? '開新計畫' : '登入開新計畫')),
   );
 }

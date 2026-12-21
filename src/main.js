@@ -45,7 +45,7 @@ function header(path) {
   const nav = user
     ? [
         h('a', { href: '#/explore' }, '公開計畫'),
-        h('a', { href: '#/' }, '我的計畫'),
+        h('a', { href: '#/mine' }, '我的計畫'),
         h('a', { href: '#/new' }, '開新計畫'),
         h('a', { href: '#/notices', class: 'hp-nav__notices' }, '通知', h('span', { class: 'hp-dot', hidden: true, 'aria-label': '有新通知' })),
         h('a', { href: '#/me', class: 'hp-nav__me' }, profile ? profile.handle : '個人資料'),
@@ -116,7 +116,9 @@ async function route() {
     if (path === '/admin') return await renderAdmin(main, ctx);
     if (path === '/me') return await renderProfile(main, ctx, params);
     if (path === '/new') return await renderNewPlan(main, ctx);
-    return await renderHome(main, ctx);
+    if (path === '/mine') return await renderHome(main, ctx);
+    if (!profile) return ctx.go('/me');
+    return await renderExplore(main, ctx); // 登入後的主頁＝公開計畫＋「自己開一個吧」
   } catch (e) {
     console.error(e);
     main.replaceChildren(h('div', { class: 'hp-card hp-error' }, '出了點問題：', e.message || String(e)));
