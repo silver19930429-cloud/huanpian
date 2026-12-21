@@ -44,20 +44,45 @@ function parseHash() {
   return { path, params: new URLSearchParams(qs || '') };
 }
 
+/** 導覽列的小圖示（手機底部分頁列才顯示；線條用 currentColor，跟字同色） */
+const NAV_ICON = {
+  explore: 'M4 5h16v14H4z M4 9h16 M8 13h5',
+  mine: 'M5 4h14v16l-7-4-7 4z',
+  new: 'M12 5v14 M5 12h14',
+  notices: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4z M10 20h4',
+  me: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21a8 8 0 0 1 16 0',
+};
+function navIcon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'hp-nav__ic');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', NAV_ICON[name]);
+  svg.append(path);
+  return svg;
+}
+
 function header(path) {
+  // 登入後：手機上整排移到畫面底部變成分頁列（CSS .hp-nav--tabs），電腦上維持在右上角
+  const tab = (href, name, label, { children = [], ...extra } = {}) => {
+    const here = href === '#/explore' ? ['/', '/explore'].includes(path) : `#${path}` === href || (href === '#/mine' && path.startsWith('/p/'));
+    return h('a', { href, ...extra, class: `hp-nav__tab ${extra.class || ''}`.trim(), 'aria-current': here ? 'page' : null },
+      navIcon(name), h('span', { class: 'hp-nav__label' }, label), ...children);
+  };
   const nav = user
     ? [
-        h('a', { href: '#/explore' }, '公開計畫'),
-        h('a', { href: '#/mine' }, '我的計畫'),
-        h('a', { href: '#/new' }, '開新計畫'),
-        h('a', { href: '#/notices', class: 'hp-nav__notices' }, '通知', h('span', { class: 'hp-dot', hidden: true, 'aria-label': '有新通知' })),
-        h('a', { href: '#/me', class: 'hp-nav__me' }, profile ? profile.handle : '個人資料'),
+        tab('#/explore', 'explore', '公開計畫'),
+        tab('#/mine', 'mine', '我的計畫'),
+        tab('#/new', 'new', '開新計畫'),
+        tab('#/notices', 'notices', '通知', { class: 'hp-nav__notices', children: [h('span', { class: 'hp-dot', hidden: true, 'aria-label': '有新通知' })] }),
+        tab('#/me', 'me', profile ? profile.handle : '個人資料', { class: 'hp-nav__me', title: '個人資料' }),
       ]
     : path === '/' ? [h('a', { href: '#/explore' }, '公開計畫')] // 首頁封面已經有「登入開始」
       : [h('a', { href: '#/explore' }, '公開計畫'), path === '/login' ? null : h('a', { href: '#/login' }, '登入')];
   return h('header', { class: 'hp-header' },
     h('a', { href: '#/', class: 'hp-logo' }, h('img', { class: 'hp-logo__img', src: logoUrl, alt: '', width: 44, height: 52 }), '幻片'),
-    h('nav', { class: 'hp-nav' }, nav),
+    h('nav', { class: `hp-nav${user ? ' hp-nav--tabs' : ''}`, 'aria-label': '主選單' }, nav),
   );
 }
 
