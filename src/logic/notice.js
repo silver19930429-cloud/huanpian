@@ -32,12 +32,13 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 export function buildMail(notice, site) {
   const url = `${site.replace(/\/+$/, '')}/${notice.url || ''}`;
   const lines = String(notice.body || '').split('\n').filter(Boolean);
-  const text = [notice.title, '', ...lines, '', `打開幻片：${url}`, '', '—— 幻片｜明信片交換收寄回報', '不想收這類信？到網站的「個人資料 → 通知」關掉。'].join('\n');
+  const action = notice.action || '打開幻片';
+  const text = [notice.title, '', ...lines, '', `${action}：${url}`, '', '—— 幻片｜明信片交換收寄回報', '不想收這類信？到網站的「個人資料 → 通知」關掉。'].join('\n');
   const html = `<!doctype html><html><body style="margin:0;background:#f1e6e2;padding:24px 12px;font-family:'Noto Sans TC',sans-serif;color:#3b2f2c">
 <div style="max-width:520px;margin:0 auto;background:#fbf7f2;border:1px solid #e2d3cc;border-top:8px solid #dbe7dc;border-radius:2px;padding:24px">
 <h1 style="font-size:20px;margin:0 0 16px">${esc(notice.title)}</h1>
 ${lines.map((l) => `<p style="margin:0 0 10px;line-height:1.7">${esc(l)}</p>`).join('\n')}
-<p style="margin:20px 0"><a href="${esc(url)}" style="display:inline-block;background:#2f5d50;color:#fff;text-decoration:none;padding:10px 20px;border-radius:999px;font-weight:700">打開幻片</a></p>
+<p style="margin:20px 0"><a href="${esc(url)}" style="display:inline-block;background:#2f5d50;color:#fff;text-decoration:none;padding:12px 24px;border-radius:999px;font-weight:700">${esc(action)}</a></p>
 <p style="margin:0;font-size:12px;color:#6e5d58">幻片｜明信片交換收寄回報。不想收這類信？到網站的「個人資料 → 通知」關掉。</p>
 </div></body></html>`;
   return { subject: `【幻片】${notice.title}`, html, text };
@@ -46,17 +47,19 @@ ${lines.map((l) => `<p style="margin:0 0 10px;line-height:1.7">${esc(l)}</p>`).j
 /**
  * 組一則通知：{ title, body, url }。url 是站內路徑（#/…）。
  * signup：{ plan, who, slots }    給主揪
- * sent：{ plan, who, slots, date } 給收件人
+ * sent：{ plan, who, slots, date, cards } 給收件人；cards 是這次寄出的片（id），連結會直接打開「確認收到」
  * received：{ plan, who, slots, date, message } 給寄件人
+ * 回傳的 action 是信裡按鈕的字（沒有就用「打開幻片」）
  */
-export function buildNotice(type, { plan, planId, who, slots, date, message }) {
+export function buildNotice(type, { plan, planId, who, slots, date, message, cards }) {
   const list = slots.join('、');
   const url = `#/p/${planId}`;
   if (type === 'signup') {
     return { title: `${who} 報名了「${plan.title}」`, body: `拿到的編號是 ${list}。對方的收件資料在收寄總表裡。`, url };
   }
   if (type === 'sent') {
-    return { title: `${who} 已經寄出給你了`, body: `「${plan.title}」的 ${list}，在 ${fmtDate(date)} 寄出。收到後記得按「收到了」。`, url };
+    const recv = cards?.length ? `${url}?recv=${cards.join(',')}` : url;
+    return { title: `${who} 已經寄出給你了`, body: `「${plan.title}」的 ${list}，在 ${fmtDate(date)} 寄出。收到後按下面的「收到了，去回報」，讓對方知道。`, url: recv, action: '收到了，去回報' };
   }
   if (type === 'received') {
     const says = message ? `對方說：「${message}」` : '';

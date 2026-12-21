@@ -267,6 +267,7 @@ a.hp-social:hover { text-decoration: underline; }
 .hp-donelist .hp-linkbtn { padding: 0; }
 .hp-donelist__form { flex-basis: 100%; }
 .hp-donelist__form:empty { display: none; }
+.hp-donelist li.hp-donelist__focus { border-color: var(--leaf); background: var(--sage-soft); }
 .hp-btn--small { min-height: 36px; padding: 4px 14px; font-size: .9rem; }
 .hp-photo-pick__preview img, .hp-photo { display: block; max-width: 100%; max-height: 240px; border-radius: var(--radius-paper); border: 1px solid var(--line); margin-top: var(--space-2); }
 .hp-photo-slot { flex-basis: 100%; }
