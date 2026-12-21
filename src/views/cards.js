@@ -105,9 +105,10 @@ function sendBlock(ctx, plan, { toSend, sent }, delays) {
       all.checked = n === checks.length;
       submit.disabled = n === 0 || !photo.read();
       submit.textContent = n ? `回報寄出（${n} 張）` : '回報寄出';
-      hint.textContent = n && !photo.read() ? '選一張寄出的照片，才能回報寄出。' : '';
+      hint.textContent = !n ? '先勾選寄出的片，再選一張寄出的照片。' : !photo.read() ? '選一張寄出的照片，才能回報寄出。' : '';
     }
-    const hint = h('p', { class: 'hp-muted', 'aria-live': 'polite' });
+    const hint = h('p', { class: 'hp-muted hp-send-hint', 'aria-live': 'polite' });
+    sync();
     box.append(h('form', {
       class: 'hp-form',
       onsubmit: async (e) => {

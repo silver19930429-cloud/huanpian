@@ -9,15 +9,15 @@ export async function renderHome(main, ctx) {
       h('h1', {}, '明信片交換，不用再翻留言'),
       h('p', {}, '開團、報名、交換地址、寄出和收到回報，都在同一個地方。大家只看得到彼此的 ID。'),
       h('ol', { class: 'hp-steps' },
-        h('li', {}, '主揪開計畫：公開的列在「公開計畫」頁，私人的把連結分享到社群'),
+        h('li', {}, '主揪開團，把連結分享到社群'),
         h('li', {}, '片友點連結報名，自動拿到編號'),
         h('li', {}, '雙方看得到對方地址，寄出'),
         h('li', {}, '寄出、收到都勾一下，拍照回報'),
       ),
       h('div', { class: 'hp-row' },
         h('a', { class: 'hp-btn hp-btn--primary', href: '#/login' }, '登入開始'),
-        h('a', { class: 'hp-btn', href: '#/explore' }, '看公開計畫'),
-        a2hButton()),
+        h('a', { class: 'hp-btn', href: '#/explore' }, '看公開計畫')),
+      h('div', { class: 'hp-row' }, a2hButton('hp-a2h-quiet')),
     ));
     return;
   }

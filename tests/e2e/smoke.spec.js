@@ -84,6 +84,7 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
   await shot(page, '06a-profile-socials');
   await page.goto(planUrl);
   await shot(page, '06-plan-signup');
+  await expect(page.getByLabel(/A 款/)).toBeChecked(); // 只有一款時直接幫忙勾好
   await page.getByLabel(/A 款/).check();
   await page.getByRole('button', { name: '確認報名' }).click();
   await expect(page.getByRole('heading', { name: '你已報名：A1' })).toBeVisible();
@@ -93,6 +94,8 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
   await expect(page.locator('.hp-overview__row').getByRole('link', { name: 'Instagram：amy.cards' }))
     .toHaveAttribute('href', 'https://www.instagram.com/amy.cards');
   await expect(page.locator('.hp-overview__row .hp-status')).toHaveText(['待寄出', '待寄出']);
+  await expect(page.locator('.hp-overview__row th')).toHaveText(['編號', '主揪寄給我', '我寄給主揪']); // 用「我」來講
+  await expect(page.locator('.hp-legend .hp-status')).toHaveText(['待寄出', '已寄出', '已收到', '逾期']);
   await shot(page, '07-plan-joined');
 
   // 片友的首頁列出參加的計畫
@@ -110,6 +113,7 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
   await page.getByRole('button', { name: '換一個身分' }).click();
   await loginAs(page, 'host@example.com');
   await page.goto(planUrl);
+  await expect(page.locator('.hp-overview__row th')).toHaveText(['編號', '我寄給 amy', 'amy 寄給我']);
   await page.getByRole('button', { name: '看地址' }).click();
   await expect(page.getByText('新北市板橋區片友街 2 號')).toBeVisible();
   await shot(page, '08-plan-host-overview');
@@ -302,6 +306,7 @@ test('寄出／收到回報', async ({ page }) => {
   await switchTo('host@example.com');
   await page.goto(planUrl);
   await expect(page.getByRole('heading', { name: '我要寄的（2 張待寄）' })).toBeVisible();
+  await expect(page.getByText('先勾選寄出的片，再選一張寄出的照片。')).toBeVisible();
   await page.getByLabel('全選').check();
   await expect(page.getByRole('button', { name: '回報寄出（2 張）' })).toBeDisabled(); // 還沒選照片
   await shot(page, '10a-host-send-need-photo');

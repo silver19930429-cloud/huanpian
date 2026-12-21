@@ -311,7 +311,11 @@ a.hp-social:hover { text-decoration: underline; }
 .hp-dot { position: absolute; top: -2px; right: -9px; width: 8px; height: 8px; border-radius: 50%; background: var(--coral-ink); }
 [hidden] { display: none !important; } /* 有 display 的元件（按鈕、紅點）也要能藏起來 */
 .hp-notices { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
-.hp-notice a { display: grid; gap: 4px; padding: var(--space-3); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-card); color: var(--ink); text-decoration: none; }
+.hp-notice a { display: grid; gap: 4px; padding: var(--space-3) var(--space-5) var(--space-3) var(--space-3); position: relative; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-card); color: var(--ink); text-decoration: none; }
+.hp-notice__go { position: absolute; right: var(--space-3); top: 50%; transform: translateY(-50%); font-size: 1.5rem; line-height: 1; color: var(--ink-muted); }
+.hp-legend { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0 0 var(--space-3); }
+.hp-legend .hp-status { font-size: .75rem; }
+.hp-a2h-quiet { border: 0; background: none; color: var(--leaf); text-decoration: underline; padding: 0; }
 .hp-notice--new a { border-left: 4px solid var(--leaf); }
 .hp-notice__title { font-weight: 700; }
 .hp-notice__body { white-space: pre-line; line-height: 1.7; overflow-wrap: anywhere; }

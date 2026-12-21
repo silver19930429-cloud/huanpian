@@ -59,7 +59,7 @@ export function buildNotice(type, { plan, planId, who, slots, date, message, car
   }
   if (type === 'sent') {
     const recv = cards?.length ? `${url}?recv=${cards.join(',')}` : url;
-    return { title: `${who} 已經寄出給你了`, body: `「${plan.title}」的 ${list}，在 ${fmtDate(date)} 寄出。收到後按下面的「收到了，去回報」，讓對方知道。`, url: recv, action: '收到了，去回報' };
+    return { title: `${who} 已經寄出給你了`, body: `「${plan.title}」的 ${list}，在 ${fmtDate(date)} 寄出。收到後記得回報「收到了」，讓對方知道。`, url: recv, action: '收到了，去回報' };
   }
   if (type === 'received') {
     const says = message ? `對方說：「${message}」` : '';
