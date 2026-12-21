@@ -112,7 +112,7 @@ async function route() {
       return await renderPlan(main, ctx, planMatch[1], params);
     }
     if (path === '/explore') return await renderExplore(main, ctx, params);
-    if (path === '/changelog') return renderChangelog(main); // 沒登入也能看
+    if (path === '/changelog') return await renderChangelog(main, ctx); // 沒登入也能看
 
     if (!user) {
       if (path === '/') return renderHome(main, ctx);

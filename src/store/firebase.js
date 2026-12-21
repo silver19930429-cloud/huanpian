@@ -13,6 +13,7 @@ import {
 import { connectAuthEmulator } from 'firebase/auth';
 import { firebaseConfig } from '../config.js';
 import { checkFeedback, checkNews } from '../logic/admin.js';
+import { checkChangelog } from '../logic/changelog.js';
 import { lowestFreeNumber, signupState, parseSlotId, cardId, canCancel, renameStyles, planCategory } from '../logic/slots.js';
 
 const app = initializeApp(firebaseConfig);
@@ -172,10 +173,41 @@ export async function broadcast(news) {
   if (!res.ok) throw new Error(`發送失敗（${out.error || res.status}）`);
   return out;
 }
+/** 修改發過的公告：每個人通知頁裡的那一則也會一起改（不會再推播），回傳 { updated } */
+export async function editBroadcast(id, news) {
+  const data = checkNews(news);
+  const res = await fetch('/api/broadcast', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await auth.currentUser.getIdToken()}` },
+    body: JSON.stringify({ action: 'edit', id, ...data }),
+  });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`修改失敗（${out.error || res.status}）`);
+  return out;
+}
 /** 發過的公告：新的在上，最多 20 則 */
 export async function listAnnouncements() {
   const snap = await getDocs(query(collection(db, 'announcements'), orderBy('at', 'desc'), limit(20)));
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+// ── 更新紀錄（大家都能看，站長才能改） ──
+export async function listChangelog() {
+  const snap = await getDocs(collection(db, 'changelog'));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+/** 新增或修改一筆（id 是內建紀錄的 id 時，就是蓋過內建的那筆）。修改不會改變排序。回傳 id */
+export async function saveChangelog(entry, id) {
+  const data = checkChangelog(entry);
+  if (!id) return (await addDoc(collection(db, 'changelog'), { ...data, at: Date.now() })).id;
+  if (id.startsWith('b-')) await setDoc(doc(db, 'changelog', id), { ...data, at: 0 });
+  else await updateDoc(doc(db, 'changelog', id), data);
+  return id;
+}
+/** 刪除：內建紀錄（b- 開頭）沒辦法真的刪，存一筆「藏起來」蓋過去 */
+export async function deleteChangelog(id) {
+  if (id.startsWith('b-')) await setDoc(doc(db, 'changelog', id), { date: '2000-01-01', title: '', items: [], hidden: true, at: Date.now() });
+  else await deleteDoc(doc(db, 'changelog', id));
 }
 
 export async function createPlan(plan, images) {

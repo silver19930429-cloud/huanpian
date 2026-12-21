@@ -3,6 +3,7 @@
 import { lowestFreeNumber, signupState, cardId, canCancel, renameStyles, planCategory } from '../logic/slots.js';
 import { buildNotice } from '../logic/notice.js';
 import { checkFeedback, checkNews, feedbackNotice, newsNotice } from '../logic/admin.js';
+import { checkChangelog } from '../logic/changelog.js';
 
 const KEY = 'hp-demo-db';
 const empty = () => ({ users: {}, session: null, profiles: {}, handles: {}, privates: {}, plans: {}, notices: {} });
@@ -135,13 +136,51 @@ export async function broadcast(news) {
   const data = checkNews(news);
   const db = load();
   const people = Object.keys(db.profiles);
-  people.forEach((uid) => addNotice(db, uid, 'news', newsNotice(data)));
+  const id = newId();
+  people.forEach((uid) => addNotice(db, uid, 'news', { ...newsNotice(data), news: id }));
   const result = { users: people.length, pushed: 0, failed: 0 };
-  (db.announcements ||= []).unshift({ id: newId(), ...data, by: me().uid, at: Date.now(), ...result });
+  (db.announcements ||= []).unshift({ id, ...data, by: me().uid, at: Date.now(), ...result });
   save(db);
   return result;
 }
+export async function editBroadcast(id, news) {
+  requireAdmin();
+  const data = checkNews(news);
+  const db = load();
+  const ann = (db.announcements || []).find((a) => a.id === id);
+  if (!ann) throw new Error('找不到這則公告');
+  const notice = newsNotice(data);
+  let updated = 0;
+  for (const list of Object.values(db.notices || {})) {
+    for (const n of list) if (n.news === id) { n.title = notice.title; n.body = notice.body; updated += 1; }
+  }
+  Object.assign(ann, data, { editedAt: Date.now() });
+  save(db);
+  return { updated };
+}
 export async function listAnnouncements() { requireAdmin(); return [...(load().announcements || [])]; }
+
+// ── 更新紀錄（大家都能看，站長才能改） ──
+export async function listChangelog() { return Object.entries(load().changelog || {}).map(([id, v]) => ({ id, ...v })); }
+export async function saveChangelog(entry, id) {
+  requireAdmin();
+  const data = checkChangelog(entry);
+  const db = load();
+  const key = id || newId();
+  db.changelog ||= {};
+  const at = !id ? Date.now() : id.startsWith('b-') ? 0 : db.changelog[id]?.at || 0; // 修改不會改變排序
+  db.changelog[key] = { ...data, at };
+  save(db);
+  return key;
+}
+export async function deleteChangelog(id) {
+  requireAdmin();
+  const db = load();
+  db.changelog ||= {};
+  if (id.startsWith('b-')) db.changelog[id] = { date: '2000-01-01', title: '', items: [], hidden: true, at: Date.now() };
+  else delete db.changelog[id];
+  save(db);
+}
 
 export async function createPlan(plan, images) {
   const u = me();

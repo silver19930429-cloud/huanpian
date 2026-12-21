@@ -329,6 +329,7 @@ a.hp-social:hover { text-decoration: underline; }
 .hp-changelog__day h2 { margin: var(--space-1) 0 var(--space-2); }
 .hp-changelog__items { margin: 0; padding-left: 1.2em; list-style: disc; display: grid; gap: var(--space-1); }
 .hp-changelog__items li { overflow-wrap: anywhere; }
+.hp-changelog-admin .hp-changelog__day { margin: var(--space-3) 0 0; padding: var(--space-3); background: var(--blush); }
 .hp-feedback-count { text-align: right; margin-top: calc(-1 * var(--space-2)); }
 .hp-feedback-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
 .hp-feedback { padding-bottom: var(--space-3); border-bottom: 1px solid var(--line); }

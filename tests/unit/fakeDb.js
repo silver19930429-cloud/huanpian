@@ -1,4 +1,4 @@
-// 測試用的假 Firestore：只做伺服器程式用到的 doc().get/create/delete、collection().get/add
+// 測試用的假 Firestore：只做伺服器程式用到的 doc().get/create/delete/update、collection().get/add
 export function fakeDb(data) {
   const store = new Map(Object.entries(data));
   let n = 0;
@@ -6,6 +6,8 @@ export function fakeDb(data) {
     get: async () => ({ exists: store.has(p), data: () => store.get(p) }),
     create: async (v) => { if (store.has(p)) throw new Error('exists'); store.set(p, v); },
     delete: async () => { store.delete(p); },
+    update: async (v) => { if (!store.has(p)) throw new Error('missing'); store.set(p, { ...store.get(p), ...v }); },
+    id: p.split('/').pop(),
   });
   const children = (prefix) => [...store].filter(([k]) => k.startsWith(prefix + '/') && !k.slice(prefix.length + 1).includes('/'));
   return {
