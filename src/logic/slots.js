@@ -244,3 +244,25 @@ export function planCategory(plan) {
 export function filterByCategory(plans, cat) {
   return CATEGORIES.includes(cat) ? plans.filter((p) => planCategory(p) === cat) : plans;
 }
+
+/**
+ * 「我的計畫」卡片上的待辦摘要。
+ * - toSend：還沒寄的張數；overdue：其中已過期限的張數（dueOf(cardId) 回傳期限 yyyy-mm-dd）
+ * - toConfirm：對方已寄出、等我按「收到了」的張數
+ * - waiting：對方還沒寄的張數
+ * - done：整個計畫每張都收到了；empty：還沒有人報名
+ * - hasTodo：有要我動手的事（要寄或要按收到）
+ */
+export function myTodo(plan, entries, cards, uid, { dueOf = () => plan.sendBy, today = '' } = {}) {
+  const m = myCards(plan, entries, cards, uid);
+  const toSend = m.toSend.length;
+  const overdue = today ? m.toSend.filter((c) => today > dueOf(c.id)).length : 0;
+  const toConfirm = m.toReceive.filter((c) => c.status === 'sent').length;
+  return {
+    toSend, overdue, toConfirm,
+    waiting: m.toReceive.length - toConfirm,
+    done: planDone(entries, cards),
+    empty: !entries.length,
+    hasTodo: toSend + toConfirm > 0,
+  };
+}

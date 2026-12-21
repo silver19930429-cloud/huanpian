@@ -300,7 +300,14 @@ test('寄出／收到回報', async ({ page }) => {
 
   // 主揪：全選兩張一起回報寄出，附一張照片
   await switchTo('host@example.com');
+  // 我的計畫：卡片上直接寫要寄幾張
+  await page.getByRole('link', { name: '我的計畫' }).click();
+  await expect(page.locator('.hp-plan-card', { hasText: '寄收測試' }).locator('.hp-plan-card__status')).toHaveText('你還有 2 張要寄');
+  await shot(page, '01d-mine-todo');
   await page.goto(planUrl);
+  // 有待辦時「我的收寄」排在款式圖上面
+  const mineFirst = () => page.locator('.hp-mycards').evaluate((el) => !!(el.compareDocumentPosition(document.querySelector('.hp-gallery')) & Node.DOCUMENT_POSITION_FOLLOWING));
+  expect(await mineFirst()).toBe(true);
   await expect(page.getByRole('heading', { name: '我要寄的（2 張待寄）' })).toBeVisible();
   await page.getByLabel('全選').check();
   await expect(page.getByRole('button', { name: '回報寄出（2 張）' })).toBeDisabled(); // 還沒選照片
@@ -329,6 +336,9 @@ test('寄出／收到回報', async ({ page }) => {
   // amy：通知頁看到「主揪寄出了」（兩張分別回報，所以有兩則），點進計畫
   await switchTo('amy@example.com');
   await expect(page.locator('.hp-nav__notices .hp-dot')).toBeVisible();
+  await page.getByRole('link', { name: '我的計畫' }).click();
+  await expect(page.locator('.hp-plan-card', { hasText: '寄收測試' }).locator('.hp-plan-card__status'))
+    .toHaveText(/你還有 1 張要寄.*1 張對方已寄出，收到記得按/);
   await page.getByRole('link', { name: '通知' }).click();
   await expect(page.getByRole('heading', { name: '通知' })).toBeVisible();
   await expect(page.locator('.hp-notice--new')).toHaveCount(1);
