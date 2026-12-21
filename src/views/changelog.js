@@ -6,7 +6,6 @@ const fmtDay = (d) => d.replaceAll('-', '.');
 
 export function renderChangelog(main) {
   main.append(h('span', { class: 'hp-eyebrow' }, '· Updates ·'), h('h1', {}, '更新紀錄'));
-  main.append(h('p', { class: 'hp-muted' }, '幻片最近改了哪些地方，新的在最上面。'));
   if (!CHANGELOG.length) {
     main.append(h('div', { class: 'hp-card' }, h('p', { class: 'hp-empty' }, '還沒有更新紀錄。')));
     return;
