@@ -1,7 +1,7 @@
 import { h } from '../ui.js';
 import { CATEGORIES, CATEGORY_LABEL, planCategory } from '../logic/slots.js';
 
-/** 類別標籤：明信片（珊瑚）、卡片（綠）、信件（金色郵票框），字一律用 ink */
+/** 類別標籤：明信片（珊瑚）、卡片（綠）、信件（金），字一律用 ink */
 export function categoryTag(plan) {
   const c = planCategory(plan);
   return h('span', { class: `hp-cat hp-cat--${c}` }, CATEGORY_LABEL[c]);

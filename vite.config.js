@@ -22,8 +22,19 @@ const devApi = {
   },
 };
 
+/** 每次打包的版本代號：寫進程式（__HP_BUILD__）也產生 version.json，讓開著舊版的人知道要更新（src/update.js） */
+const BUILD_ID = process.env.VERCEL_GIT_COMMIT_SHA || String(Date.now());
+const versionFile = {
+  name: 'hp-version',
+  apply: 'build',
+  generateBundle() {
+    this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: BUILD_ID }) });
+  },
+};
+
 export default defineConfig(({ mode }) => ({
-  plugins: [devApi],
+  plugins: [devApi, versionFile],
+  define: { __HP_BUILD__: JSON.stringify(BUILD_ID) },
   build: { target: 'es2022', chunkSizeWarningLimit: 700 },
   // 預覽版（npm run build:preview）：相對路徑、字體改從 Google Fonts 載入，固定展示模式
   ...(mode === 'preview' && {
