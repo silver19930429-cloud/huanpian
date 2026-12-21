@@ -1,8 +1,8 @@
 import { h, field, toast, fmtDate, askConfirm, todayStr } from '../ui.js';
 import {
-  remainingByStyle, signupState, planCategory, CATEGORY_NOUN, CATEGORY_EN, buildOverview, canCancel, cardId, planDone, albumItems, isPublicPlan, isBlind,
+  remainingByStyle, signupState, myTodo, planCategory, CATEGORY_NOUN, CATEGORY_EN, buildOverview, canCancel, cardId, planDone, albumItems, isPublicPlan, isBlind,
 } from '../logic/slots.js';
-import { displayStatus, DISPLAY_LABEL } from '../logic/deadlines.js';
+import { displayStatus, DISPLAY_LABEL, dueDate } from '../logic/deadlines.js';
 import { myCardsPanel, photoButton } from './cards.js';
 import { notify } from '../notify.js';
 import { pttPostText, pttReportText } from '../logic/pttText.js';
@@ -33,7 +33,7 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
   const planUrl = `${location.origin}${location.pathname}#/p/${id}`;
 
   // ── 標題
-  main.append(h('section', { class: 'hp-plan-head' },
+  const head = h('section', { class: 'hp-plan-head' },
     h('span', { class: 'hp-eyebrow' }, `· ${CATEGORY_EN[planCategory(plan)]} swap ·`),
     h('span', { class: `hp-badge hp-badge--${state}` }, STATE_LABEL[state]),
     categoryTag(plan),
@@ -43,10 +43,10 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
     h('p', { class: 'hp-muted' },
       plan.signupCloseDate ? `報名到 ${fmtDate(plan.signupCloseDate)}` : '額滿為止', ' · ',
       `${fmtDate(plan.sendBy)} 前寄出`),
-  ));
+  );
 
   // ── 款式
-  main.append(h('section', { class: 'hp-gallery' },
+  const gallery = h('section', { class: 'hp-gallery' },
     plan.styles.map((s) => h('figure', { class: 'hp-postcard' },
       images[s.code] ? h('img', { src: images[s.code], alt: `${s.code} 款${CATEGORY_NOUN[planCategory(plan)]}`, loading: 'lazy' })
         : isBlind(plan) ? blindPostcard() : h('div', { class: 'hp-postcard__ph' }),
@@ -55,15 +55,24 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
         h('span', { class: 'hp-remain' }, `剩 ${remain[s.code]} / ${s.quantity} 張`),
       ),
     )),
-  ));
+  );
 
   // ── 規則（主揪可以直接在這裡改）
-  main.append(rulesCard(ctx, plan, isHost));
+  const rules = rulesCard(ctx, plan, isHost);
 
   // ── 動作區
   const action = h('section', { class: 'hp-card hp-action' });
-  main.append(action);
   const today = todayStr();
+  const inPlan = isHost || !!myEntry;
+  // 有要寄、要按收到的片時，「我的收寄」排到最上面（片友的編號和主揪地址留在它上面）
+  const busy = inPlan && myTodo(plan, entries, cards, uid, { dueOf: (cid) => dueDate(plan, delays, cid), today }).hasTodo;
+  const mine = inPlan ? myCardsPanel(ctx, plan, entries, cards, delays, { recv: (params.get('recv') || '').split(',').filter(Boolean) }) : null;
+  const album = inPlan ? albumLink(id, plan, entries, cards) : null;
+  const order = busy
+    ? (isHost ? [head, mine, action, gallery, rules] : [head, action, mine, gallery, rules])
+    : [head, gallery, rules, action, mine];
+  main.append(...order.filter(Boolean), ...(album ? [album] : []));
+
   const report = pttReportText(plan, buildOverview(entries, cards),
     (slot, dir, card) => displayStatus(plan, card, delays, cardId(slot, dir), today), today, planUrl);
   if (isHost) await hostTools(action, ctx, plan, planUrl, report);
@@ -76,20 +85,17 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
     );
   } else await signupForm(action, ctx, plan, remain);
 
-  // ── 我的收寄（主揪與已報名的片友）
-  if (isHost || myEntry) main.append(myCardsPanel(ctx, plan, entries, cards, delays, { recv: (params.get('recv') || '').split(',').filter(Boolean) }));
-
-  // ── 收片相簿入口（參加者）
-  if (isHost || myEntry) {
-    const n = albumItems(entries, cards, plan).length;
-    main.append(h('a', { class: 'hp-card hp-album-link', href: `#/p/${id}/album` },
-      h('strong', {}, '收片相簿'),
-      h('span', { class: 'hp-muted' }, n ? `${n} 張收到的片和留言` : '還沒有人回報收到，收到後照片會出現在這裡'),
-      h('span', { 'aria-hidden': 'true' }, '→')));
-  }
-
   // ── 總表
   main.append(overviewTable(ctx, plan, entries, cards, delays, isHost || !!myEntry, isHost, profiles));
+}
+
+/** 收片相簿入口（參加者） */
+function albumLink(id, plan, entries, cards) {
+  const n = albumItems(entries, cards, plan).length;
+  return h('a', { class: 'hp-card hp-album-link', href: `#/p/${id}/album` },
+    h('strong', {}, '收片相簿'),
+    h('span', { class: 'hp-muted' }, n ? `${n} 張收到的片和留言` : '還沒有人回報收到，收到後照片會出現在這裡'),
+    h('span', { 'aria-hidden': 'true' }, '→'));
 }
 
 function rulesCard(ctx, plan, isHost) {

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   styleCode, parseSlotId, remainingByStyle, totalRemaining, lowestFreeNumber,
-  signupState, validateHandle, compareSlotIds, buildOverview, planCategory, filterByCategory,
+  signupState, validateHandle, compareSlotIds, buildOverview, planCategory, filterByCategory, myTodo,
 } from '../../src/logic/slots.js';
 import { pttPostText } from '../../src/logic/pttText.js';
 
@@ -282,5 +282,29 @@ describe('計畫類別', () => {
     expect(socialShareText(plan, 'u')).toContain('【卡片交換】換卡');
     expect(pttPostText(plan, 'u')).toContain('類別：卡片交換');
     expect(socialShareText({ ...plan, category: undefined }, 'u')).toContain('【明信片交換】');
+  });
+});
+
+describe('我的計畫待辦摘要', () => {
+  const plan = { hostUid: 'h', hostHandle: 'host', sendBy: '2026-12-28', styles };
+  const entries = [{ uid: 'a', handle: 'amy', picks: ['A1', 'A2'] }, { uid: 'b', handle: 'bob', picks: ['B1'] }];
+  it('還沒有人報名', () => {
+    const t = myTodo(plan, [], {}, 'h');
+    expect(t).toMatchObject({ empty: true, hasTodo: false, toSend: 0 });
+  });
+  it('主揪：要寄每個編號、對方寄出的等我按收到', () => {
+    const cards = { 'A1-m2h': { status: 'sent' }, 'A1-h2m': { status: 'received' } };
+    const t = myTodo(plan, entries, cards, 'h');
+    expect(t).toMatchObject({ toSend: 2, toConfirm: 1, waiting: 2, hasTodo: true, done: false });
+  });
+  it('片友只算自己的；逾期看期限', () => {
+    const t = myTodo(plan, entries, {}, 'b', { today: '2026-12-29' });
+    expect(t).toMatchObject({ toSend: 1, overdue: 1, toConfirm: 0, waiting: 1 });
+    const t2 = myTodo(plan, entries, {}, 'b', { today: '2026-12-29', dueOf: () => '2027-01-11' });
+    expect(t2.overdue).toBe(0);
+  });
+  it('全部收到就是完成、沒有待辦', () => {
+    const cards = Object.fromEntries(['A1', 'A2', 'B1'].flatMap((s) => ['h2m', 'm2h'].map((d) => [`${s}-${d}`, { status: 'received' }])));
+    expect(myTodo(plan, entries, cards, 'a')).toMatchObject({ done: true, hasTodo: false });
   });
 });
