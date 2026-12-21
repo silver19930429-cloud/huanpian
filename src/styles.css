@@ -102,6 +102,16 @@ input, textarea, select, button { font: inherit; color: inherit; }
 .hp-btn--block { width: 100%; }
 .hp-linkbtn { background: none; border: 0; padding: var(--space-2) 0; color: var(--leaf); cursor: pointer; text-decoration: underline; }
 .hp-linkbtn--danger { color: var(--coral-ink); }
+.hp-btn--danger-line { color: var(--coral-ink); border-color: var(--coral-ink); background: var(--paper); }
+/* 「更多」選單：少用、會刪東西的動作收在這裡，放在一排的最右邊 */
+.hp-overview__actions { justify-content: space-between; }
+.hp-more { position: relative; }
+.hp-more > summary { list-style: none; }
+.hp-more > summary::-webkit-details-marker { display: none; }
+.hp-more > summary::after { content: '▾'; font-size: .75rem; color: var(--ink-muted); }
+.hp-more[open] > summary { border-color: var(--ink-muted); }
+.hp-more__menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; padding: var(--space-2); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow-card); white-space: nowrap; }
+.hp-cancel { margin-top: var(--space-2); }
 
 /* 表單 */
 .hp-form { display: grid; gap: var(--space-3); }
@@ -268,12 +278,12 @@ a.hp-social:hover { text-decoration: underline; }
 .hp-donelist__form { flex-basis: 100%; }
 .hp-donelist__form:empty { display: none; }
 .hp-donelist li.hp-donelist__focus { border-color: var(--leaf); background: var(--sage-soft); }
-.hp-btn--small { min-height: 36px; padding: 4px 14px; font-size: .9rem; }
+.hp-btn--small { min-height: 40px; padding: 4px 14px; font-size: .9rem; }
 .hp-photo-pick__preview img, .hp-photo { display: block; max-width: 100%; max-height: 240px; border-radius: var(--radius-paper); border: 1px solid var(--line); margin-top: var(--space-2); }
 .hp-photo-slot { flex-basis: 100%; }
 .hp-photo-slot:has(> .hp-linkbtn) { flex-basis: auto; }
 .hp-cell-extra { display: grid; gap: 2px; margin-top: 4px; }
-.hp-cell-extra .hp-linkbtn { padding: 0; font-size: .8rem; text-align: left; }
+.hp-cell-extra .hp-linkbtn { padding: 6px 0; font-size: .85rem; text-align: left; }
 .hp-cell-msg { margin: 0; font-size: .8rem; color: var(--ink-muted); overflow-wrap: anywhere; }
 
 /* 第 5 階：收片相簿 */
