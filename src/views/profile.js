@@ -1,6 +1,6 @@
 import { NOTIFY_TYPES, MAIL_TYPES, wantsPush, wantsMail } from '../logic/notice.js';
 import { pushState, enablePush, disablePush } from '../push.js';
-import { h, field, toast } from '../ui.js';
+import { h, field, toast, askConfirm } from '../ui.js';
 import { validateHandle } from '../logic/slots.js';
 import { socialsEditor, socialChips } from './socials.js';
 
@@ -62,6 +62,7 @@ export async function renderProfile(main, ctx, params) {
   }
 
   // 2. 預設收件資料
+  const unsaved = unsavedTracker();
   const addr = addressInputs(priv.address);
   const raincoat = h('input', { type: 'checkbox', checked: !!priv.raincoat });
   const saveBtn = h('button', { class: 'hp-btn hp-btn--primary', type: 'submit', disabled: !ctx.profile }, '儲存收件資料');
@@ -72,6 +73,7 @@ export async function renderProfile(main, ctx, params) {
       saveBtn.disabled = true;
       try {
         await ctx.store.savePrivate({ address: addr.read(), raincoat: raincoat.checked });
+        unsaved.clean(addrForm);
         toast('已儲存');
         if (next) ctx.go(next);
       } catch (e2) { toast(e2.message, 'error'); } finally { saveBtn.disabled = false; }
@@ -84,13 +86,20 @@ export async function renderProfile(main, ctx, params) {
     saveBtn,
   );
 
+  const socials = ctx.profile ? socialsEditor(ctx) : null;
+  const notify = ctx.profile ? notifyForm(ctx, priv, unsaved) : null;
+  if (socials) unsaved.track(socials, '社群帳號');
+  unsaved.track(addrForm, '收件資料');
+  if (notify) unsaved.track(notify, '通知設定');
+  unsaved.guard(main);
+
   main.append(...[
     h('span', { class: 'hp-eyebrow' }, '· Profile ·'),
     h('h1', {}, '個人資料'),
     idSection,
-    ctx.profile ? socialsEditor(ctx) : null,
+    socials,
     addrForm,
-    ctx.profile ? notifyForm(ctx, priv) : null,
+    notify,
     h('button', { class: 'hp-linkbtn', onclick: async () => { await ctx.store.signOut(); ctx.go('/'); } }, '登出'),
   ].filter(Boolean)); // 原生 append(null) 會在畫面上印出「null」
 }
@@ -105,7 +114,7 @@ const PUSH_TEXT = {
 };
 
 /** 通知設定：這台裝置的推播開關＋每一類要不要推播（站內通知一律保留） */
-function notifyForm(ctx, priv) {
+function notifyForm(ctx, priv, unsaved) {
   const status = h('p', { class: 'hp-muted hp-push-status' }, '檢查中…');
   const pushBtn = h('button', { class: 'hp-btn', type: 'button', hidden: true });
   const refresh = async () => {
@@ -133,7 +142,7 @@ function notifyForm(ctx, priv) {
     return { k, cb, el: h('label', { class: 'hp-check' }, cb, NOTIFY_TYPES[k]) };
   });
   const btn = h('button', { class: 'hp-btn hp-btn--primary', type: 'submit' }, '儲存通知設定');
-  return h('form', {
+  const form = h('form', {
     class: 'hp-card hp-form',
     onsubmit: async (e) => {
       e.preventDefault();
@@ -143,6 +152,7 @@ function notifyForm(ctx, priv) {
           notify: Object.fromEntries(boxes.map((b) => [b.k, b.cb.checked])),
           mail: Object.fromEntries(mails.map((b) => [b.k, b.cb.checked])),
         });
+        unsaved.clean(form);
         toast('已儲存');
       } catch (e2) { toast(e2.message, 'error'); } finally { btn.disabled = false; }
     },
@@ -151,13 +161,61 @@ function notifyForm(ctx, priv) {
     h('p', { class: 'hp-muted' }, '所有通知都會出現在上方的「通知」頁，重要的事也會寄 Email。開啟推播後，手機或電腦也會直接跳出通知。'),
     status,
     pushBtn,
-    h('fieldset', {}, h('legend', {}, '這些事發生時推播給我：'), boxes.map((b) => b.el)),
-    h('fieldset', { class: 'hp-mail-prefs' },
-      h('legend', {}, '這些事發生時也寄 Email 給我：'),
-      h('p', { class: 'hp-muted' }, `寄到 ${ctx.user.email}，對方看不到你的 email。${ctx.store.isDemo ? '（展示模式不會真的寄信）' : ''}`),
-      mails.map((b) => b.el)),
-    btn,
+    // 每一類的開關很長，先收起來；預設全部都開
+    h('details', { class: 'hp-details hp-notify-prefs' },
+      h('summary', {}, '選擇哪些事要推播、寄 Email 給我'),
+      h('fieldset', {}, h('legend', {}, '這些事發生時推播給我：'), boxes.map((b) => b.el)),
+      h('fieldset', { class: 'hp-mail-prefs' },
+        h('legend', {}, '這些事發生時也寄 Email 給我：'),
+        h('p', { class: 'hp-muted' }, `寄到 ${ctx.user.email}，對方看不到你的 email。${ctx.store.isDemo ? '（展示模式不會真的寄信）' : ''}`),
+        mails.map((b) => b.el)),
+      btn),
   );
+  return form;
+}
+
+/**
+ * 個人資料頁有好幾個「儲存」：改了哪一區還沒按，就在那區的儲存按鈕上面提醒；
+ * 要點連結離開時先問一下，關掉分頁時瀏覽器也會問。
+ */
+function unsavedTracker() {
+  const dirty = new Map(); // form → 區塊名稱
+  const names = new Map();
+  const hintOf = (form) => form.querySelector(':scope .hp-unsaved');
+  const mark = (form) => {
+    dirty.set(form, names.get(form));
+    hintOf(form)?.removeAttribute('hidden');
+  };
+  const api = {
+    track(form, name) {
+      names.set(form, name);
+      const btn = [...form.querySelectorAll('button[type=submit]')].pop();
+      btn?.before(h('p', { class: 'hp-unsaved', hidden: true, role: 'status' }, '還沒儲存，改完記得按下面的按鈕。'));
+      form.addEventListener('input', () => mark(form));
+      form.addEventListener('change', () => mark(form));
+    },
+    clean(form) { dirty.delete(form); hintOf(form)?.setAttribute('hidden', ''); },
+    guard(main) {
+      const onUnload = (e) => { if (dirty.size) { e.preventDefault(); e.returnValue = ''; } };
+      const onClick = async (e) => {
+        if (!main.isConnected) { off(); return; } // 已經換頁了
+        const a = e.target.closest?.('a[href^="#/"]');
+        if (!a || !dirty.size) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (await askConfirm(`${[...dirty.values()].join('、')}還沒儲存，確定要離開嗎？`, '不存了，離開')) {
+          dirty.clear();
+          off();
+          location.hash = a.getAttribute('href');
+        }
+      };
+      const off = () => { document.removeEventListener('click', onClick, true); window.removeEventListener('beforeunload', onUnload); };
+      document.addEventListener('click', onClick, true);
+      window.addEventListener('beforeunload', onUnload);
+      window.addEventListener('hashchange', () => { if (!main.isConnected || !dirty.size) off(); }, { once: true });
+    },
+  };
+  return api;
 }
 
 /** 需要 ID 和地址才能做的事，先檢查；缺的話帶去個人資料頁 */

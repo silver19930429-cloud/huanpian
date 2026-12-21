@@ -79,6 +79,30 @@ input, textarea, select, button { font: inherit; color: inherit; }
 @media (max-width: 420px) { .hp-nav { gap: var(--space-1) var(--space-3); } .hp-nav a { font-size: .9rem; } }
 .hp-nav a { color: var(--ink); text-decoration: none; font-size: .95rem; white-space: nowrap; }
 .hp-nav__me { max-width: 9em; overflow-wrap: anywhere; font-weight: 700; color: var(--leaf) !important; }
+.hp-nav__tab { position: relative; }
+.hp-nav__ic { display: none; }
+.hp-nav a[aria-current="page"] { color: var(--leaf); font-weight: 700; }
+/* 手機：登入後的選單改成畫面底部的分頁列，每格有圖示、夠大好按 */
+@media (max-width: 600px) {
+  .hp-nav--tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 0;
+    padding: 0 0 env(safe-area-inset-bottom, 0px); background: var(--paper); border-top: 1px solid var(--line);
+  }
+  .hp-nav--tabs a.hp-nav__tab {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    min-height: 56px; padding: var(--space-1) 2px; font-size: .72rem; color: var(--ink-muted); min-width: 0;
+  }
+  .hp-nav--tabs a.hp-nav__tab[aria-current="page"] { color: var(--leaf); }
+  .hp-nav--tabs .hp-nav__ic { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .hp-nav--tabs .hp-nav__label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hp-nav--tabs .hp-nav__me { max-width: none; font-weight: 400; color: var(--ink-muted) !important; }
+  .hp-nav--tabs .hp-nav__me[aria-current="page"] { color: var(--leaf) !important; }
+  .hp-nav--tabs .hp-dot { top: 6px; right: calc(50% - 16px); }
+  #app:has(.hp-nav--tabs) { padding-bottom: calc(57px + env(safe-area-inset-bottom, 0px)); }
+  body:has(.hp-nav--tabs) .hp-toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+  body:has(.hp-nav--tabs) .hp-update { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+}
 .hp-demo { background: var(--sage-soft); color: var(--ink); padding: var(--space-2) var(--space-4); font-size: .85rem; text-align: center; }
 
 /* 版面與卡片 */
@@ -102,6 +126,16 @@ input, textarea, select, button { font: inherit; color: inherit; }
 .hp-btn--block { width: 100%; }
 .hp-linkbtn { background: none; border: 0; padding: var(--space-2) 0; color: var(--leaf); cursor: pointer; text-decoration: underline; }
 .hp-linkbtn--danger { color: var(--coral-ink); }
+.hp-btn--danger-line { color: var(--coral-ink); border-color: var(--coral-ink); background: var(--paper); }
+/* 「更多」選單：少用、會刪東西的動作收在這裡，放在一排的最右邊 */
+.hp-overview__actions { justify-content: space-between; }
+.hp-more { position: relative; }
+.hp-more > summary { list-style: none; }
+.hp-more > summary::-webkit-details-marker { display: none; }
+.hp-more > summary::after { content: '▾'; font-size: .75rem; color: var(--ink-muted); }
+.hp-more[open] > summary { border-color: var(--ink-muted); }
+.hp-more__menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; padding: var(--space-2); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow-card); white-space: nowrap; }
+.hp-cancel { margin-top: var(--space-2); }
 
 /* 表單 */
 .hp-form { display: grid; gap: var(--space-3); }
@@ -124,6 +158,13 @@ fieldset { border: 0; padding: 0; margin: 0; }
 legend { font-weight: 700; margin-bottom: var(--space-1); }
 .hp-details summary { cursor: pointer; color: var(--ink-muted); font-size: .9rem; overflow-wrap: anywhere; }
 .hp-details[open] { display: grid; gap: var(--space-3); }
+.hp-unsaved { margin: 0; color: var(--coral-ink); font-size: .9rem; font-weight: 700; }
+.hp-notify-prefs > summary { min-height: 44px; display: flex; align-items: center; color: var(--leaf); font-weight: 700; font-size: .95rem; }
+.hp-more-settings > summary { display: grid; gap: 2px; min-height: 44px; padding-left: 1.4em; position: relative; cursor: pointer; list-style: none; }
+.hp-more-settings > summary::-webkit-details-marker { display: none; }
+.hp-more-settings > summary::before { content: '＋'; position: absolute; left: 0; top: 0; color: var(--leaf); font-weight: 700; }
+.hp-more-settings[open] > summary::before { content: '－'; }
+.hp-more-settings[open] > summary { margin-bottom: var(--space-3); }
 .hp-divider { text-align: center; color: var(--ink-muted); margin: var(--space-4) 0; font-size: .85rem; }
 .hp-inline { display: flex; align-items: center; gap: var(--space-2); }
 .hp-inline input { width: 5em !important; }
@@ -167,6 +208,9 @@ legend { font-weight: 700; margin-bottom: var(--space-1); }
 }
 .hp-plan-card--host { border-left-color: var(--peach); }
 .hp-plan-card strong { font: 600 1.15rem/1.3 var(--font-display); overflow-wrap: anywhere; }
+.hp-plan-card__status { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin-top: var(--space-1); font-size: .9rem; }
+.hp-plan-card__todo { color: var(--leaf); font-weight: 700; }
+.hp-plan-card__todo--late { color: var(--coral-ink); }
 
 /* 建立計畫：款式 */
 .hp-styles { display: grid; gap: var(--space-3); margin-bottom: var(--space-3); }
@@ -268,12 +312,12 @@ a.hp-social:hover { text-decoration: underline; }
 .hp-donelist__form { flex-basis: 100%; }
 .hp-donelist__form:empty { display: none; }
 .hp-donelist li.hp-donelist__focus { border-color: var(--leaf); background: var(--sage-soft); }
-.hp-btn--small { min-height: 36px; padding: 4px 14px; font-size: .9rem; }
+.hp-btn--small { min-height: 40px; padding: 4px 14px; font-size: .9rem; }
 .hp-photo-pick__preview img, .hp-photo { display: block; max-width: 100%; max-height: 240px; border-radius: var(--radius-paper); border: 1px solid var(--line); margin-top: var(--space-2); }
 .hp-photo-slot { flex-basis: 100%; }
 .hp-photo-slot:has(> .hp-linkbtn) { flex-basis: auto; }
 .hp-cell-extra { display: grid; gap: 2px; margin-top: 4px; }
-.hp-cell-extra .hp-linkbtn { padding: 0; font-size: .8rem; text-align: left; }
+.hp-cell-extra .hp-linkbtn { padding: 6px 0; font-size: .85rem; text-align: left; }
 .hp-cell-msg { margin: 0; font-size: .8rem; color: var(--ink-muted); overflow-wrap: anywhere; }
 
 /* 第 5 階：收片相簿 */
@@ -311,7 +355,11 @@ a.hp-social:hover { text-decoration: underline; }
 .hp-dot { position: absolute; top: -2px; right: -9px; width: 8px; height: 8px; border-radius: 50%; background: var(--coral-ink); }
 [hidden] { display: none !important; } /* 有 display 的元件（按鈕、紅點）也要能藏起來 */
 .hp-notices { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
-.hp-notice a { display: grid; gap: 4px; padding: var(--space-3); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-card); color: var(--ink); text-decoration: none; }
+.hp-notice a { display: grid; gap: 4px; padding: var(--space-3) var(--space-5) var(--space-3) var(--space-3); position: relative; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-card); color: var(--ink); text-decoration: none; }
+.hp-notice__go { position: absolute; right: var(--space-3); top: 50%; transform: translateY(-50%); font-size: 1.5rem; line-height: 1; color: var(--ink-muted); }
+.hp-legend { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0 0 var(--space-3); }
+.hp-legend .hp-status { font-size: .75rem; }
+.hp-a2h-quiet { border: 0; background: none; color: var(--leaf); text-decoration: underline; padding: 0; }
 .hp-notice--new a { border-left: 4px solid var(--leaf); }
 .hp-notice__title { font-weight: 700; }
 .hp-notice__body { white-space: pre-line; line-height: 1.7; overflow-wrap: anywhere; }
