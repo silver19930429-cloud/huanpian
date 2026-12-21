@@ -559,3 +559,67 @@ test('公開計畫頁：公開中、進行中（灰色跑馬燈）、已完成�
   await shot(page, '19c-explore-sections');
   expect(errors).toEqual([]);
 });
+
+test('計畫類別：開團選明信片／卡片／信件，公開計畫可以篩選，各處都有類別色標', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?demo=1#/login?next=%2Fnew');
+  await loginAs(page, 'host@example.com');
+  await setup(page, 'hostie', '台北市中正區主揪路 1 號');
+  await page.getByRole('link', { name: '開新計畫' }).click();
+  // 預設明信片；選卡片後，表單用語跟著換
+  await expect(page.getByLabel('明信片', { exact: true })).toBeChecked();
+  await page.getByLabel('卡片', { exact: true }).check();
+  await expect(page.getByRole('heading', { name: '你提供的卡片' })).toBeVisible();
+  await expect(page.getByText('選卡片圖')).toBeVisible();
+  await page.getByLabel('計畫名稱').fill('聖誕卡片交換');
+  await page.locator('input[type=file]').setInputFiles(IMG);
+  await expect(page.locator('.hp-style__img img')).toBeVisible();
+  await page.getByLabel('數量').fill('3');
+  await shot(page, '04d-new-plan-category');
+  await page.getByRole('button', { name: '建立計畫' }).click();
+  await expect(page.getByRole('heading', { name: '聖誕卡片交換' })).toBeVisible();
+  await expect(page.locator('.hp-plan-head .hp-cat--card')).toHaveText('卡片');
+  await expect(page.locator('.hp-ptt')).toHaveValue(/【卡片交換】/);
+  await shot(page, '05c-plan-category');
+
+  // 主揪可以在「編輯計畫內容」改類別
+  await page.getByRole('button', { name: '編輯計畫內容' }).click();
+  await page.getByLabel('信件', { exact: true }).check();
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.locator('.hp-plan-head .hp-cat--letter')).toHaveText('信件');
+
+  // 再開一個明信片的；我的計畫兩張都有色標
+  await page.getByRole('link', { name: '開新計畫' }).click();
+  await page.getByLabel('計畫名稱').fill('風景明信片');
+  await page.locator('input[type=file]').setInputFiles(IMG);
+  await expect(page.locator('.hp-style__img img')).toBeVisible();
+  await page.getByRole('button', { name: '建立計畫' }).click();
+  await expect(page.locator('.hp-plan-head .hp-cat--postcard')).toHaveText('明信片');
+  await page.getByRole('link', { name: '我的計畫' }).click();
+  await expect(page.locator('.hp-plan-card .hp-cat')).toHaveText(['明信片', '信件']);
+  await shot(page, '01c-mine-category');
+
+  // 公開計畫：全部／明信片／卡片／信件交換
+  await page.locator('.hp-nav').getByRole('link', { name: '公開計畫' }).click();
+  const filter = page.locator('.hp-cat-filter');
+  await expect(filter.getByRole('button')).toHaveText(['全部2', '明信片1', '卡片0', '信件1']);
+  await expect(page.locator('.hp-plan-card')).toHaveCount(2);
+  await shot(page, '19d-explore-all');
+  await filter.getByRole('button', { name: /^信件/ }).click();
+  await expect(page.locator('.hp-plan-card')).toHaveCount(1);
+  await expect(page.locator('.hp-plan-card')).toContainText('聖誕卡片交換');
+  await expect(page).toHaveURL(/cat=letter/);
+  await shot(page, '19d-explore-filter');
+  await filter.getByRole('button', { name: /^卡片/ }).click();
+  await expect(page.getByText('現在沒有公開中的卡片計畫。')).toBeVisible();
+  // 重新整理後還記得篩選
+  await page.reload();
+  await expect(filter.getByRole('button', { name: /^卡片/ })).toHaveAttribute('aria-pressed', 'true');
+  await filter.getByRole('button', { name: /^全部/ }).click();
+  await expect(page.locator('.hp-plan-card')).toHaveCount(2);
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  expect(errors).toEqual([]);
+});

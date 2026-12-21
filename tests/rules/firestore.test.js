@@ -216,6 +216,15 @@ describe('計畫', () => {
     await assertFails(setDoc(doc(db, 'plans', 'pz'), { ...base, kind: 'weird' }));
     await assertFails(updateDoc(doc(db, 'plans', 'pb'), { kind: 'styles' }));
   });
+  it('類別：只能是明信片、卡片、信件；主揪可以改，片友不行', async () => {
+    const db = verified('amy');
+    const base = { title: 'x', hostUid: 'amy', hostHandle: 'amy', closed: false, visibility: 'public', styles: [{ code: 'A', quantity: 3 }] };
+    await assertSucceeds(setDoc(doc(db, 'plans', 'pc'), { ...base, category: 'card' }));
+    await assertFails(setDoc(doc(db, 'plans', 'pc2'), { ...base, category: 'sticker' }));
+    await assertSucceeds(updateDoc(doc(db, 'plans', 'pc'), { category: 'letter' }));
+    await assertFails(updateDoc(doc(db, 'plans', 'pc'), { category: 'sticker' }));
+    await assertFails(updateDoc(doc(verified('bob'), 'plans', 'pc'), { category: 'postcard' }));
+  });
   it('不能用別人的身分開計畫', async () => {
     await assertFails(setDoc(doc(verified('amy'), 'plans', 'p3'), { title: 'x', hostUid: 'bob', hostHandle: 'bob', closed: false, visibility: 'public', styles: [{ code: 'A', quantity: 1 }] }));
   });

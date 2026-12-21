@@ -103,6 +103,8 @@ service cloud.firestore {
         && request.resource.data.visibility in ['public', 'private']
         // 交換方式：指定款式或盲片（盲片不用放圖）
         && (!('kind' in request.resource.data) || request.resource.data.kind in ['styles', 'blind'])
+        // 類別：明信片、卡片、信件交換（舊計畫沒有這欄＝明信片）
+        && (!('category' in request.resource.data) || request.resource.data.category in ['postcard', 'card', 'letter'])
         && request.resource.data.styles is list
         && request.resource.data.styles.size() >= 1 && request.resource.data.styles.size() <= 6
         && request.resource.data.hostHandle == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.handle;
@@ -119,11 +121,12 @@ service cloud.firestore {
           && sameStyle(a, b, 3) && sameStyle(a, b, 4) && sameStyle(a, b, 5);
       }
       function okText(d, k, max) { return !(k in d) || (d[k] is string && d[k].size() <= max); }
-      // 主揪可以改：開放/截止、公開/私人、名稱、說明、想收到、婉拒、款式名稱；不能改數量、日期和主揪
+      // 主揪可以改：開放/截止、公開/私人、類別、名稱、說明、想收到、婉拒、款式名稱；不能改數量、日期和主揪
       allow update: if isHost()
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['closed', 'visibility', 'title', 'description', 'accepts', 'rejects', 'styles'])
+          .hasOnly(['closed', 'visibility', 'category', 'title', 'description', 'accepts', 'rejects', 'styles'])
         && (!('visibility' in request.resource.data) || request.resource.data.visibility in ['public', 'private'])
+        && (!('category' in request.resource.data) || request.resource.data.category in ['postcard', 'card', 'letter'])
         && request.resource.data.title is string
         && request.resource.data.title.size() >= 1 && request.resource.data.title.size() <= 60
         && okText(request.resource.data, 'description', 2000)

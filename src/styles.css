@@ -398,3 +398,45 @@ h1, h2, strong, .hp-id, .hp-logo, .hp-style__code, .hp-steps li::before, .hp-sea
   .hp-marquee__track { animation: none; }
   .hp-marquee__track .hp-mini[aria-hidden="true"] { display: none; }
 }
+
+/* 計畫類別：明信片（珊瑚點＋桃色底）、卡片（綠點＋淡綠底）、信件（金點＋郵票虛線框）。字一律 ink */
+.hp-cat {
+  display: inline-flex; align-items: center; gap: 6px; padding: 1px 10px 1px 8px; border-radius: var(--radius-oval);
+  font-size: .78rem; line-height: 1.6; color: var(--ink); border: 1px solid transparent; white-space: nowrap;
+}
+.hp-cat::before { content: ""; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--hp-cat-dot); }
+.hp-cat--postcard { --hp-cat-dot: var(--coral); background: var(--peach); }
+.hp-cat--card { --hp-cat-dot: var(--leaf); background: var(--sage-soft); }
+.hp-cat--letter { --hp-cat-dot: var(--gold); background: var(--paper); border: 1px dashed var(--gold); }
+.hp-plan-card__tags { display: flex; gap: var(--space-1); flex-wrap: wrap; align-items: center; }
+.hp-plan-head .hp-cat { vertical-align: middle; margin-left: var(--space-1); }
+.hp-mini__tags { display: flex; gap: var(--space-1); }
+
+/* 開新計畫：選類別（三個色塊） */
+.hp-cat-pick__row { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
+.hp-cat-pick__opt {
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: var(--space-2);
+  border-radius: var(--radius-card); font-size: .9rem; color: var(--ink); cursor: pointer; text-align: center;
+  border: 2px solid transparent;
+}
+.hp-cat-pick__opt::before { display: none; }
+.hp-cat-pick__opt.hp-cat--letter { border: 2px dashed var(--gold); }
+.hp-cat-pick__opt input { width: 18px; height: 18px; margin: 0; accent-color: var(--leaf); flex: none; }
+.hp-cat-pick__opt:has(input:checked) { border-color: var(--ink); border-style: solid; font-weight: 700; }
+
+/* 公開計畫：類別篩選 */
+.hp-cat-filter { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: var(--space-3) 0 var(--space-4); }
+.hp-cat-filter__btn {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 4px 11px;
+  border-radius: var(--radius-oval); border: 2px solid var(--line); background: var(--paper); color: var(--ink); cursor: pointer; font-size: .9rem;
+}
+.hp-cat-filter__btn.hp-cat--letter { border: 2px dashed var(--gold); }
+.hp-cat-filter__btn::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--hp-cat-dot, transparent); }
+.hp-cat-filter__btn--all::before { display: none; }
+.hp-cat-filter__btn[aria-pressed="true"] { border-color: var(--ink); border-style: solid; font-weight: 700; }
+.hp-cat-filter__btn--all[aria-pressed="true"] { background: var(--leaf); border-color: var(--leaf); color: var(--paper); }
+.hp-cat-filter__n { font-size: .75rem; color: var(--ink-muted); font-variant-numeric: lining-nums; }
+.hp-cat-filter__btn--all[aria-pressed="true"] .hp-cat-filter__n { color: var(--paper); }
+.hp-cat-filter__btn.hp-cat--postcard[aria-pressed="true"] { background: var(--peach); }
+.hp-cat-filter__btn.hp-cat--card[aria-pressed="true"] { background: var(--sage-soft); }
+.hp-cat-filter__btn.hp-cat--letter[aria-pressed="true"] { background: var(--paper); border: 2px solid var(--gold); }

@@ -1,5 +1,8 @@
 import { h, fmtDate } from '../ui.js';
-import { openPublicPlans, closedPublicPlans, signupState, isBlind, isPublicPlan } from '../logic/slots.js';
+import {
+  openPublicPlans, closedPublicPlans, signupState, isBlind, isPublicPlan, filterByCategory, planCategory, CATEGORIES, CATEGORY_NOUN, CATEGORY_LABEL,
+} from '../logic/slots.js';
+import { categoryTag, categoryFilter } from './category.js';
 
 /** 進行中超過這個數量就改成跑馬燈 */
 const MARQUEE_MIN = 3;
@@ -10,7 +13,7 @@ const MARQUEE_MIN = 3;
  * 進行中：報名已滿或截止，灰色、不能點，只看預覽圖。
  * 已完成：全部收到了，蓋完成日期郵戳，同樣不能點。
  */
-export async function renderExplore(main, ctx) {
+export async function renderExplore(main, ctx, params = new URLSearchParams()) {
   const plans = await ctx.store.listPublic();
   const slots = await Promise.all(plans.map((p) => ctx.store.listSlots(p.id)));
   const slotsByPlan = Object.fromEntries(plans.map((p, i) => [p.id, slots[i]]));
@@ -24,9 +27,10 @@ export async function renderExplore(main, ctx) {
   const covers = Object.fromEntries(await Promise.all([...ongoing, ...done].map(async (p) =>
     [p.id, isBlind(p) || !p.styles?.[0] ? null : await ctx.store.getPlanCover(p.id, p.styles[0].code).catch(() => null)])));
   const uid = ctx.user?.uid;
+  let cat = CATEGORIES.includes(params.get('cat')) ? params.get('cat') : 'all';
 
   const card = (p) => h('a', { class: `hp-plan-card${p.hostUid === uid ? ' hp-plan-card--host' : ''}`, href: `#/p/${p.id}` },
-    p.hostUid === uid ? h('span', { class: 'hp-tag' }, '你開的') : null,
+    h('span', { class: 'hp-plan-card__tags' }, categoryTag(p), p.hostUid === uid ? h('span', { class: 'hp-tag' }, '你開的') : null),
     h('strong', {}, p.title),
     h('span', { class: 'hp-muted' }, `主揪 ${p.hostHandle} · 還剩 ${p.remaining} 張`),
     h('span', { class: 'hp-muted' },
@@ -36,18 +40,20 @@ export async function renderExplore(main, ctx) {
   // 只有預覽圖、名稱、主揪，不能點進去看收寄細節
   const pic = (p) => covers[p.id]
     ? h('img', { class: 'hp-mini__img', src: covers[p.id], alt: '', loading: 'lazy' })
-    : h('div', { class: 'hp-mini__img hp-mini__img--blank' }, isBlind(p) ? '盲片交換' : '明信片');
+    : h('div', { class: 'hp-mini__img hp-mini__img--blank' }, isBlind(p) ? '盲片交換' : CATEGORY_NOUN[planCategory(p)]);
   const mini = (p, kind, hidden) => h('div', { class: `hp-mini hp-mini--${kind}`, 'aria-hidden': hidden ? 'true' : null },
     h('div', { class: 'hp-mini__pic' }, pic(p),
       kind === 'done'
         ? h('span', { class: 'hp-postmark' }, h('small', {}, '完成'), h('b', {}, p.doneDate.slice(5).replace('-', '.')), h('small', {}, p.doneDate.slice(0, 4)))
         : h('span', { class: 'hp-mini__badge' }, p.status === 'full' ? '報名已滿' : '報名截止')),
+    h('span', { class: 'hp-mini__tags' }, categoryTag(p)),
     h('strong', {}, p.title),
     h('span', { class: 'hp-muted' }, `主揪 ${p.hostHandle}`),
   );
 
-  const ongoingBody = () => {
-    if (!ongoing.length) return h('p', { class: 'hp-empty' }, '現在沒有進行中的計畫。');
+  const catName = () => (cat === 'all' ? '' : CATEGORY_LABEL[cat]);
+  const ongoingBody = (ongoing) => {
+    if (!ongoing.length) return h('p', { class: 'hp-empty' }, `現在沒有進行中的${catName()}計畫。`);
     if (ongoing.length < MARQUEE_MIN) return h('div', { class: 'hp-mini-row' }, ongoing.map((p) => mini(p, 'ongoing')));
     // 跑馬燈：同一串放兩次，往左移一半剛好接回開頭；每張約 5 秒
     return h('div', { class: 'hp-marquee' },
@@ -55,29 +61,48 @@ export async function renderExplore(main, ctx) {
         ongoing.map((p) => mini(p, 'ongoing')), ongoing.map((p) => mini(p, 'ongoing', true))));
   };
 
+  const counts = { all: list.length + ongoing.length + done.length };
+  for (const c of CATEGORIES) counts[c] = [list, ongoing, done].reduce((n, l) => n + filterByCategory(l, c).length, 0);
+  const sections = h('div', {});
+  const filterBox = h('div', {});
+  const draw = () => {
+    const [l, o, d] = [list, ongoing, done].map((x) => filterByCategory(x, cat));
+    filterBox.replaceChildren(categoryFilter(cat, counts, (c) => {
+      cat = c;
+      const base = location.hash.split('?')[0] || '#/';
+      history.replaceState(null, '', c === 'all' ? base : `${base}?cat=${c}`);
+      draw();
+    }));
+    sections.replaceChildren(
+      h('section', { class: 'hp-card' },
+        h('h2', {}, '公開中'),
+        h('p', { class: 'hp-muted' }, '現在還能報名，點進去就能報名。'),
+        l.length
+          ? h('div', { class: 'hp-plan-list' }, l.map(card))
+          : h('p', { class: 'hp-empty' }, `現在沒有公開中的${catName()}計畫。`)),
+      h('section', { class: 'hp-card' },
+        h('h2', {}, '進行中'),
+        h('p', { class: 'hp-muted' }, '報名已滿，大家正在寄片。'),
+        ongoingBody(o)),
+      h('section', { class: 'hp-card' },
+        h('h2', {}, '已完成'),
+        h('p', { class: 'hp-muted' }, '每張片都收到了。'),
+        d.length
+          ? h('div', { class: 'hp-mini-grid' }, d.map((p) => mini(p, 'done')))
+          : h('p', { class: 'hp-empty' }, `還沒有交換完成的${catName()}計畫。`)),
+    );
+  };
+  draw();
+
   main.append(
     h('span', { class: 'hp-eyebrow' }, '· Open swaps ·'),
     h('h1', {}, '公開計畫'),
     h('p', { class: 'hp-muted' }, '主揪設成「公開」的計畫都在這裡。私人計畫不會出現，要有主揪分享的連結才看得到。'),
-    h('section', { class: 'hp-card' },
-      h('h2', {}, '公開中'),
-      h('p', { class: 'hp-muted' }, '現在還能報名，點進去就能報名。'),
-      list.length
-        ? h('div', { class: 'hp-plan-list' }, list.map(card))
-        : h('p', { class: 'hp-empty' }, '現在沒有公開中的計畫。')),
-    h('section', { class: 'hp-card' },
-      h('h2', {}, '進行中'),
-      h('p', { class: 'hp-muted' }, '報名已滿，大家正在寄片。'),
-      ongoingBody()),
-    h('section', { class: 'hp-card' },
-      h('h2', {}, '已完成'),
-      h('p', { class: 'hp-muted' }, '每張片都收到了。'),
-      done.length
-        ? h('div', { class: 'hp-mini-grid' }, done.map((p) => mini(p, 'done')))
-        : h('p', { class: 'hp-empty' }, '還沒有交換完成的計畫。')),
+    filterBox,
+    sections,
     h('section', { class: 'hp-card hp-start-card' },
       h('h2', {}, '沒有喜歡的？自己開一個吧！'),
-      h('p', { class: 'hp-muted' }, '選好明信片款式、人數和寄出期限，把連結分享到社群，大家就能來報名。'),
+      h('p', { class: 'hp-muted' }, '選好類別、款式、人數和寄出期限，把連結分享到社群，大家就能來報名。'),
       h('a', { class: 'hp-btn hp-btn--primary', href: uid ? '#/new' : '#/login?next=%2Fnew' }, uid ? '開新計畫' : '登入開新計畫')),
   );
 }

@@ -230,3 +230,17 @@ export const PLAN_KINDS = ['styles', 'blind'];
 export function isBlind(plan) {
   return plan?.kind === 'blind';
 }
+
+/** 計畫類別：明信片、卡片、信件交換。舊計畫沒有這欄＝明信片 */
+export const CATEGORIES = ['postcard', 'card', 'letter'];
+export const CATEGORY_LABEL = { postcard: '明信片', card: '卡片', letter: '信件' };
+/** 片子的叫法（表單、圖說用）：明信片／卡片／信 */
+export const CATEGORY_NOUN = { postcard: '明信片', card: '卡片', letter: '信' };
+export const CATEGORY_EN = { postcard: 'Postcard', card: 'Card', letter: 'Letter' };
+export function planCategory(plan) {
+  return CATEGORIES.includes(plan?.category) ? plan.category : 'postcard';
+}
+/** 依類別篩選；cat 是 'all' 或不認得的值就全部回傳 */
+export function filterByCategory(plans, cat) {
+  return CATEGORIES.includes(cat) ? plans.filter((p) => planCategory(p) === cat) : plans;
+}
