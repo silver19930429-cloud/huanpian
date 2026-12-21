@@ -1,12 +1,12 @@
 // 產生可以直接貼到 PTT 的文字
 import { fmtDate } from './date.js';
-import { isBlind } from './slots.js';
+import { isBlind, planCategory, CATEGORY_LABEL } from './slots.js';
 
 const BLIND_LINE = '盲片交換：不放圖，收到才知道是哪一張！';
 
 export function pttPostText(plan, url) {
   const lines = [];
-  lines.push(`[交換] ${plan.title}`, '');
+  lines.push(`[交換] ${plan.title}`, '', `類別：${CATEGORY_LABEL[planCategory(plan)]}交換`, '');
   if (isBlind(plan)) lines.push(BLIND_LINE, '');
   if (plan.description) lines.push(plan.description, '');
   lines.push('【我提供的】');
@@ -28,7 +28,7 @@ export function pttPostText(plan, url) {
 // IG、Threads、FB 等一般社群用的短版分享文字
 export function socialShareText(plan, url) {
   const styles = plan.styles.map((s) => `${s.code} 款 ${s.quantity} 張`).join('、');
-  const lines = [`【明信片交換】${plan.title}`];
+  const lines = [`【${CATEGORY_LABEL[planCategory(plan)]}交換】${plan.title}`];
   if (isBlind(plan)) lines.push(BLIND_LINE);
   lines.push(`提供 ${styles}`);
   lines.push(plan.signupCloseDate ? `報名到 ${fmtDate(plan.signupCloseDate)}，${fmtDate(plan.sendBy)} 前寄出` : `額滿為止，${fmtDate(plan.sendBy)} 前寄出`);

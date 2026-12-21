@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   styleCode, parseSlotId, remainingByStyle, totalRemaining, lowestFreeNumber,
-  signupState, validateHandle, compareSlotIds, buildOverview,
+  signupState, validateHandle, compareSlotIds, buildOverview, planCategory, filterByCategory,
 } from '../../src/logic/slots.js';
 import { pttPostText } from '../../src/logic/pttText.js';
 
@@ -262,5 +262,25 @@ describe('盲片交換', () => {
     expect(pttPostText(plan, 'u')).toContain('盲片交換：不放圖，收到才知道是哪一張！');
     expect(socialShareText(plan, 'u')).toContain('盲片交換');
     expect(pttPostText({ ...plan, kind: 'styles' }, 'u')).not.toContain('盲片交換');
+  });
+});
+
+describe('計畫類別', () => {
+  it('舊計畫沒有類別＝明信片；不認得的值也當明信片', () => {
+    expect(planCategory({})).toBe('postcard');
+    expect(planCategory({ category: 'sticker' })).toBe('postcard');
+    expect(planCategory({ category: 'letter' })).toBe('letter');
+  });
+  it('依類別篩選，all 就是全部', () => {
+    const plans = [{ id: 1 }, { id: 2, category: 'card' }, { id: 3, category: 'letter' }];
+    expect(filterByCategory(plans, 'all')).toHaveLength(3);
+    expect(filterByCategory(plans, 'postcard').map((p) => p.id)).toEqual([1]);
+    expect(filterByCategory(plans, 'card').map((p) => p.id)).toEqual([2]);
+  });
+  it('分享文字寫出類別', () => {
+    const plan = { title: '換卡', category: 'card', styles: [{ code: 'A', quantity: 2 }], sendBy: '2026-12-24' };
+    expect(socialShareText(plan, 'u')).toContain('【卡片交換】換卡');
+    expect(pttPostText(plan, 'u')).toContain('類別：卡片交換');
+    expect(socialShareText({ ...plan, category: undefined }, 'u')).toContain('【明信片交換】');
   });
 });

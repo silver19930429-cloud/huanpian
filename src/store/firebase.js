@@ -13,7 +13,7 @@ import {
 import { connectAuthEmulator } from 'firebase/auth';
 import { firebaseConfig } from '../config.js';
 import { checkFeedback, checkNews } from '../logic/admin.js';
-import { lowestFreeNumber, signupState, parseSlotId, cardId, canCancel, renameStyles } from '../logic/slots.js';
+import { lowestFreeNumber, signupState, parseSlotId, cardId, canCancel, renameStyles, planCategory } from '../logic/slots.js';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -296,11 +296,11 @@ export async function setClosed(id, closed) {
   await updateDoc(doc(db, 'plans', id), { closed });
 }
 /** 主揪修改計畫文字：名稱、說明、想收到、婉拒、各款名稱（款式數量與代號不變） */
-export async function updatePlanInfo(id, { title, description, accepts, rejects, styleNames }) {
+export async function updatePlanInfo(id, { title, category, description, accepts, rejects, styleNames }) {
   const plan = await getPlan(id);
   if (!plan) throw new Error('找不到這個計畫');
   await updateDoc(doc(db, 'plans', id), {
-    title, description, accepts, rejects, styles: renameStyles(plan.styles, styleNames),
+    title, category: planCategory({ category }), description, accepts, rejects, styles: renameStyles(plan.styles, styleNames),
   });
 }
 /** 主揪切換公開／私人 */

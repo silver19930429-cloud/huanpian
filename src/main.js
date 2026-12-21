@@ -111,7 +111,7 @@ async function route() {
       if (params.get('recv') && !user) return needLogin(`${path}?${params}`);
       return await renderPlan(main, ctx, planMatch[1], params);
     }
-    if (path === '/explore') return await renderExplore(main, ctx);
+    if (path === '/explore') return await renderExplore(main, ctx, params);
     if (path === '/changelog') return renderChangelog(main); // 沒登入也能看
 
     if (!user) {
@@ -125,7 +125,7 @@ async function route() {
     if (path === '/new') return await renderNewPlan(main, ctx);
     if (path === '/mine') return await renderHome(main, ctx);
     if (!profile) return ctx.go('/me');
-    return await renderExplore(main, ctx); // 登入後的主頁＝公開計畫＋「自己開一個吧」
+    return await renderExplore(main, ctx, params); // 登入後的主頁＝公開計畫＋「自己開一個吧」
   } catch (e) {
     console.error(e);
     main.replaceChildren(h('div', { class: 'hp-card hp-error' }, '出了點問題：', e.message || String(e)));

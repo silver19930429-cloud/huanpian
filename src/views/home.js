@@ -1,5 +1,6 @@
 import { h, fmtDate } from '../ui.js';
 import { a2hButton, a2hInstalled } from '../a2h.js';
+import { categoryTag } from './category.js';
 
 export async function renderHome(main, ctx) {
   if (!ctx.user) {
@@ -26,7 +27,7 @@ export async function renderHome(main, ctx) {
     ctx.store.listHosting(ctx.user.uid), ctx.store.listJoined(ctx.user.uid),
   ]);
   const card = (p, role) => h('a', { class: `hp-plan-card${role === '主揪' ? ' hp-plan-card--host' : ''}`, href: `#/p/${p.id}` },
-    h('span', { class: 'hp-tag' }, role),
+    h('span', { class: 'hp-plan-card__tags' }, h('span', { class: 'hp-tag' }, role), categoryTag(p)),
     h('strong', {}, p.title),
     h('span', { class: 'hp-muted' }, `主揪 ${p.hostHandle} · ${fmtDate(p.sendBy)} 前寄出${p.closed ? ' · 已截止' : ''}`),
   );

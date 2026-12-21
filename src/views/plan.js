@@ -1,6 +1,6 @@
 import { h, field, toast, fmtDate, askConfirm, todayStr } from '../ui.js';
 import {
-  remainingByStyle, signupState, buildOverview, canCancel, cardId, planDone, albumItems, isPublicPlan, isBlind,
+  remainingByStyle, signupState, planCategory, CATEGORY_NOUN, CATEGORY_EN, buildOverview, canCancel, cardId, planDone, albumItems, isPublicPlan, isBlind,
 } from '../logic/slots.js';
 import { displayStatus, DISPLAY_LABEL } from '../logic/deadlines.js';
 import { myCardsPanel, photoButton } from './cards.js';
@@ -9,6 +9,7 @@ import { pttPostText, pttReportText } from '../logic/pttText.js';
 import { addressInputs, requireSetup } from './profile.js';
 import { socialChips } from './socials.js';
 import { blindPostcard } from './blind.js';
+import { categoryTag, categoryPicker } from './category.js';
 import { socialShareText } from '../logic/pttText.js';
 
 const STATE_LABEL = { open: '報名中', full: '額滿', closed: '已截止', done: '已完成' };
@@ -33,8 +34,9 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
 
   // ── 標題
   main.append(h('section', { class: 'hp-plan-head' },
-    h('span', { class: 'hp-eyebrow' }, '· Postcard swap ·'),
+    h('span', { class: 'hp-eyebrow' }, `· ${CATEGORY_EN[planCategory(plan)]} swap ·`),
     h('span', { class: `hp-badge hp-badge--${state}` }, STATE_LABEL[state]),
+    categoryTag(plan),
     isBlind(plan) ? h('span', { class: 'hp-tag hp-tag--blind' }, '盲片交換') : null,
     h('h1', {}, plan.title),
     h('p', { class: 'hp-host' }, `主揪 ${plan.hostHandle}`, socialChips(profiles[plan.hostUid]?.socials)),
@@ -46,7 +48,7 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
   // ── 款式
   main.append(h('section', { class: 'hp-gallery' },
     plan.styles.map((s) => h('figure', { class: 'hp-postcard' },
-      images[s.code] ? h('img', { src: images[s.code], alt: `${s.code} 款明信片`, loading: 'lazy' })
+      images[s.code] ? h('img', { src: images[s.code], alt: `${s.code} 款${CATEGORY_NOUN[planCategory(plan)]}`, loading: 'lazy' })
         : isBlind(plan) ? blindPostcard() : h('div', { class: 'hp-postcard__ph' }),
       h('figcaption', {},
         h('strong', {}, `${s.code} 款`), s.name ? ` ${s.name}` : '',
@@ -118,6 +120,7 @@ function planEditForm(ctx, plan, onCancel) {
   const desc = h('textarea', { rows: 6, maxLength: 2000, placeholder: '想說的話、主題、寫什麼都可以' }, plan.description || '');
   const accepts = h('textarea', { rows: 2, maxLength: 500 }, plan.accepts || '');
   const rejects = h('textarea', { rows: 2, maxLength: 500 }, plan.rejects || '');
+  const category = categoryPicker(null, planCategory(plan));
   const names = plan.styles.map((s) => ({
     code: s.code,
     input: h('input', { maxLength: 40, value: s.name || '', placeholder: `不填就叫「${s.code} 款」` }),
@@ -131,6 +134,7 @@ function planEditForm(ctx, plan, onCancel) {
       try {
         await ctx.store.updatePlanInfo(plan.id, {
           title: title.value.trim(),
+          category: category.value(),
           description: desc.value.trim(),
           accepts: accepts.value.trim(),
           rejects: rejects.value.trim(),
@@ -142,6 +146,7 @@ function planEditForm(ctx, plan, onCancel) {
     },
   },
     h('h2', {}, '編輯計畫內容'),
+    category.el,
     field('計畫名稱', title),
     field('說明', desc),
     field('想收到的片', accepts),

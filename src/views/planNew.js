@@ -1,5 +1,6 @@
 import { h, field, toast, compressImage, todayStr } from '../ui.js';
-import { styleCode } from '../logic/slots.js';
+import { styleCode, CATEGORY_NOUN } from '../logic/slots.js';
+import { categoryPicker } from './category.js';
 import { blindPostcard } from './blind.js';
 import { requireSetup } from './profile.js';
 
@@ -21,6 +22,8 @@ export async function renderNewPlan(main, ctx) {
   const kindStyles = h('input', { type: 'radio', name: 'kind', value: 'styles', checked: true, onchange: () => setKind() });
   const kindBlind = h('input', { type: 'radio', name: 'kind', value: 'blind', onchange: () => setKind() });
   const blind = () => kindBlind.checked;
+  const category = categoryPicker(() => setKind());
+  const noun = () => CATEGORY_NOUN[category.value()];
   const receiveDays = h('input', { type: 'number', required: true, min: 7, max: 90, value: 30 });
 
   // 款式：每款一張圖＋數量
@@ -42,7 +45,8 @@ export async function renderNewPlan(main, ctx) {
       },
     });
     s.name = h('input', { maxLength: 40, placeholder: '款式名稱（選填，例如：聖誕樹款）', 'aria-label': '款式名稱' });
-    s.fileBtn = h('label', { class: 'hp-filebtn' }, '選明信片圖', file);
+    s.fileText = h('span', {}, '選明信片圖');
+    s.fileBtn = h('label', { class: 'hp-filebtn' }, s.fileText, file);
     s.preview = preview;
     s.blindImg = blindPostcard('hp-style__img');
     s.qty = h('input', { type: 'number', min: 1, max: 99, value: 10, required: true, 'aria-label': '數量' });
@@ -70,6 +74,8 @@ export async function renderNewPlan(main, ctx) {
     relabel();
     setKind();
   }
+  const offerTitle = h('h2', {}, '你提供的明信片');
+  const kindStylesText = h('span', {}, '：放明信片圖，片友看圖選款');
   // 盲片交換：不用選圖，畫面上用幻片的預設盲片圖
   const styleHint = h('p', { class: 'hp-muted' });
   function setKind() {
@@ -77,7 +83,10 @@ export async function renderNewPlan(main, ctx) {
       s.preview.hidden = blind();
       s.fileBtn.hidden = blind();
       s.blindImg.hidden = !blind();
+      s.fileText.textContent = `選${noun()}圖`;
     }
+    offerTitle.textContent = `你提供的${noun()}`;
+    kindStylesText.textContent = `：放${noun()}圖，片友看圖選款`;
     styleHint.textContent = blind()
       ? '盲片不用放圖，計畫頁會顯示預設的盲片圖。想分組的話（例如風景、動物）可以加好幾款。'
       : '每一款會自動編號，例如 A1～A10。片友選款式，系統依先後給號碼。';
@@ -92,7 +101,7 @@ export async function renderNewPlan(main, ctx) {
     class: 'hp-form',
     onsubmit: async (e) => {
       e.preventDefault();
-      if (!blind() && styles.some((s) => !s.dataUrl)) return toast('每一款都要放一張明信片圖', 'error');
+      if (!blind() && styles.some((s) => !s.dataUrl)) return toast(`每一款都要放一張${noun()}圖`, 'error');
       if (closeDate.value && closeDate.value > sendBy.value) return toast('報名截止日要在寄出期限之前', 'error');
       submit.disabled = true;
       try {
@@ -107,6 +116,7 @@ export async function renderNewPlan(main, ctx) {
           sendBy: sendBy.value,
           receiveWithinDays: Number(receiveDays.value),
           kind: blind() ? 'blind' : 'styles',
+          category: category.value(),
           visibility: visPrivate.checked ? 'private' : 'public',
           styles: styles.map((s, i) => {
             const code = styleCode(i);
@@ -125,6 +135,7 @@ export async function renderNewPlan(main, ctx) {
   },
     h('section', { class: 'hp-card' },
       h('h2', {}, '基本資料'),
+      category.el,
       field('計畫名稱', title),
       field('說明', desc),
       h('fieldset', {},
@@ -134,10 +145,10 @@ export async function renderNewPlan(main, ctx) {
         h('p', { class: 'hp-muted' }, '之後在計畫頁也可以改。')),
     ),
     h('section', { class: 'hp-card' },
-      h('h2', {}, '你提供的明信片'),
+      offerTitle,
       h('fieldset', {},
         h('legend', {}, '交換方式'),
-        h('label', { class: 'hp-check' }, kindStyles, h('span', {}, h('strong', {}, '指定款式'), '：放明信片圖，片友看圖選款')),
+        h('label', { class: 'hp-check' }, kindStyles, h('span', {}, h('strong', {}, '指定款式'), kindStylesText)),
         h('label', { class: 'hp-check' }, kindBlind, h('span', {}, h('strong', {}, '盲片交換'), '：不放圖，收到才知道是哪一張'))),
       styleHint,
       styleList,
