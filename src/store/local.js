@@ -285,8 +285,10 @@ export async function markSent(id, items, { date, photo }) {
     p.cards[cardId(it.slot, it.dir)] = { slot: it.slot, dir: it.dir, from, to, status: 'sent', sentAt: date, sentPhotoId: photoId, receivedAt: null, receivedPhotoId: null, message: '' };
   }
   const byTo = new Map();
-  for (const it of items) { const { to } = cardParties(p, it.slot, it.dir); byTo.set(to, [...(byTo.get(to) || []), it.slot]); }
-  for (const [to, slots] of byTo) addNotice(db, to, 'sent', { plan: p, planId: id, who: db.profiles[u.uid]?.handle || '片友', slots, date });
+  for (const it of items) { const { to } = cardParties(p, it.slot, it.dir); byTo.set(to, [...(byTo.get(to) || []), it]); }
+  for (const [to, list] of byTo) {
+    addNotice(db, to, 'sent', { plan: p, planId: id, who: db.profiles[u.uid]?.handle || '片友', slots: list.map((it) => it.slot), date, cards: list.map((it) => cardId(it.slot, it.dir)) });
+  }
   save(db);
 }
 

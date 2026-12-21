@@ -74,7 +74,7 @@ export async function handleNotify(uid, body, deps) {
       results.push(await deliver(deps, {
         planId, plan, to, type,
         key: `sent-${list.map((c) => c.cid).sort().join('_')}`.slice(0, 1400),
-        data: { who, slots: list.map((c) => c.slot), date: list[0].sentAt },
+        data: { who, slots: list.map((c) => c.slot), date: list[0].sentAt, cards: list.map((c) => c.cid) },
       }));
     }
     return { results };

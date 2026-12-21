@@ -13,7 +13,7 @@ import { socialShareText } from '../logic/pttText.js';
 
 const STATE_LABEL = { open: '報名中', full: '額滿', closed: '已截止', done: '已完成' };
 
-export async function renderPlan(main, ctx, id) {
+export async function renderPlan(main, ctx, id, params = new URLSearchParams()) {
   const { store } = ctx;
   const plan = await store.getPlan(id);
   if (!plan) {
@@ -75,7 +75,7 @@ export async function renderPlan(main, ctx, id) {
   } else await signupForm(action, ctx, plan, remain);
 
   // ── 我的收寄（主揪與已報名的片友）
-  if (isHost || myEntry) main.append(myCardsPanel(ctx, plan, entries, cards, delays));
+  if (isHost || myEntry) main.append(myCardsPanel(ctx, plan, entries, cards, delays, { recv: (params.get('recv') || '').split(',').filter(Boolean) }));
 
   // ── 收片相簿入口（參加者）
   if (isHost || myEntry) {

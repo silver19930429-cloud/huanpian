@@ -104,7 +104,11 @@ async function route() {
     const albumMatch = /^\/p\/([\w-]+)\/album$/.exec(path);
     if (albumMatch) return await renderAlbum(main, ctx, albumMatch[1]);
     const planMatch = /^\/p\/([\w-]+)$/.exec(path);
-    if (planMatch) return await renderPlan(main, ctx, planMatch[1]);
+    if (planMatch) {
+      // 從「寄出了」通知點進來要回報收到：沒登入就先登入，登入後回到同一個地方
+      if (params.get('recv') && !user) return needLogin(`${path}?${params}`);
+      return await renderPlan(main, ctx, planMatch[1], params);
+    }
     if (path === '/explore') return await renderExplore(main, ctx);
 
     if (!user) {

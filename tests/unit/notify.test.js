@@ -55,6 +55,7 @@ describe('通知（站內＋推播）', () => {
     expect(r.results).toEqual(['sent', 'sent']);
     expect(db.notices('amy').map((n) => n.title)).toEqual(['hostie 已經寄出給你了']);
     expect(db.notices('amy')[0].body).toContain('A1、B2');
+    expect(db.notices('amy')[0].url).toBe('#/p/p1?recv=A1-h2m,B2-h2m'); // 點進去直接打開「確認收到」
     expect(db.notices('bob')).toHaveLength(1);
   });
 
@@ -115,7 +116,9 @@ describe('Email 通知', () => {
     await handleNotify('host', { type: 'sent', planId: 'p1', cards: ['A1-h2m', 'A3-h2m'] }, mdeps);
     expect(mails).toHaveLength(1); // bob 沒有信箱就不寄
     expect(mails[0]).toEqual(expect.objectContaining({ to: 'amy@example.com', subject: '【幻片】hostie 已經寄出給你了' }));
-    expect(mails[0].text).toContain('https://huanpian.tw/#/p/p1');
+    expect(mails[0].text).toContain('收到了，去回報：https://huanpian.tw/#/p/p1?recv=A1-h2m');
+    expect(mails[0].html).toContain('>收到了，去回報</a>');
+    expect(db.notices('amy')[0].url).toBe('#/p/p1?recv=A1-h2m');
     expect(db.notices('bob')).toHaveLength(1);
   });
 

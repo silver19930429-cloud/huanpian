@@ -153,7 +153,8 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   await page.getByText(`amy_${run} 已經寄出給你了`).click();
   await expect(page.getByRole('heading', { name: '模擬器換片' })).toBeVisible();
   await expect(page.locator('.hp-nav__notices .hp-dot')).toBeHidden();
-  await page.getByRole('button', { name: '收到了' }).click();
+  // 從通知點進來，「確認收到」表單已經打開
+  await expect(page.locator('.hp-donelist__focus').getByRole('button', { name: '確認收到' })).toBeVisible();
   await page.getByLabel('留言').fill('收到囉');
   await page.getByRole('button', { name: '確認收到' }).click();
   await expect(page.getByText('全部收到了！')).toBeVisible();

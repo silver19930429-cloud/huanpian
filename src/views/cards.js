@@ -50,7 +50,7 @@ export function photoButton(ctx, planId, photoId, label = '看照片') {
 }
 
 /** 我的收寄：主揪與片友都看得到自己的待辦 */
-export function myCardsPanel(ctx, plan, entries, cards, delays = {}) {
+export function myCardsPanel(ctx, plan, entries, cards, delays = {}, { recv = [] } = {}) {
   const uid = ctx.user?.uid;
   const mine = myCards(plan, entries, cards, uid);
   const prog = planProgress(entries, cards);
@@ -63,7 +63,7 @@ export function myCardsPanel(ctx, plan, entries, cards, delays = {}) {
     section.append(h('p', { class: 'hp-empty' }, '有人報名之後，要寄、要收的片會列在這裡。'));
     return section;
   }
-  section.append(sendBlock(ctx, plan, mine, delays), receiveBlock(ctx, plan, mine));
+  section.append(sendBlock(ctx, plan, mine, delays), receiveBlock(ctx, plan, mine, recv));
   return section;
 }
 
@@ -150,7 +150,8 @@ function sendBlock(ctx, plan, { toSend, sent }, delays) {
   return box;
 }
 
-function receiveBlock(ctx, plan, { toReceive, received }) {
+/** recv：從通知點進來要回報收到的片（id），會自動打開表單並捲過去 */
+function receiveBlock(ctx, plan, { toReceive, received }, recv = []) {
   const box = h('div', { class: 'hp-mycards__block' }, h('h3', {}, `我要收的（${toReceive.length} 張還沒收到）`));
   if (!toReceive.length) {
     box.append(h('p', { class: 'hp-empty' }, received.length ? '全部收到了！' : '目前沒有要收的片。'));
@@ -161,11 +162,18 @@ function receiveBlock(ctx, plan, { toReceive, received }) {
         type: 'button', class: 'hp-btn hp-btn--small',
         onclick: () => { openBtn.remove(); formSlot.append(receiveForm(ctx, plan, c)); },
       }, '收到了');
-      return h('li', {},
+      const focus = recv.includes(c.id);
+      if (focus) {
+        formSlot.append(receiveForm(ctx, plan, c));
+        if (c.id === recv.find((id) => toReceive.some((x) => x.id === id))) {
+          setTimeout(() => formSlot.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100); // 等畫面放上去再捲
+        }
+      }
+      return h('li', { class: focus ? 'hp-donelist__focus' : null },
         h('span', {}, h('strong', {}, c.slot), ` ${peerText(c)}`),
         h('span', { class: `hp-status hp-status--${c.status}` }, c.status === 'sent' ? `對方 ${fmtDate(c.card.sentAt)} 寄出` : '對方還沒寄'),
         c.card?.lost ? h('span', { class: 'hp-status hp-status--lost' }, '可能遺失') : null,
-        openBtn, lostButton(ctx, plan, c), formSlot);
+        focus ? null : openBtn, lostButton(ctx, plan, c), formSlot);
     })));
   }
   if (received.length) {

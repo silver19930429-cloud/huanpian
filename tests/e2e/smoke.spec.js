@@ -326,7 +326,11 @@ test('寄出／收到回報', async ({ page }) => {
   await expect(page.getByRole('heading', { name: '寄收測試' })).toBeVisible();
   await expect(page.locator('.hp-nav__notices .hp-dot')).toBeHidden();
   await expect(page.locator('.hp-mycards').getByText(/對方 \d+\/\d+ 寄出/)).toBeVisible();
-  await page.getByRole('button', { name: '收到了' }).click();
+  // 從「寄出了」通知點進來：那張片的「確認收到」表單已經打開、標成重點
+  await expect(page).toHaveURL(/\?recv=/);
+  await expect(page.locator('.hp-donelist__focus')).toHaveCount(1);
+  await expect(page.locator('.hp-donelist__focus').getByRole('button', { name: '確認收到' })).toBeVisible();
+  await expect(page.locator('.hp-donelist__focus').getByRole('button', { name: '收到了', exact: true })).toHaveCount(0);
   await page.getByLabel(/拍一張收到的明信片/).setInputFiles(IMG);
   await page.getByLabel('留言').fill('好漂亮，謝謝！');
   await shot(page, '11-member-receive');
