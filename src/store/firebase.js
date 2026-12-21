@@ -209,6 +209,11 @@ export async function getPlanImages(id) {
   s.forEach((d) => { out[d.id] = d.data().dataUrl; });
   return out;
 }
+/** 一張款式圖（公開計畫頁的預覽圖用）；沒有就是 null */
+export async function getPlanCover(id, code) {
+  const s = await getDoc(doc(db, 'plans', id, 'images', code));
+  return s.exists() ? s.data().dataUrl : null;
+}
 export async function listSlots(id) {
   const s = await getDocs(collection(db, 'plans', id, 'slots'));
   return s.docs.map((d) => d.id);

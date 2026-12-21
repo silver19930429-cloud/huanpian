@@ -165,6 +165,7 @@ const strip = (p) => {
 };
 export async function getPlan(id) { return strip(load().plans[id]); }
 export async function getPlanImages(id) { return load().plans[id]?.images || {}; }
+export async function getPlanCover(id, code) { return load().plans[id]?.images?.[code] || null; }
 export async function listSlots(id) { return Object.keys(load().plans[id]?.slots || {}); }
 export async function listEntries(id) { return Object.values(load().plans[id]?.entries || {}); }
 

@@ -178,6 +178,41 @@ export function openPublicPlans(plans, slotsByPlan, now = new Date()) {
     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 }
 
+/** 計畫完成日：最後一張片回報收到的日期（還沒完成就是 null） */
+export function planDoneDate(entries, cards) {
+  if (!planDone(entries, cards)) return null;
+  return Object.values(cards).map((c) => c.receivedAt || '').sort().pop() || null;
+}
+
+/**
+ * 「公開計畫」頁的另外兩區（只看公開的計畫）：
+ * - ongoing 進行中：報名已滿或已截止、有人報名、還沒全部收到。新開的在前。
+ *   status 是 'full'（額滿）或 'closed'（截止）。
+ * - done 已完成：每張片都收到了，附 doneDate（最後一張收到的日期），最近完成的在前。
+ * 「公開中」用 openPublicPlans。
+ * @param plans 計畫列表
+ * @param dataByPlan { [planId]: { slots: string[], entries, cards } }
+ */
+export function closedPublicPlans(plans, dataByPlan, now = new Date()) {
+  const ongoing = [];
+  const done = [];
+  for (const p of plans) {
+    if (!isPublicPlan(p)) continue;
+    const d = dataByPlan[p.id] || {};
+    const state = signupState(p, d.slots || [], now);
+    if (state === 'open') continue;
+    const entries = d.entries || [];
+    const cards = d.cards || {};
+    if (!entries.length) continue;
+    const doneDate = planDoneDate(entries, cards);
+    if (doneDate) done.push({ ...p, doneDate });
+    else ongoing.push({ ...p, status: state });
+  }
+  ongoing.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  done.sort((a, b) => b.doneDate.localeCompare(a.doneDate) || (b.createdAt || 0) - (a.createdAt || 0));
+  return { ongoing, done };
+}
+
 /**
  * 款式改名：只換 name，代號與數量照舊（編號已經發出去了，不能動）。
  * @param {{code:string, name?:string, quantity:number}[]} styles

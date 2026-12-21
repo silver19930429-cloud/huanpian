@@ -196,6 +196,45 @@ describe('公開計畫列表', () => {
   });
 });
 
+import { closedPublicPlans, planDoneDate } from '../../src/logic/slots.js';
+describe('公開計畫：進行中、已完成', () => {
+  const st = [{ code: 'A', quantity: 1 }];
+  const base = { styles: st, closed: false, signupCloseDate: null, visibility: 'public' };
+  const entries = [{ uid: 'm', picks: ['A1'] }];
+  const got = (d1, d2) => ({
+    'A1-h2m': { status: 'received', receivedAt: d1 },
+    'A1-m2h': { status: 'received', receivedAt: d2 },
+  });
+  it('完成日＝最後一張收到的日期；沒收齊就是 null', () => {
+    expect(planDoneDate(entries, got('2026-03-01', '2026-03-09'))).toBe('2026-03-09');
+    expect(planDoneDate(entries, { 'A1-h2m': { status: 'received', receivedAt: '2026-03-01' } })).toBe(null);
+    expect(planDoneDate([], {})).toBe(null);
+  });
+  it('額滿或截止、有人報名的分到進行中或已完成；還能報名、私人、沒人報名的不列', () => {
+    const plans = [
+      { ...base, id: 'open', styles: [{ code: 'A', quantity: 2 }], createdAt: 1 },
+      { ...base, id: 'full', createdAt: 2 },
+      { ...base, id: 'shut', closed: true, styles: [{ code: 'A', quantity: 2 }], createdAt: 3 },
+      { ...base, id: 'empty', closed: true, createdAt: 4 },
+      { ...base, id: 'priv', visibility: 'private', createdAt: 5 },
+      { ...base, id: 'doneOld', createdAt: 6 },
+      { ...base, id: 'doneNew', createdAt: 7 },
+    ];
+    const data = {
+      open: { slots: ['A1'], entries, cards: {} },
+      full: { slots: ['A1'], entries, cards: { 'A1-h2m': { status: 'sent' } } },
+      shut: { slots: ['A1'], entries, cards: {} },
+      empty: { slots: [], entries: [], cards: {} },
+      priv: { slots: ['A1'], entries, cards: {} },
+      doneOld: { slots: ['A1'], entries, cards: got('2026-02-01', '2026-02-03') },
+      doneNew: { slots: ['A1'], entries, cards: got('2026-04-01', '2026-04-02') },
+    };
+    const { ongoing, done } = closedPublicPlans(plans, data, new Date(2026, 5, 1));
+    expect(ongoing.map((p) => [p.id, p.status])).toEqual([['shut', 'closed'], ['full', 'full']]);
+    expect(done.map((p) => [p.id, p.doneDate])).toEqual([['doneNew', '2026-04-02'], ['doneOld', '2026-02-03']]);
+  });
+});
+
 import { renameStyles } from '../../src/logic/slots.js';
 describe('款式改名', () => {
   const styles = [{ code: 'A', name: '', quantity: 5 }, { code: 'B', name: '貓咪', quantity: 3 }];

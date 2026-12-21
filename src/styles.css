@@ -354,3 +354,47 @@ h1, h2, strong, .hp-id, .hp-logo, .hp-style__code, .hp-steps li::before, .hp-sea
 .hp-postcard .hp-blind { width: 100%; outline: var(--border-stamp) var(--gold); outline-offset: 3px; }
 .hp-postcard .hp-blind__seal { width: 52px; height: 52px; font-size: 1.8rem; }
 .hp-tag--blind { background: var(--peach); color: var(--ink); }
+
+/* 公開計畫：進行中（灰色、跑馬燈）、已完成（完成日期郵戳）。只有預覽圖，不能點 */
+.hp-mini { display: grid; gap: 2px; align-content: start; min-width: 0; }
+.hp-mini strong { font: 600 1.05rem/1.3 var(--font-display); overflow-wrap: anywhere; }
+.hp-mini .hp-muted { font-size: .85rem; overflow-wrap: anywhere; }
+.hp-mini__pic { position: relative; margin-bottom: var(--space-1); }
+.hp-mini__img {
+  width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius-paper);
+  border: 4px solid #fff; box-shadow: var(--shadow-card); background: #fff;
+}
+.hp-mini__img--blank {
+  display: grid; place-items: end center; padding-bottom: var(--space-2); background: var(--peach);
+  font: 600 1rem/1 var(--font-display); color: var(--ink);
+}
+.hp-mini--ongoing { color: var(--ink-muted); cursor: not-allowed; }
+.hp-mini--ongoing .hp-mini__img { filter: grayscale(1); opacity: .6; }
+.hp-mini--ongoing strong { color: var(--ink-muted); }
+.hp-mini__badge {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap;
+  padding: 2px 12px; border-radius: var(--radius-oval); background: var(--paper); border: 1px solid var(--line);
+  font-size: .8rem; color: var(--ink-muted);
+}
+/* 郵戳：雙圈圓章，斜斜蓋在圖的右下角 */
+.hp-postmark {
+  position: absolute; right: -6px; bottom: -10px; width: 76px; height: 76px; border-radius: 50%;
+  display: grid; place-content: center; text-align: center; gap: 1px;
+  border: 2px solid var(--coral-ink); box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4px var(--coral-ink);
+  background: rgba(251, 247, 242, .85); color: var(--coral-ink); transform: rotate(-14deg);
+}
+.hp-postmark small { font-size: .62rem; line-height: 1.2; letter-spacing: .1em; }
+.hp-postmark b { font: 700 1rem/1.1 var(--font-body); font-variant-numeric: lining-nums; }
+.hp-mini-row, .hp-mini-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-4) var(--space-3); }
+.hp-mini-row { max-width: 400px; }
+/* 跑馬燈：外框藏住超出的部分，手機不會橫向捲動 */
+.hp-marquee { overflow: hidden; margin: 0 calc(-1 * var(--space-2)); padding: var(--space-1) var(--space-2) var(--space-3); }
+.hp-marquee__track { display: flex; gap: var(--space-3); width: max-content; animation: hp-marquee var(--hp-marquee-time, 20s) linear infinite; }
+.hp-marquee__track .hp-mini { width: 150px; flex: none; }
+.hp-marquee:hover .hp-marquee__track { animation-play-state: paused; }
+@keyframes hp-marquee { to { transform: translateX(calc(-50% - var(--space-3) / 2)); } }
+@media (prefers-reduced-motion: reduce) {
+  .hp-marquee { overflow-x: auto; }
+  .hp-marquee__track { animation: none; }
+  .hp-marquee__track .hp-mini[aria-hidden="true"] { display: none; }
+}
