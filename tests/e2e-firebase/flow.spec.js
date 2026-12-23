@@ -69,7 +69,7 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   await page.locator('input[type=file]').setInputFiles(IMG);
   await expect(page.locator('.hp-style__img img')).toBeVisible();
   await page.getByLabel('數量').fill('1');
-  await page.getByRole('button', { name: '建立計畫' }).click();
+  await page.getByRole('button', { name: '送出計畫' }).click();
   await expect(page.getByRole('heading', { name: '模擬器換片' })).toBeVisible();
   await expect(page.locator('.hp-postcard img')).toBeVisible();
   const planUrl = page.url();

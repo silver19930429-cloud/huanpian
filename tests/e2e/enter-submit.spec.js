@@ -53,10 +53,10 @@ for (const blind of [true, false]) {
   }
 }
 
-test('連點「建立計畫」只會開一個；必填沒填按了也不會開', async ({ page }) => {
+test('連點「送出計畫」只會開一個；必填沒填按了也不會開', async ({ page }) => {
   await login(page, 'host@example.com', 'hostie');
   await fillPlan(page, { blind: true });
-  const btn = page.getByRole('button', { name: '建立計畫' });
+  const btn = page.getByRole('button', { name: '送出計畫' });
   await page.getByLabel('計畫名稱').fill('');
   await btn.click();
   expect(await planCount(page)).toBe(0);
@@ -69,7 +69,7 @@ test('連點「建立計畫」只會開一個；必填沒填按了也不會開',
 test('編輯計畫、報名、回報寄出、確認收到：按 Enter 不會送出，按按鈕才會', async ({ page }) => {
   await login(page, 'host@example.com', 'hostie');
   await fillPlan(page, { blind: true });
-  await page.getByRole('button', { name: '建立計畫' }).click();
+  await page.getByRole('button', { name: '送出計畫' }).click();
   await expect(page.getByRole('heading', { name: '還沒寫完' })).toBeVisible();
   const url = page.url();
   await page.getByRole('button', { name: '編輯計畫內容' }).click();

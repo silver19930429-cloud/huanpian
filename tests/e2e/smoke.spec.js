@@ -56,7 +56,7 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
   await page.getByLabel('婉拒的片').fill('ibon 片');
   await expect(page.getByLabel('片友可以要求「穿雨衣」')).not.toBeChecked(); // 預設不勾
   await shot(page, '04-new-plan');
-  await page.getByRole('button', { name: '建立計畫' }).click();
+  await page.getByRole('button', { name: '送出計畫' }).click();
 
   await expect(page.getByRole('heading', { name: '聖誕換片' })).toBeVisible();
   await expect(page.locator('.hp-badge')).toHaveText('報名中');
@@ -187,7 +187,7 @@ test('公開計畫頁：列出公開的計畫，私人的要有連結', async ({
     await expect(page.locator('.hp-style__img img')).toBeVisible();
     await page.getByLabel('數量').fill('3');
     if (!priv) await shot(page, '04b-new-plan-visibility');
-    await page.getByRole('button', { name: '建立計畫' }).click();
+    await page.getByRole('button', { name: '送出計畫' }).click();
     await expect(page.getByRole('heading', { name: title })).toBeVisible();
     return page.url();
   };
@@ -250,7 +250,7 @@ test('盲片交換：不用放圖，計畫頁顯示預設盲片圖', async ({ pa
   await page.getByLabel('款式名稱').fill('風景盲片');
   await page.getByLabel('數量').fill('3');
   await shot(page, '04c-new-plan-blind');
-  await page.getByRole('button', { name: '建立計畫' }).click();
+  await page.getByRole('button', { name: '送出計畫' }).click();
   await expect(page.getByRole('heading', { name: '盲片大亂鬥' })).toBeVisible();
   await expect(page.locator('.hp-tag--blind')).toHaveText('盲片交換');
   await expect(page.locator('.hp-postcard .hp-blind')).toBeVisible();
@@ -264,7 +264,7 @@ test('盲片交換：不用放圖，計畫頁顯示預設盲片圖', async ({ pa
   await page.getByLabel(/^指定款式/).check();
   await expect(page.getByText('選明信片圖')).toBeVisible();
   await page.getByLabel('計畫名稱').fill('要放圖');
-  await page.getByRole('button', { name: '建立計畫' }).click();
+  await page.getByRole('button', { name: '送出計畫' }).click();
   await expect(page.getByText('每一款都要放一張明信片圖')).toBeVisible();
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -295,7 +295,7 @@ test('寄出／收到回報', async ({ page }) => {
   await page.locator('input[type=file]').setInputFiles(IMG);
   await expect(page.locator('.hp-style__img img')).toBeVisible();
   await page.getByLabel('數量').fill('3');
-  await page.getByRole('button', { name: '建立計畫' }).click();
+  await page.getByRole('button', { name: '送出計畫' }).click();
   await expect(page.getByRole('heading', { name: '寄收測試' })).toBeVisible();
   await expect(page.getByText('有人報名之後，要寄、要收的片會列在這裡。')).toBeVisible();
   const planUrl = page.url();
@@ -482,7 +482,7 @@ test('延期、逾期、可能遺失', async ({ page }) => {
   await page.getByLabel('計畫名稱').fill('期限測試');
   await page.locator('input[type=file]').setInputFiles(IMG);
   await expect(page.locator('.hp-style__img img')).toBeVisible();
-  await page.getByRole('button', { name: '建立計畫' }).click();
+  await page.getByRole('button', { name: '送出計畫' }).click();
   await expect(page.getByRole('heading', { name: '期限測試' })).toBeVisible();
   const planUrl = page.url();
 
@@ -622,7 +622,7 @@ test('計畫類別：開團選明信片／卡片／信件，公開計畫可以�
   await expect(page.locator('.hp-style__img img')).toBeVisible();
   await page.getByLabel('數量').fill('3');
   await shot(page, '04d-new-plan-category');
-  await page.getByRole('button', { name: '建立計畫' }).click();
+  await page.getByRole('button', { name: '送出計畫' }).click();
   await expect(page.getByRole('heading', { name: '聖誕卡片交換' })).toBeVisible();
   await expect(page.locator('.hp-plan-head .hp-cat--card')).toHaveText('卡片');
   await expect(page.locator('.hp-ptt')).toHaveValue(/【卡片交換】/);
@@ -640,7 +640,7 @@ test('計畫類別：開團選明信片／卡片／信件，公開計畫可以�
   await page.getByLabel('計畫名稱').fill('風景明信片');
   await page.locator('input[type=file]').setInputFiles(IMG);
   await expect(page.locator('.hp-style__img img')).toBeVisible();
-  await page.getByRole('button', { name: '建立計畫' }).click();
+  await page.getByRole('button', { name: '送出計畫' }).click();
   await expect(page.locator('.hp-plan-head .hp-cat--postcard')).toHaveText('明信片');
   await page.getByRole('link', { name: '我的計畫' }).click();
   await expect(page.locator('.hp-plan-card .hp-cat')).toHaveText(['明信片', '信件']);

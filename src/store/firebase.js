@@ -16,6 +16,8 @@ import { checkFeedback, checkNews } from '../logic/admin.js';
 import { checkChangelog } from '../logic/changelog.js';
 import { lowestFreeNumber, signupState, parseSlotId, cardId, canCancel, editStyles, planCategory } from '../logic/slots.js';
 
+export * from './draft.js'; // 開新計畫的草稿（只存這台裝置）
+
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
