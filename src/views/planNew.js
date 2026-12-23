@@ -1,7 +1,8 @@
 import { h, field, toast, onlyByButton, compressImage, todayStr, fmtDate, askConfirm } from '../ui.js';
-import { styleCode, CATEGORY_NOUN, MAX_STYLES } from '../logic/slots.js';
+import { styleCode, planKind, CATEGORY_NOUN, MAX_STYLES } from '../logic/slots.js';
 import { categoryPicker } from './category.js';
 import { blindPostcard } from './blind.js';
+import { kindPicker, writeFields } from './kind.js';
 import { requireSetup } from './profile.js';
 
 export async function renderNewPlan(main, ctx) {
@@ -53,9 +54,11 @@ function renderForm(main, ctx, uid, draft) {
   const sendBy = h('input', { type: 'date', required: true, min: todayStr(), value: todayStr(7) });
   const visPublic = h('input', { type: 'radio', name: 'visibility', value: 'public', checked: true });
   const visPrivate = h('input', { type: 'radio', name: 'visibility', value: 'private' });
-  const kindStyles = h('input', { type: 'radio', name: 'kind', value: 'styles', checked: true, onchange: () => setKind() });
-  const kindBlind = h('input', { type: 'radio', name: 'kind', value: 'blind', onchange: () => setKind() });
-  const blind = () => kindBlind.checked;
+  const kind = kindPicker(() => setKind());
+  const blind = () => kind.value() === 'blind';
+  const write = writeFields();
+  const sameNote = h('p', { class: 'hp-note' }, '片友手上要有同一款才能換，報名時會請他們勾選確認。');
+  const sendByField = field('寄出期限', sendBy, '雙方都要在這天前寄出。');
   const category = categoryPicker(() => setKind(), draft?.category);
   const noun = () => CATEGORY_NOUN[category.value()];
   const receiveDays = h('input', { type: 'number', required: true, min: 7, max: 90, value: 30 });
@@ -120,10 +123,14 @@ function renderForm(main, ctx, uid, draft) {
     setKind();
   }
   const offerTitle = h('h2', {}, '你提供的明信片');
-  const kindStylesText = h('span', {}, '：放明信片圖，片友看圖選款');
   // 盲片交換：不用選圖，畫面上用幻片的預設盲片圖
   const styleHint = h('p', { class: 'hp-muted' });
   function setKind() {
+    kind.setCategory(category.value());
+    write.show(kind.value() === 'write');
+    sameNote.hidden = kind.value() !== 'same';
+    sendByField.querySelector('.hp-field__hint').textContent = kind.value() === 'write'
+      ? '你要在這天前寄出空白片，片友的寄回期限另外算。' : '雙方都要在這天前寄出。';
     for (const s of styles) {
       s.preview.hidden = blind();
       s.fileBtn.hidden = blind();
@@ -131,7 +138,6 @@ function renderForm(main, ctx, uid, draft) {
       s.fileText.textContent = `選${noun()}圖`;
     }
     offerTitle.textContent = `你提供的${noun()}`;
-    kindStylesText.textContent = `：放${noun()}圖，片友看圖選款`;
     styleHint.textContent = blind()
       ? '盲片不用放圖，計畫頁會顯示預設的盲片圖。想分組的話（例如風景、動物）可以加好幾款。'
       : '每一款會自動編號，例如 A1～A10。片友選款式，系統依先後給號碼。';
@@ -141,11 +147,11 @@ function renderForm(main, ctx, uid, draft) {
   }
 
   // 自動儲存：每次改動就存到這台裝置
-  const fields = { title, desc, accepts, rejects, closeDate, sendBy, receiveDays };
+  const fields = { title, desc, accepts, rejects, closeDate, sendBy, receiveDays, prompt: write.prompt, backDays: write.days };
   const snapshot = () => ({
     ...Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, el.value])),
     allowRaincoat: allowRaincoat.checked,
-    kind: blind() ? 'blind' : 'styles',
+    kind: kind.value(),
     category: category.value(),
     visibility: visPrivate.checked ? 'private' : 'public',
     styles: styles.map((s) => ({ key: s.key, name: s.name.value, qty: s.qty.value })),
@@ -173,9 +179,9 @@ function renderForm(main, ctx, uid, draft) {
 
   let dateNote = null;
   if (draft) {
-    for (const [k, el] of Object.entries(fields)) el.value = draft[k];
+    for (const [k, el] of Object.entries(fields)) if (k in draft) el.value = draft[k]; // 舊草稿沒有後來加的欄位
     allowRaincoat.checked = draft.allowRaincoat;
-    (draft.kind === 'blind' ? kindBlind : kindStyles).checked = true;
+    kind.set(planKind(draft));
     (draft.visibility === 'private' ? visPrivate : visPublic).checked = true;
     draft.styles.forEach((s) => addStyle(s));
     // 草稿放太久、日期已經過了：換成新的，並說一聲
@@ -207,7 +213,8 @@ function renderForm(main, ctx, uid, draft) {
           signupCloseDate: closeDate.value || null,
           sendBy: sendBy.value,
           receiveWithinDays: Number(receiveDays.value),
-          kind: blind() ? 'blind' : 'styles',
+          kind: kind.value(),
+          ...(kind.value() === 'write' ? { prompt: write.prompt.value.trim(), backDays: Number(write.days.value) } : {}),
           category: category.value(),
           visibility: visPrivate.checked ? 'private' : 'public',
           styles: styles.map((s, i) => {
@@ -241,17 +248,16 @@ function renderForm(main, ctx, uid, draft) {
     ),
     h('section', { class: 'hp-card' },
       offerTitle,
-      h('fieldset', {},
-        h('legend', {}, '交換方式'),
-        h('label', { class: 'hp-check' }, kindStyles, h('span', {}, h('strong', {}, '指定款式'), kindStylesText)),
-        h('label', { class: 'hp-check' }, kindBlind, h('span', {}, h('strong', {}, '盲片交換'), '：不放圖，收到才知道是哪一張'))),
+      kind.el,
+      write.el,
+      sameNote,
       styleHint,
       styleList,
       h('button', { type: 'button', class: 'hp-btn', onclick: () => { addStyle(); autosave(); } }, '＋ 再加一款'),
     ),
     h('section', { class: 'hp-card' },
       h('h2', {}, '時間'),
-      field('寄出期限', sendBy, '雙方都要在這天前寄出。'),
+      sendByField,
     ),
     // 選填的設定先收起來，第一次開團只要填上面幾項
     h('details', { class: 'hp-card hp-more-settings' },

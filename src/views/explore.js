@@ -1,8 +1,9 @@
 import { h, fmtDate } from '../ui.js';
 import {
-  openPublicPlans, closedPublicPlans, signupState, isBlind, isPublicPlan, filterByCategory, planCategory, CATEGORIES, CATEGORY_NOUN, CATEGORY_LABEL,
+  filterByKind, PLAN_KINDS, openPublicPlans, closedPublicPlans, signupState, isBlind, isPublicPlan, filterByCategory, planCategory, CATEGORIES, CATEGORY_NOUN, CATEGORY_LABEL, KIND_LABEL,
 } from '../logic/slots.js';
 import { categoryTag, categoryFilter } from './category.js';
+import { kindTag, kindFilter } from './kind.js';
 import { blindPostcard } from './blind.js';
 
 /** 進行中超過這個數量就改成跑馬燈 */
@@ -31,6 +32,7 @@ export async function renderExplore(main, ctx, params = new URLSearchParams()) {
   const covers = Object.fromEntries(await Promise.all([...list, ...ongoing, ...done].map(async (p) =>
     [p.id, isBlind(p) || !p.styles?.[0] ? null : await ctx.store.getPlanCover(p.id, p.styles[0].code).catch(() => null)])));
   let cat = CATEGORIES.includes(params.get('cat')) ? params.get('cat') : 'all';
+  let play = cat === 'postcard' && PLAN_KINDS.includes(params.get('play')) ? params.get('play') : 'all';
 
   // 公開中：左邊一張款式縮圖（盲片顯示預設圖），右邊是名稱與資訊
   const card = (p) => h('a', { class: `hp-plan-card hp-plan-card--thumb${p.hostUid === uid ? ' hp-plan-card--host' : ''}`, href: `#/p/${p.id}` },
@@ -38,7 +40,7 @@ export async function renderExplore(main, ctx, params = new URLSearchParams()) {
       ? h('img', { src: covers[p.id], alt: '', loading: 'lazy' })
       : isBlind(p) ? blindPostcard() : h('span', { class: 'hp-plan-card__noimg' }, CATEGORY_NOUN[planCategory(p)])),
     h('div', { class: 'hp-plan-card__body' },
-      h('span', { class: 'hp-plan-card__tags' }, categoryTag(p), p.hostUid === uid ? h('span', { class: 'hp-tag' }, '你開的') : null),
+      h('span', { class: 'hp-plan-card__tags' }, categoryTag(p), kindTag(p), p.hostUid === uid ? h('span', { class: 'hp-tag' }, '你開的') : null),
       h('strong', {}, p.title),
       h('span', { class: 'hp-muted' }, `主揪 ${p.hostHandle} · 還剩 ${p.remaining} 張`),
       h('span', { class: 'hp-muted' },
@@ -54,12 +56,12 @@ export async function renderExplore(main, ctx, params = new URLSearchParams()) {
       kind === 'done'
         ? h('span', { class: 'hp-postmark' }, h('small', {}, '完成'), h('b', {}, p.doneDate.slice(5).replace('-', '.')), h('small', {}, p.doneDate.slice(0, 4)))
         : h('span', { class: 'hp-mini__badge' }, p.status === 'full' ? '報名已滿' : '報名截止')),
-    h('span', { class: 'hp-mini__tags' }, categoryTag(p)),
+    h('span', { class: 'hp-mini__tags' }, categoryTag(p), kindTag(p)),
     h('strong', {}, p.title),
     h('span', { class: 'hp-muted' }, `主揪 ${p.hostHandle}`),
   );
 
-  const catName = () => (cat === 'all' ? '' : CATEGORY_LABEL[cat]);
+  const catName = () => (play !== 'all' ? KIND_LABEL[play] : cat === 'all' ? '' : CATEGORY_LABEL[cat]);
   const ongoingBody = (ongoing) => {
     if (!ongoing.length) return h('p', { class: 'hp-empty' }, `現在沒有進行中的${catName()}計畫。`);
     if (ongoing.length < MARQUEE_MIN) return h('div', { class: 'hp-mini-row' }, ongoing.map((p) => mini(p, 'ongoing')));
@@ -71,16 +73,23 @@ export async function renderExplore(main, ctx, params = new URLSearchParams()) {
 
   const counts = { all: list.length + ongoing.length + done.length };
   for (const c of CATEGORIES) counts[c] = [list, ongoing, done].reduce((n, l) => n + filterByCategory(l, c).length, 0);
+  const playCounts = {};
+  for (const k of ['all', ...PLAN_KINDS]) playCounts[k] = [list, ongoing, done].reduce((n, l) => n + filterByKind(filterByCategory(l, 'postcard'), k).length, 0);
+  // 篩選記在網址，重新整理後還在
+  const pick = (c, k) => {
+    cat = c; play = k;
+    const base = location.hash.split('?')[0] || '#/';
+    const q = [c === 'all' ? '' : `cat=${c}`, k === 'all' ? '' : `play=${k}`].filter(Boolean).join('&');
+    history.replaceState(null, '', q ? `${base}?${q}` : base);
+    draw();
+  };
   const sections = h('div', {});
   const filterBox = h('div', {});
   const draw = () => {
-    const [l, o, d] = [list, ongoing, done].map((x) => filterByCategory(x, cat));
-    filterBox.replaceChildren(categoryFilter(cat, counts, (c) => {
-      cat = c;
-      const base = location.hash.split('?')[0] || '#/';
-      history.replaceState(null, '', c === 'all' ? base : `${base}?cat=${c}`);
-      draw();
-    }));
+    const [l, o, d] = [list, ongoing, done].map((x) => filterByKind(filterByCategory(x, cat), play));
+    filterBox.replaceChildren(
+      categoryFilter(cat, counts, (c) => pick(c, 'all')),
+      ...(cat === 'postcard' ? [kindFilter(play, playCounts, (k) => pick('postcard', k))] : []));
     sections.replaceChildren(
       h('section', { class: 'hp-card' },
         h('h2', {}, '公開中'),

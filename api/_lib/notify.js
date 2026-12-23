@@ -79,7 +79,7 @@ export async function handleNotify(uid, body, deps) {
     const [entries, cardDocs] = await Promise.all(['entries', 'cards'].map((n) => deps.db.collection(`plans/${planId}/${n}`).get()));
     const cards = Object.fromEntries(cardDocs.docs.map((d) => [d.id, d.data()]));
     const stamp = planSnap.updateTime.toMillis();
-    return deliverAll(entries.docs.filter((e) => stillSending(e.data(), cards)), (e) => deliver(deps, {
+    return deliverAll(entries.docs.filter((e) => stillSending(e.data(), cards, plan)), (e) => deliver(deps, {
       planId, plan, to: e.id, type, key: `sendby-${stamp}-${e.id}`, data: { who, slots: e.data().picks },
     }));
   }

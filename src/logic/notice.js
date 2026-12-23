@@ -1,5 +1,6 @@
 // 通知的內容（站內通知＋手機推播共用；放在 logic 方便測試）
 import { fmtDate } from './date.js';
+import { isWrite, backDays } from './slots.js';
 
 /** 可以在個人資料裡個別關掉「推播」的通知種類（站內通知一律保留） */
 export const NOTIFY_TYPES = {
@@ -63,11 +64,17 @@ export function buildNotice(type, { plan, planId, who, slots, date, message, car
   }
   if (type === 'sent') {
     const recv = cards?.length ? `${url}?recv=${cards.join(',')}` : url;
-    return { title: `${who} 已經寄出給你了`, body: `「${plan.title}」的 ${list}，在 ${fmtDate(date)} 寄出。收到後記得回報「收到了」，讓對方知道。`, url: recv, action: '收到了，去回報' };
+    // 代寫片的空白片：提醒片友寄回期限從按「收到了」開始算
+    const next = isWrite(plan) && cards?.some((c) => c.endsWith('-h2m'))
+      ? `收到後先按「收到了」，再於 ${backDays(plan)} 天內寫好寄回。` : '收到後記得回報「收到了」，讓對方知道。';
+    return { title: `${who} 已經寄出給你了`, body: `「${plan.title}」的 ${list}，在 ${fmtDate(date)} 寄出。${next}`, url: recv, action: '收到了，去回報' };
   }
   if (type === 'received') {
     const says = message ? `對方說：「${message}」` : '';
     return { title: `${who} 收到你的片了`, body: `「${plan.title}」的 ${list}，在 ${fmtDate(date)} 收到。${says}`, url };
+  }
+  if (type === 'sendby' && isWrite(plan)) {
+    return { title: `「${plan.title}」的寄出期限改成 ${fmtDate(plan.sendBy)}`, body: `主揪 ${who} 會在 ${fmtDate(plan.sendBy)} 前寄出空白片給你，你的編號是 ${list}。\n收到後再開始算 ${backDays(plan)} 天的寄回期限。`, url };
   }
   if (type === 'sendby') {
     return { title: `「${plan.title}」的寄出期限改成 ${fmtDate(plan.sendBy)}`, body: `主揪 ${who} 改了寄出期限，請在 ${fmtDate(plan.sendBy)} 前寄出。你的編號是 ${list}。\n按過「延期 2 週」的片，會從新的日期往後算。`, url };

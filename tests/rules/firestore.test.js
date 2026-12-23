@@ -291,7 +291,7 @@ describe('計畫', () => {
     b.set(doc(db, 'plans', 'p2', 'addresses', 'amy'), { line: 'x' });
     await assertSucceeds(b.commit());
   });
-  it('盲片交換：不放圖也能開計畫；交換方式只能是兩種之一，開了不能改', async () => {
+  it('盲片交換：不放圖也能開計畫；玩法只能是規定的四種之一，開了不能改', async () => {
     const db = verified('amy');
     const base = { title: 'x', hostUid: 'amy', hostHandle: 'amy', closed: false, visibility: 'public', styles: [{ code: 'A', name: '盲片', quantity: 3 }] };
     const b = writeBatch(db);
@@ -300,6 +300,24 @@ describe('計畫', () => {
     await assertSucceeds(b.commit());
     await assertFails(setDoc(doc(db, 'plans', 'pz'), { ...base, kind: 'weird' }));
     await assertFails(updateDoc(doc(db, 'plans', 'pb'), { kind: 'styles' }));
+  });
+  it('同片交換、代寫片：只有明信片能開；寄回天數 1～60、寫什麼最多 300 字', async () => {
+    const db = verified('amy');
+    const base = { title: 'x', hostUid: 'amy', hostHandle: 'amy', closed: false, visibility: 'public', category: 'postcard', styles: [{ code: 'A', name: '', quantity: 3 }] };
+    const write = { ...base, kind: 'write', prompt: '寫一段旅行回憶', backDays: 14 };
+    await assertSucceeds(setDoc(doc(db, 'plans', 'ps'), { ...base, kind: 'same' }));
+    await assertSucceeds(setDoc(doc(db, 'plans', 'pw'), write));
+    for (const [i, bad] of [{ category: 'card' }, { backDays: 0 }, { backDays: 61 }, { backDays: '14' }, { prompt: '字'.repeat(301) }, { prompt: 5 }].entries()) {
+      await assertFails(setDoc(doc(db, 'plans', `pbad${i}`), { ...write, ...bad }));
+    }
+    await assertFails(setDoc(doc(db, 'plans', 'pbad'), { ...base, kind: 'same', category: 'letter' }));
+    // 開了之後：主揪可以改「想請片友寫什麼」，不能改寄回天數、不能換成別的類別；片友不能改
+    const styles = 'ABCDEFGHIJ'.split('').map((code) => ({ code, name: '名'.repeat(40), quantity: 99 }));
+    await assertSucceeds(updateDoc(doc(db, 'plans', 'pw'), { prompt: '推薦一首歌', title: 'y', description: 'd', accepts: 'a', rejects: 'r', category: 'postcard', sendBy: '2027-01-10', styles }));
+    await assertFails(updateDoc(doc(db, 'plans', 'pw'), { prompt: '字'.repeat(301) }));
+    await assertFails(updateDoc(doc(db, 'plans', 'pw'), { backDays: 30 }));
+    await assertFails(updateDoc(doc(db, 'plans', 'pw'), { category: 'card' }));
+    await assertFails(updateDoc(doc(verified('bob'), 'plans', 'pw'), { prompt: '亂改' }));
   });
   it('類別：只能是明信片、卡片、信件；主揪可以改，片友不行', async () => {
     const db = verified('amy');

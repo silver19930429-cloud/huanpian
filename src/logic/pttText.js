@@ -1,24 +1,33 @@
 // 產生可以直接貼到 PTT 的文字
 import { fmtDate } from './date.js';
-import { isBlind, planCategory, CATEGORY_LABEL } from './slots.js';
+import { planKind, isWrite, backDays, planCategory, CATEGORY_LABEL } from './slots.js';
 
-const BLIND_LINE = '盲片交換：不放圖，收到才知道是哪一張！';
+/** 玩法說明一行；指定款式不用特別寫 */
+const KIND_LINE = {
+  blind: '盲片交換：不放圖，收到才知道是哪一張！',
+  same: '同片交換：雙方互寄同一款，手上有這款才能報名。',
+  write: '代寫片：我寄空白片給你，你寫好再寄回來。',
+};
+const backLine = (plan) => `收到空白片後 ${backDays(plan)} 天內寫好寄回`;
 
 export function pttPostText(plan, url) {
   const lines = [];
   lines.push(`[交換] ${plan.title}`, '', `類別：${CATEGORY_LABEL[planCategory(plan)]}交換`, '');
-  if (isBlind(plan)) lines.push(BLIND_LINE, '');
+  const kindLine = KIND_LINE[planKind(plan)];
+  if (kindLine) lines.push(kindLine, '');
   if (plan.description) lines.push(plan.description, '');
   lines.push('【我提供的】');
   for (const s of plan.styles) {
     lines.push(`${s.code}1~${s.code}${s.quantity}${s.name ? ` ${s.name}` : ''}`);
   }
   lines.push('');
+  if (isWrite(plan) && plan.prompt) lines.push('【想請你寫】', plan.prompt, '');
   if (plan.accepts) lines.push('【想收到】', plan.accepts, '');
   if (plan.rejects) lines.push('【婉拒】', plan.rejects, '');
   lines.push('【時間】');
   lines.push(plan.signupCloseDate ? `報名截止：${fmtDate(plan.signupCloseDate)}` : '報名：額滿為止');
-  lines.push(`寄出期限：${fmtDate(plan.sendBy)} 前`);
+  if (isWrite(plan)) lines.push(`主揪寄出空白片：${fmtDate(plan.sendBy)} 前`, `片友寄回：${backLine(plan)}`);
+  else lines.push(`寄出期限：${fmtDate(plan.sendBy)} 前`);
   lines.push('');
   lines.push('【報名、地址、收寄回報都在這裡】', url, '');
   lines.push('不用推文報數，也不用站內信給地址～');
@@ -29,9 +38,12 @@ export function pttPostText(plan, url) {
 export function socialShareText(plan, url) {
   const styles = plan.styles.map((s) => `${s.code} 款 ${s.quantity} 張`).join('、');
   const lines = [`【${CATEGORY_LABEL[planCategory(plan)]}交換】${plan.title}`];
-  if (isBlind(plan)) lines.push(BLIND_LINE);
+  const kindLine = KIND_LINE[planKind(plan)];
+  if (kindLine) lines.push(kindLine);
+  if (isWrite(plan) && plan.prompt) lines.push(`想請你寫：${plan.prompt.replace(/\s+/g, ' ')}`);
   lines.push(`提供 ${styles}`);
   lines.push(plan.signupCloseDate ? `報名到 ${fmtDate(plan.signupCloseDate)}，${fmtDate(plan.sendBy)} 前寄出` : `額滿為止，${fmtDate(plan.sendBy)} 前寄出`);
+  if (isWrite(plan)) lines.push(backLine(plan));
   if (plan.rejects) lines.push(`婉拒：${plan.rejects.replace(/\s+/g, ' ')}`);
   lines.push('', `報名、地址、收寄回報都在這裡：${url}`);
   return lines.join('\n');

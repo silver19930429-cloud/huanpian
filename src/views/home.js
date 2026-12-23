@@ -3,6 +3,7 @@ import { myTodo } from '../logic/slots.js';
 import { dueDate } from '../logic/deadlines.js';
 import { a2hButton, a2hInstalled } from '../a2h.js';
 import { categoryTag } from './category.js';
+import { kindTag } from './kind.js';
 
 export async function renderHome(main, ctx) {
   if (!ctx.user) {
@@ -34,13 +35,13 @@ export async function renderHome(main, ctx) {
     const [entries, cards, delays] = await Promise.all([
       ctx.store.listEntries(p.id), ctx.store.listCards(p.id), ctx.store.listDelays(p.id),
     ]).catch(() => [null, null, null]);
-    const todo = entries ? myTodo(p, entries, cards, ctx.user.uid, { dueOf: (cid) => dueDate(p, delays, cid), today }) : null;
+    const todo = entries ? myTodo(p, entries, cards, ctx.user.uid, { dueOf: (cid) => dueDate(p, delays, cid, cards), today }) : null;
     return { p, todo };
   })).then((list) => [...list.filter((x) => x.todo?.hasTodo), ...list.filter((x) => !x.todo?.hasTodo)]);
   const [hostList, joinList] = await Promise.all([withTodo(hosting), withTodo(joined)]);
 
   const card = ({ p, todo }, role) => h('a', { class: `hp-plan-card${role === '主揪' ? ' hp-plan-card--host' : ''}`, href: `#/p/${p.id}` },
-    h('span', { class: 'hp-plan-card__tags' }, h('span', { class: 'hp-tag' }, role), categoryTag(p)),
+    h('span', { class: 'hp-plan-card__tags' }, h('span', { class: 'hp-tag' }, role), categoryTag(p), kindTag(p)),
     h('strong', {}, p.title),
     h('span', { class: 'hp-muted' }, `主揪 ${p.hostHandle} · ${fmtDate(p.sendBy)} 前寄出${p.closed ? ' · 已截止' : ''}`),
     todoLine(todo),

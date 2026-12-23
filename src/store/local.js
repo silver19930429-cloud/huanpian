@@ -1,6 +1,6 @@
 // 展示模式：所有資料存在這台瀏覽器的 localStorage，不連任何伺服器。
 // 用途：預覽網址、自動測試、還沒設定 Firebase 前先試玩。
-import { lowestFreeNumber, signupState, cardId, canCancel, editStyles, planCategory } from '../logic/slots.js';
+import { lowestFreeNumber, signupState, cardId, canCancel, editStyles, planCategory, waitsForBlank } from '../logic/slots.js';
 import { checkSendBy, stillSending } from '../logic/deadlines.js';
 import { todayTaipei } from '../logic/date.js';
 import { buildNotice } from '../logic/notice.js';
@@ -277,7 +277,7 @@ export async function setClosed(id, closed) {
 }
 
 /** 主揪修改計畫內容；有改寄出期限才給 sendBy；quantities、images 只要給有改的款式；removed、added 是刪除和新增的款式 */
-export async function updatePlanInfo(id, { title, category, description, accepts, rejects, styleNames, quantities, removed = [], added = [], images = {}, sendBy }) {
+export async function updatePlanInfo(id, { title, category, description, accepts, rejects, prompt, styleNames, quantities, removed = [], added = [], images = {}, sendBy }) {
   const u = me();
   const db = load();
   const p = db.plans[id];
@@ -285,10 +285,10 @@ export async function updatePlanInfo(id, { title, category, description, accepts
   if (sendBy) checkSendBy(p, sendBy, todayTaipei());
   const styles = editStyles(p.styles, { names: styleNames, quantities, removed, added }, Object.keys(p.slots));
   removed.forEach((code) => { delete p.images[code]; });
-  Object.assign(p, { title, category: planCategory({ category }), description, accepts, rejects, styles, images: { ...p.images, ...images } });
+  Object.assign(p, { title, category: planCategory({ category }), description, accepts, rejects, styles, images: { ...p.images, ...images }, ...(prompt === undefined ? {} : { prompt }) });
   if (sendBy && sendBy !== p.sendBy) {
     p.sendBy = sendBy;
-    for (const e of Object.values(p.entries).filter((x) => stillSending(x, p.cards || {}))) addNotice(db, e.uid, 'sendby', { plan: p, planId: id, who: p.hostHandle, slots: e.picks });
+    for (const e of Object.values(p.entries).filter((x) => stillSending(x, p.cards || {}, p))) addNotice(db, e.uid, 'sendby', { plan: p, planId: id, who: p.hostHandle, slots: e.picks });
   }
   save(db);
 }
@@ -343,6 +343,7 @@ export async function markSent(id, items, { date, photo }) {
   for (const it of items) {
     const { from, to } = cardParties(p, it.slot, it.dir);
     if (from !== u.uid) throw new Error('只能回報自己寄出的片');
+    if (waitsForBlank(p, p.cards, cardId(it.slot, it.dir))) throw new Error('要先收到主揪的空白片，才能寄回');
     if (p.cards[cardId(it.slot, it.dir)]) throw new Error(`${it.slot} 已經回報過了`);
     p.cards[cardId(it.slot, it.dir)] = { slot: it.slot, dir: it.dir, from, to, status: 'sent', sentAt: date, sentPhotoId: photoId, receivedAt: null, receivedPhotoId: null, message: '' };
   }
@@ -403,6 +404,7 @@ export async function extendDue(id, { slot, dir }) {
   const { from } = cardParties(p, slot, dir);
   if (from !== u.uid) throw new Error('只能延自己要寄的片');
   if (p.cards?.[cid]) throw new Error('已經寄出了，不用延期');
+  if (waitsForBlank(p, p.cards, cid)) throw new Error('還沒收到空白片，不用延期');
   p.delays ||= {};
   const count = (p.delays[cid]?.count || 0) + 1;
   if (count > 2) throw new Error('每張最多延期 2 次');
