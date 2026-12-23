@@ -90,6 +90,25 @@ describe('通知（站內＋推播）', () => {
     expect(db.notices('host')).toHaveLength(1);
   });
 
+  it('刪除計畫：通知每一位報名的片友，重按不會重複；只有主揪能送，而且要先截止', async () => {
+    db.store.set('plans/p1/entries/bob', { picks: ['A3'], createdAt: 6 });
+    await expect(handleNotify('host', { type: 'deleted', planId: 'p1' }, deps)).rejects.toThrow('not-closed');
+    db.store.set('plans/p1', { title: '聖誕換片', hostUid: 'host', closed: true });
+    await expect(handleNotify('amy', { type: 'deleted', planId: 'p1' }, deps)).rejects.toThrow('not-yours');
+    expect(db.notices('amy')).toHaveLength(0);
+    const mails = [];
+    const mdeps = { ...deps, mail: async (m) => { mails.push(m); }, emailOf: async (uid) => `${uid}@example.com` };
+    expect((await handleNotify('host', { type: 'deleted', planId: 'p1' }, mdeps)).results).toEqual(['sent', 'sent']);
+    expect(db.notices('amy')[0]).toEqual(expect.objectContaining({ title: '「聖誕換片」已經被主揪刪除', url: '#/mine' }));
+    expect(db.notices('amy')[0].body).toContain('A1、B2');
+    expect(db.notices('bob')[0].body).toContain('A3');
+    expect(db.notices('host')).toHaveLength(0);
+    expect(pushed.map((p) => p.to)).toEqual(['amy-phone']);
+    expect(mails.map((m) => m.to)).toEqual(['amy@example.com', 'bob@example.com']);
+    expect((await handleNotify('host', { type: 'deleted', planId: 'p1' }, mdeps)).results).toEqual(['duplicate', 'duplicate']);
+    expect(mails).toHaveLength(2);
+  });
+
   it('擋掉奇怪的輸入', async () => {
     await expect(handleNotify('amy', { type: 'hack', planId: 'p1' }, deps)).rejects.toThrow('bad-type');
     await expect(handleNotify('amy', { type: 'signup', planId: '../x' }, deps)).rejects.toThrow('bad-plan');

@@ -54,7 +54,7 @@ export function mailEnabled() {
 }
 
 /** 寄信：有 MAIL_DRY_RUN（檔案路徑）時只寫進檔案，測試用；正式環境用 Resend */
-export async function sendMail({ to, subject, html, text }) {
+export async function sendMail({ to, subject, html, text }, retries = 3) {
   const dry = env('MAIL_DRY_RUN');
   if (dry) {
     await appendFile(dry, JSON.stringify({ to, subject, text }) + '\n');
@@ -68,6 +68,10 @@ export async function sendMail({ to, subject, html, text }) {
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ from, to: [to], subject, html, text }),
   });
+  if (res.status === 429 && retries > 0) { // 一次寄很多封會超過每秒上限，等一下再寄
+    await new Promise((r) => setTimeout(r, 1000));
+    return sendMail({ to, subject, html, text }, retries - 1);
+  }
   if (!res.ok) throw Object.assign(new Error(`resend-${res.status}`), { status: 502 });
 }
 

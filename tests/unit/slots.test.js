@@ -251,6 +251,24 @@ describe('款式改名', () => {
   });
 });
 
+import { editStyles, highestTaken } from '../../src/logic/slots.js';
+describe('主揪改款式數量', () => {
+  const styles = [{ code: 'A', name: '', quantity: 5 }, { code: 'B', name: '貓咪', quantity: 3 }];
+  it('最大號碼看的是編號，不是人數', () => {
+    expect(highestTaken('A', ['A1', 'A4', 'B2'])).toBe(4);
+    expect(highestTaken('A', ['B2'])).toBe(0);
+  });
+  it('可以變多，也可以變少到已發出的最大號碼', () => {
+    expect(editStyles(styles, { quantities: { A: 10, B: 2 } }, ['B2'])).toEqual([
+      { code: 'A', name: '', quantity: 10 }, { code: 'B', name: '貓咪', quantity: 2 },
+    ]);
+  });
+  it('不能少於已發出的最大號碼，也不能超過 1～99', () => {
+    expect(() => editStyles(styles, { quantities: { A: 3 } }, ['A4'])).toThrow('不能少於 4 張');
+    for (const n of [0, 100, 1.5, NaN]) expect(() => editStyles(styles, { quantities: { A: n } }, [])).toThrow('1～99');
+  });
+});
+
 import { isBlind } from '../../src/logic/slots.js';
 describe('盲片交換', () => {
   const plan = { title: '盲換', kind: 'blind', styles: [{ code: 'A', name: '盲片', quantity: 5 }], signupCloseDate: null, sendBy: '2026-12-24' };

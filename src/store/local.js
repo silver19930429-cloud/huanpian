@@ -1,6 +1,6 @@
 // 展示模式：所有資料存在這台瀏覽器的 localStorage，不連任何伺服器。
 // 用途：預覽網址、自動測試、還沒設定 Firebase 前先試玩。
-import { lowestFreeNumber, signupState, cardId, canCancel, renameStyles, planCategory } from '../logic/slots.js';
+import { lowestFreeNumber, signupState, cardId, canCancel, editStyles, planCategory } from '../logic/slots.js';
 import { buildNotice } from '../logic/notice.js';
 import { checkFeedback, checkNews, feedbackNotice, newsNotice } from '../logic/admin.js';
 import { checkChangelog } from '../logic/changelog.js';
@@ -272,12 +272,24 @@ export async function setClosed(id, closed) {
   save(db);
 }
 
-export async function updatePlanInfo(id, { title, category, description, accepts, rejects, styleNames }) {
+/** 主揪修改計畫內容；quantities、images 只要給有改的款式 */
+export async function updatePlanInfo(id, { title, category, description, accepts, rejects, styleNames, quantities, images = {} }) {
   const u = me();
   const db = load();
   const p = db.plans[id];
   if (p?.hostUid !== u.uid) throw new Error('只有主揪可以改');
-  Object.assign(p, { title, category: planCategory({ category }), description, accepts, rejects, styles: renameStyles(p.styles, styleNames) });
+  const styles = editStyles(p.styles, { names: styleNames, quantities }, Object.keys(p.slots));
+  Object.assign(p, { title, category: planCategory({ category }), description, accepts, rejects, styles, images: { ...p.images, ...images } });
+  save(db);
+}
+/** 主揪刪除整個計畫（報名、地址、收寄紀錄、照片一起刪，不能復原） */
+export async function deletePlan(id) {
+  const u = me();
+  const db = load();
+  const p = db.plans[id];
+  if (p?.hostUid !== u.uid) throw new Error('只有主揪可以刪除');
+  for (const e of Object.values(p.entries)) addNotice(db, e.uid, 'deleted', { plan: p, planId: id, who: p.hostHandle, slots: e.picks });
+  delete db.plans[id];
   save(db);
 }
 export async function setVisibility(id, visibility) {
