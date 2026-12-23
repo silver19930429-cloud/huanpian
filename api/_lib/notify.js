@@ -36,7 +36,7 @@ async function deliver(deps, { planId, plan, to, type, key, data }) {
 export async function handleNotify(uid, body, deps) {
   const { type, planId } = body || {};
   if (type === 'feedback') return notifyFeedback(uid, body, deps);
-  if (!['signup', 'sent', 'received'].includes(type)) throw new NotifyError('bad-type');
+  if (!['signup', 'sent', 'received', 'deleted'].includes(type)) throw new NotifyError('bad-type');
   if (typeof planId !== 'string' || !ID.test(planId)) throw new NotifyError('bad-plan');
   const planSnap = await deps.db.doc(`plans/${planId}`).get();
   if (!planSnap.exists) throw new NotifyError('no-plan', 404);
@@ -53,6 +53,22 @@ export async function handleNotify(uid, body, deps) {
       data: { who, slots: entry.picks },
     });
     return { results: [r] };
+  }
+
+  // 主揪要刪除計畫：刪之前通知每一位報名的片友（刪掉後就查不到名單了）
+  if (type === 'deleted') {
+    if (plan.hostUid !== uid) throw new NotifyError('not-yours', 403);
+    if (!plan.closed) throw new NotifyError('not-closed', 409); // 網站會先截止報名，才不會漏掉剛報名的人
+    const entries = await deps.db.collection(`plans/${planId}/entries`).get();
+    const results = [];
+    let failed = null;
+    for (const e of entries.docs) {
+      try {
+        results.push(await deliver(deps, { planId, plan, to: e.id, type, key: `deleted-${e.id}`, data: { who, slots: e.data().picks } }));
+      } catch (err) { failed = err; } // 一個人失敗，其他人照送；重按時只補沒送到的
+    }
+    if (failed) throw failed;
+    return { results };
   }
 
   const ids = type === 'sent' ? body.cards : [body.card];

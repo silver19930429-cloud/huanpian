@@ -286,7 +286,9 @@ export async function updatePlanInfo(id, { title, category, description, accepts
 export async function deletePlan(id) {
   const u = me();
   const db = load();
-  if (db.plans[id]?.hostUid !== u.uid) throw new Error('只有主揪可以刪除');
+  const p = db.plans[id];
+  if (p?.hostUid !== u.uid) throw new Error('只有主揪可以刪除');
+  for (const e of Object.values(p.entries)) addNotice(db, e.uid, 'deleted', { plan: p, planId: id, who: p.hostHandle, slots: e.picks });
   delete db.plans[id];
   save(db);
 }

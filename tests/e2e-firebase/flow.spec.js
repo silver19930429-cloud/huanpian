@@ -189,6 +189,9 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   await expect(page.getByRole('dialog')).toContainText('已經有 1 位片友報名');
   await page.getByRole('dialog').getByRole('button', { name: '刪除計畫' }).click();
   await expect(page.getByText('已刪除計畫')).toBeVisible();
+  // 報名的片友收到通知
+  const delNotice = await expectNotice((n) => n.title === '「模擬器換片」已經被主揪刪除');
+  expect(delNotice.body).toContain('A1');
   const planId = planUrl.split('/p/')[1];
   for (const name of ['entries', 'slots', 'cards', 'delays', 'photos', 'addresses', 'images']) {
     const res = await fetch(`http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents/plans/${planId}/${name}`, { headers: { Authorization: 'Bearer owner' } });

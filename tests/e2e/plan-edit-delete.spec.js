@@ -99,6 +99,17 @@ test('主揪可以換圖、改數量；數量不能少於已發出的號碼；�
   await expect(page.getByText('貓貓換片')).toHaveCount(0);
   await page.goto(url);
   await expect(page.getByText('可能已經被主揪刪除')).toBeVisible();
+
+  // 片友收到通知，點了到「我的計畫」
+  await page.getByRole('button', { name: '換一個身分' }).click();
+  await page.goto('/?demo=1#/login?next=%2Fnotices');
+  await page.getByLabel('Email').fill('amy@example.com');
+  await page.getByLabel('密碼').fill('secret123');
+  await page.locator('form').getByRole('button', { name: '登入' }).click();
+  await expect(page.getByText('「貓貓換片」已經被主揪刪除')).toBeVisible();
+  await shot(page, '片友收到的通知');
+  await page.getByText('「貓貓換片」已經被主揪刪除').click();
+  await expect(page).toHaveURL(/#\/mine$/);
   expect(errors).toEqual([]);
 });
 

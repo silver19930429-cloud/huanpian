@@ -306,7 +306,6 @@ async function hostTools(box, ctx, plan, planUrl, report, entries, cards) {
       }, isPublicPlan(plan) ? '改成私人' : '改成公開'),
     ),
     h('div', { class: 'hp-visibility' },
-      h('p', {}, '不辦了？可以把整個計畫刪掉，刪掉後不能復原。'),
       h('button', {
         type: 'button', class: 'hp-btn hp-btn--danger-line',
         onclick: async (e) => {
@@ -314,12 +313,27 @@ async function hostTools(box, ctx, plan, planUrl, report, entries, cards) {
           if (!(await askConfirm(deleteWarning(plan, entries, cards), '刪除計畫'))) return;
           btn.disabled = true;
           btn.textContent = '刪除中…';
-          try { await ctx.store.deletePlan(plan.id); toast('已刪除計畫'); ctx.go('/mine'); }
-          catch (err) { toast(err.message, 'error'); btn.disabled = false; btn.textContent = '刪除整個計畫'; }
+          try {
+            if (await deletePlan(ctx, plan, entries)) { toast('已刪除計畫'); ctx.go('/mine'); return; }
+          } catch (err) { toast(err.message, 'error'); }
+          btn.disabled = false;
+          btn.textContent = '刪除整個計畫';
         },
       }, '刪除整個計畫'),
     ),
   );
+}
+
+/** 先截止報名、通知片友，再刪除（刪掉後就查不到名單了）。通知沒送成功時問主揪要不要照刪；回傳有沒有刪 */
+async function deletePlan(ctx, plan, entries) {
+  await ctx.store.setClosed(plan.id, true);
+  const told = await notify('deleted', plan.id);
+  if (!told && entries.length && !(await askConfirm('通知沒有全部送出去，可能是網路不穩。可以先取消，等一下再刪；或是現在就刪，自己跟片友說一聲。', '還是要刪除'))) {
+    await ctx.store.setClosed(plan.id, !!plan.closed);
+    return false;
+  }
+  await ctx.store.deletePlan(plan.id);
+  return true;
 }
 
 /** 刪除計畫前的提醒：有人報名、有片在路上時講清楚會失去什麼 */
@@ -328,7 +342,7 @@ function deleteWarning(plan, entries, cards) {
   const onWay = p.sent - p.received;
   return [
     `確定要刪除「${plan.title}」嗎？`,
-    entries.length ? `已經有 ${entries.length} 位片友報名${onWay ? `，還有 ${onWay} 張片在路上` : ''}。片友不會收到通知，請先跟他們說一聲。` : null,
+    entries.length ? `已經有 ${entries.length} 位片友報名${onWay ? `，還有 ${onWay} 張片在路上` : ''}。刪除後會通知他們（站內通知和 Email）。` : null,
     '計畫、報名名單、地址、收寄紀錄和照片會全部刪掉，不能復原。',
   ];
 }
