@@ -8,8 +8,9 @@ const SHOTS = process.env.SHOTS_DIR;
 const shot = async (target, name) => {
   if (!SHOTS) return;
   const page = target.page?.() ?? target;
-  await page.addStyleTag({ content: '.hp-toast { display: none !important; } header { position: static !important; }' }); // 截圖不要被擋住
+  const style = await page.addStyleTag({ content: '.hp-toast { display: none !important; } header { position: static !important; }' }); // 截圖不要被擋住
   await target.screenshot({ path: `${SHOTS}/${test.info().project.name}-${name}.png` });
+  await style.evaluate((el) => el.remove()); // 還原，後面還要檢查提示文字
 };
 
 async function login(page, email, next, handle) {
