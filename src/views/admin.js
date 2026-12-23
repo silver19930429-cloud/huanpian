@@ -1,5 +1,5 @@
 // 站長頁：寫更新紀錄、發公告給所有使用者、看意見回饋。只有站長（Firestore 的 admins/{uid}）進得來。
-import { h, field, toast, askConfirm, todayStr } from '../ui.js';
+import { h, field, toast, onlyByButton, askConfirm, todayStr } from '../ui.js';
 import { NEWS_TITLE_MAX, NEWS_BODY_MAX } from '../logic/admin.js';
 import { mergeChangelog, checkChangelog, changelogNews, CHANGELOG_TITLE_MAX, CHANGELOG_ITEMS_MAX } from '../logic/changelog.js';
 import { changelogCard } from './changelog.js';
@@ -47,8 +47,7 @@ function changelogSection(ctx, list) {
 
   const form = h('form', {
     class: 'hp-form',
-    onsubmit: async (e) => {
-      e.preventDefault();
+    onsubmit: onlyByButton(btn, async () => {
       let data;
       try { data = checkChangelog({ date: date.value, title: title.value, text: text.value }); } catch (err) { return toast(err.message, 'error'); }
       const notify = alsoNotify.checked && !editing;
@@ -67,7 +66,7 @@ function changelogSection(ctx, list) {
         toast(err.message, 'error');
         btn.disabled = false;
       }
-    },
+    }),
   },
     heading,
     h('p', { class: 'hp-muted' }, '發佈後會出現在每頁最下面的「更新紀錄」，大家都看得到。'),
