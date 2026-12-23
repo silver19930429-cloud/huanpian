@@ -50,6 +50,7 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
   await page.getByLabel('說明').fill('這次不訂主題，想寫什麼都可以！');
   await page.locator('input[type=file]').setInputFiles(IMG);
   await expect(page.locator('.hp-style__img img')).toBeVisible();
+  await expect(page.getByLabel('數量')).toHaveValue('1'); // 預填 1 張
   await page.getByLabel('數量').fill('2');
   await expect(page.getByLabel('婉拒的片')).toBeHidden(); // 選填的收在「更多設定」
   await page.getByText('更多設定（選填）').click();
