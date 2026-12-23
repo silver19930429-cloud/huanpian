@@ -68,8 +68,8 @@ test('草稿自動儲存：重新整理後可以接著寫，圖片也在；送�
   await expect(resumeHeading(page)).toBeVisible();
   await expect(page.getByText('貓貓主題換片')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await shot(page, '接著寫或重新開始');
-  await page.getByRole('button', { name: '接著寫' }).click();
+  await shot(page, '繼續填寫或重新開始');
+  await page.getByRole('button', { name: '繼續填寫' }).click();
   await expect(page.getByLabel('計畫名稱')).toHaveValue('貓貓主題換片');
   await expect(page.getByLabel('說明')).toHaveValue('寫到一半');
   await expect(page.getByLabel('卡片', { exact: true })).toBeChecked();
@@ -124,7 +124,7 @@ test('草稿放太久、日期已過：自動換成新的日期並提醒；存�
     localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)), sendBy: past, closeDate: past }));
   }, day(-3));
   await page.reload();
-  await page.getByRole('button', { name: '接著寫' }).click();
+  await page.getByRole('button', { name: '繼續填寫' }).click();
   await expect(page.getByLabel('寄出期限')).toHaveValue(day(7));
   await expect(page.getByText(/草稿裡的日期已經過了/)).toContainText('報名截止日已清空');
 

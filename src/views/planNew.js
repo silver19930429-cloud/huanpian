@@ -29,7 +29,7 @@ export async function renderNewPlan(main, ctx) {
           card.remove();
           renderForm(main, ctx, uid, { ...draft, styles: draft.styles.map((s, i) => ({ ...s, dataUrl: images[i] })) });
         },
-      }, '接著寫'),
+      }, '繼續填寫'),
       h('button', {
         type: 'button', class: 'hp-btn',
         onclick: async () => {
