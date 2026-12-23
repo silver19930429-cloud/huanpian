@@ -1,4 +1,4 @@
-import { h, field, toast, compressImage, todayStr } from '../ui.js';
+import { h, field, toast, compressImage, todayStr, fmtDate, askConfirm } from '../ui.js';
 import { styleCode, CATEGORY_NOUN } from '../logic/slots.js';
 import { categoryPicker } from './category.js';
 import { blindPostcard } from './blind.js';
@@ -10,6 +10,42 @@ export async function renderNewPlan(main, ctx) {
   const priv = await requireSetup(ctx, '/new');
   if (!priv) return;
 
+  main.append(h('span', { class: 'hp-eyebrow' }, '· New swap ·'), h('h1', {}, '開新計畫'));
+  const uid = ctx.user.uid;
+  const draft = ctx.store.getDraft(uid);
+  if (!draft) return renderForm(main, ctx, uid, null);
+
+  // 有沒送出的草稿：先問要接著寫還是重新開始
+  const at = new Date(draft.savedAt);
+  const time = `${at.getMonth() + 1}/${at.getDate()} ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  const card = h('section', { class: 'hp-card' },
+    h('h2', {}, '你有一份還沒送出的草稿'),
+    h('p', { class: 'hp-pre' }, draft.title.trim() || '（還沒取名）'),
+    h('p', { class: 'hp-muted' }, `上次存在這台裝置：${time}`),
+    h('div', { class: 'hp-row' },
+      h('button', {
+        type: 'button', class: 'hp-btn hp-btn--primary',
+        onclick: async (e) => {
+          e.currentTarget.disabled = true;
+          const images = await Promise.all(draft.styles.map((s) => ctx.store.getDraftImage(uid, s.key)));
+          card.remove();
+          renderForm(main, ctx, uid, { ...draft, styles: draft.styles.map((s, i) => ({ ...s, dataUrl: images[i] })) });
+        },
+      }, '接著寫'),
+      h('button', {
+        type: 'button', class: 'hp-btn',
+        onclick: async () => {
+          if (!await askConfirm('重新開始會刪掉這份草稿，不能復原。', '刪掉，重新開始')) return;
+          await ctx.store.clearDraft(uid);
+          card.remove();
+          renderForm(main, ctx, uid, null);
+        },
+      }, '重新開始')));
+  main.append(card);
+}
+
+/** draft：要接著寫的草稿（圖片已讀好），沒有就是空白表單 */
+function renderForm(main, ctx, uid, draft) {
   const title = h('input', { required: true, maxLength: 60, placeholder: '例如：貓貓主題換片' });
   const desc = h('textarea', { rows: 4, maxLength: 2000, placeholder: '想說的話、主題、寫什麼都可以' });
   const accepts = h('textarea', { rows: 2, maxLength: 500, placeholder: '例如：原創片、手繪片、色彩繽紛的片' });
@@ -22,26 +58,30 @@ export async function renderNewPlan(main, ctx) {
   const kindStyles = h('input', { type: 'radio', name: 'kind', value: 'styles', checked: true, onchange: () => setKind() });
   const kindBlind = h('input', { type: 'radio', name: 'kind', value: 'blind', onchange: () => setKind() });
   const blind = () => kindBlind.checked;
-  const category = categoryPicker(() => setKind());
+  const category = categoryPicker(() => setKind(), draft?.category);
   const noun = () => CATEGORY_NOUN[category.value()];
   const receiveDays = h('input', { type: 'number', required: true, min: 7, max: 90, value: 30 });
 
   // 款式：每款一張圖＋數量
   const styleList = h('div', { class: 'hp-styles' });
   const styles = [];
-  function addStyle() {
+  function addStyle(saved = null) {
     if (styles.length >= MAX_STYLES) return toast(`最多 ${MAX_STYLES} 款`, 'error');
-    const s = { dataUrl: null };
+    const s = { key: saved?.key || Math.random().toString(36).slice(2, 10), dataUrl: null };
     const preview = h('div', { class: 'hp-style__img hp-style__img--empty' }, '尚未選圖');
+    const showImage = (dataUrl) => {
+      s.dataUrl = dataUrl;
+      preview.replaceChildren(h('img', { src: dataUrl, alt: '' }));
+      preview.classList.remove('hp-style__img--empty');
+    };
     const file = h('input', {
       type: 'file', accept: 'image/*',
       onchange: async () => {
         if (!file.files[0]) return;
         try {
-          s.dataUrl = await compressImage(file.files[0]);
-          preview.replaceChildren(h('img', { src: s.dataUrl, alt: '' }));
-          preview.classList.remove('hp-style__img--empty');
-        } catch (e) { toast(e.message, 'error'); }
+          showImage(await compressImage(file.files[0]));
+        } catch (e) { return toast(e.message, 'error'); }
+        saveImage(s);
       },
     });
     s.name = h('input', { maxLength: 40, placeholder: '款式名稱（選填，例如：聖誕樹款）', 'aria-label': '款式名稱' });
@@ -65,10 +105,17 @@ export async function renderNewPlan(main, ctx) {
             styles.splice(styles.indexOf(s), 1);
             s.el.remove();
             relabel();
+            ctx.store.deleteDraftImage(uid, s.key).catch(() => {});
+            autosave();
           },
         }, '刪除這款'),
       ),
     );
+    if (saved) {
+      s.name.value = saved.name;
+      s.qty.value = saved.qty;
+      if (saved.dataUrl) showImage(saved.dataUrl);
+    }
     styles.push(s);
     styleList.append(s.el);
     relabel();
@@ -94,11 +141,56 @@ export async function renderNewPlan(main, ctx) {
   function relabel() {
     styles.forEach((s, i) => { s.el.querySelector('.hp-style__code').textContent = `${styleCode(i)} 款`; });
   }
-  addStyle();
 
-  const submit = h('button', { type: 'submit', class: 'hp-btn hp-btn--primary hp-btn--block' }, '建立計畫');
+  // 自動儲存：每次改動就存到這台裝置
+  const fields = { title, desc, accepts, rejects, closeDate, sendBy, receiveDays };
+  const snapshot = () => ({
+    ...Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, el.value])),
+    allowRaincoat: allowRaincoat.checked,
+    kind: blind() ? 'blind' : 'styles',
+    category: category.value(),
+    visibility: visPrivate.checked ? 'private' : 'public',
+    styles: styles.map((s) => ({ key: s.key, name: s.name.value, qty: s.qty.value })),
+  });
+  const saveStatus = h('p', { class: 'hp-muted hp-draft-status', role: 'status' }, draft ? '草稿已儲存' : '');
+  let sent = false; // 送出後就不再存，免得草稿又跑回來
+  let imageFailed = false;
+  function autosave() {
+    if (sent) return;
+    try {
+      ctx.store.saveDraft(uid, snapshot());
+      saveStatus.textContent = imageFailed ? '文字已儲存，但圖片存不進這台裝置，離開後要重選' : '草稿已儲存';
+    } catch {
+      saveStatus.textContent = '這個瀏覽器不能存草稿，請一次填完再送出';
+    }
+  }
+  async function saveImage(s) {
+    if (sent || !styles.includes(s)) return; // 壓縮圖片時，這款已經被刪掉或計畫已送出
+    try {
+      await ctx.store.saveDraftImage(uid, s.key, s.dataUrl);
+      imageFailed = false;
+    } catch { imageFailed = true; }
+    autosave();
+  }
+
+  let dateNote = null;
+  if (draft) {
+    for (const [k, el] of Object.entries(fields)) el.value = draft[k];
+    allowRaincoat.checked = draft.allowRaincoat;
+    (draft.kind === 'blind' ? kindBlind : kindStyles).checked = true;
+    (draft.visibility === 'private' ? visPrivate : visPublic).checked = true;
+    draft.styles.forEach((s) => addStyle(s));
+    // 草稿放太久、日期已經過了：換成新的，並說一聲
+    const changed = [];
+    if (sendBy.value && sendBy.value < todayStr()) { sendBy.value = todayStr(7); changed.push(`寄出期限改成 ${fmtDate(sendBy.value)}`); }
+    if (closeDate.value && closeDate.value < todayStr()) { closeDate.value = ''; changed.push('報名截止日已清空'); }
+    if (changed.length) dateNote = h('p', { class: 'hp-note' }, `草稿裡的日期已經過了：${changed.join('，')}。`);
+  } else addStyle();
+
+  const submit = h('button', { type: 'submit', class: 'hp-btn hp-btn--primary hp-btn--block' }, '送出計畫');
   const form = h('form', {
     class: 'hp-form',
+    oninput: autosave,
     onsubmit: async (e) => {
       e.preventDefault();
       if (!blind() && styles.some((s) => !s.dataUrl)) return toast(`每一款都要放一張${noun()}圖`, 'error');
@@ -125,6 +217,8 @@ export async function renderNewPlan(main, ctx) {
           }),
         };
         const id = await ctx.store.createPlan(plan, images);
+        sent = true;
+        await ctx.store.clearDraft(uid);
         toast('計畫建立好了！');
         ctx.go(`/p/${id}`);
       } catch (err) {
@@ -152,7 +246,7 @@ export async function renderNewPlan(main, ctx) {
         h('label', { class: 'hp-check' }, kindBlind, h('span', {}, h('strong', {}, '盲片交換'), '：不放圖，收到才知道是哪一張'))),
       styleHint,
       styleList,
-      h('button', { type: 'button', class: 'hp-btn', onclick: addStyle }, '＋ 再加一款'),
+      h('button', { type: 'button', class: 'hp-btn', onclick: () => { addStyle(); autosave(); } }, '＋ 再加一款'),
     ),
     h('section', { class: 'hp-card' },
       h('h2', {}, '時間'),
@@ -170,10 +264,13 @@ export async function renderNewPlan(main, ctx) {
         field('收到片後，幾天內要上來按「收到了」', receiveDays, '一般慣例是 30 天。'),
       ),
     ),
-    submit,
+    h('div', {}, submit, saveStatus),
   );
 
   // 收起來的欄位填錯時（例如回報天數超過範圍），先打開「更多設定」，瀏覽器才看得到那一格
   form.addEventListener('invalid', (e) => { e.target.closest('details')?.setAttribute('open', ''); }, true);
-  main.append(h('span', { class: 'hp-eyebrow' }, '· New swap ·'), h('h1', {}, '開新計畫'), form);
+  main.append(
+    h('p', { class: 'hp-muted' }, '邊填邊自動存在這台裝置，送出前別人看不到。'),
+    ...(dateNote ? [dateNote] : []),
+    form);
 }

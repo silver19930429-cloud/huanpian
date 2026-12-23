@@ -40,7 +40,7 @@ async function newPlan(page, title, { blind = false } = {}) {
     await expect(page.locator('.hp-style__img img')).toBeVisible();
   }
   await page.getByLabel('數量').fill('3');
-  await page.getByRole('button', { name: '建立計畫' }).click();
+  await page.getByRole('button', { name: '送出計畫' }).click();
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
   return page.url();
 }
