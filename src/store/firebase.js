@@ -13,6 +13,8 @@ import {
 import { connectAuthEmulator } from 'firebase/auth';
 import { firebaseConfig } from '../config.js';
 import { checkFeedback, checkNews } from '../logic/admin.js';
+import { checkSendBy } from '../logic/deadlines.js';
+import { todayTaipei } from '../logic/date.js';
 import { checkChangelog } from '../logic/changelog.js';
 import { lowestFreeNumber, signupState, parseSlotId, cardId, canCancel, editStyles, planCategory } from '../logic/slots.js';
 
@@ -340,13 +342,14 @@ export async function getAddress(id, uid) {
 export async function setClosed(id, closed) {
   await updateDoc(doc(db, 'plans', id), { closed });
 }
-/** 主揪修改計畫內容：文字、類別、款式名稱、數量、圖；quantities、images 只要給有改的款式；removed、added 是刪除和新增的款式 */
-export async function updatePlanInfo(id, { title, category, description, accepts, rejects, styleNames, quantities = {}, removed = [], added = [], images = {} }) {
+/** 主揪修改計畫內容：文字、類別、款式名稱、數量、圖、寄出期限（有改才給 sendBy）；quantities、images 只要給有改的款式；removed、added 是刪除和新增的款式 */
+export async function updatePlanInfo(id, { title, category, description, accepts, rejects, styleNames, quantities = {}, removed = [], added = [], images = {}, sendBy }) {
   const ref = doc(db, 'plans', id);
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists()) throw new Error('找不到這個計畫');
     const { styles } = snap.data();
+    if (sendBy) checkSendBy(snap.data(), sendBy, todayTaipei());
     // 數量變少或整款刪除時，在交易裡確認被拿掉的號碼真的沒人拿（同時有人報名也不會撞到）
     const dropped = styles.flatMap((s) => {
       const from = removed.includes(s.code) ? 0 : quantities[s.code] ?? s.quantity;
@@ -355,7 +358,7 @@ export async function updatePlanInfo(id, { title, category, description, accepts
     const found = await Promise.all(dropped.map((sid) => tx.get(doc(db, 'plans', id, 'slots', sid))));
     const taken = dropped.filter((_, i) => found[i].exists());
     tx.update(ref, {
-      title, category: planCategory({ category }), description, accepts, rejects,
+      title, category: planCategory({ category }), description, accepts, rejects, ...(sendBy ? { sendBy } : {}),
       styles: editStyles(styles, { names: styleNames, quantities, removed, added }, taken),
     });
     // 刪掉的代號馬上給新款式用時，圖直接蓋過去就好
