@@ -11,8 +11,15 @@ export function fakeDb(data) {
     const ms = created.get(p);
     return { toMillis: () => ms };
   };
+  // 文件的更新時間：內容換了就是新的時間
+  const updated = new Map();
+  const updateTime = (p) => {
+    if (updated.get(p)?.v !== store.get(p)) updated.set(p, { v: store.get(p), ms: clock += 1 });
+    const { ms } = updated.get(p) || { ms: 0 };
+    return { toMillis: () => ms };
+  };
   const docRef = (p) => ({
-    get: async () => ({ exists: store.has(p), data: () => store.get(p), createTime: createTime(p) }),
+    get: async () => ({ updateTime: updateTime(p), exists: store.has(p), data: () => store.get(p), createTime: createTime(p) }),
     create: async (v) => { if (store.has(p)) throw new Error('exists'); store.set(p, v); },
     delete: async () => { store.delete(p); created.delete(p); },
     update: async (v) => { if (!store.has(p)) throw new Error('missing'); store.set(p, { ...store.get(p), ...v }); },

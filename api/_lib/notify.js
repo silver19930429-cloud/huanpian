@@ -1,6 +1,7 @@
 // 通知對方（站內通知＋推播）的主要邏輯。所有資料都從資料庫重新讀過，不相信前端送來的內容。
 // deps: { db (firebase-admin Firestore), push(sub, payload), now() }
 import { buildNotice } from '../../src/logic/notice.js';
+import { stillSending } from '../../src/logic/deadlines.js';
 import { feedbackNotice } from '../../src/logic/admin.js';
 import { deliverNotice } from './deliver.js';
 
@@ -34,6 +35,17 @@ async function deliver(deps, { planId, plan, to, type, key, data }) {
   return 'sent';
 }
 
+/** 逐一通知每位片友：一個人失敗，其他人照送；重按時只補沒送到的 */
+async function deliverAll(entries, send) {
+  const results = [];
+  let failed = null;
+  for (const e of entries) {
+    try { results.push(await send(e)); } catch (err) { failed = err; }
+  }
+  if (failed) throw failed;
+  return { results };
+}
+
 /**
  * @param uid 已驗證過的呼叫者
  * @param body { type, planId, cards? }
@@ -42,7 +54,7 @@ async function deliver(deps, { planId, plan, to, type, key, data }) {
 export async function handleNotify(uid, body, deps) {
   const { type, planId } = body || {};
   if (type === 'feedback') return notifyFeedback(uid, body, deps);
-  if (!['signup', 'sent', 'received', 'deleted'].includes(type)) throw new NotifyError('bad-type');
+  if (!['signup', 'sent', 'received', 'sendby', 'deleted'].includes(type)) throw new NotifyError('bad-type');
   if (typeof planId !== 'string' || !ID.test(planId)) throw new NotifyError('bad-plan');
   const planSnap = await deps.db.doc(`plans/${planId}`).get();
   if (!planSnap.exists) throw new NotifyError('no-plan', 404);
@@ -61,20 +73,25 @@ export async function handleNotify(uid, body, deps) {
     return { results: [r] };
   }
 
+  // 主揪改了寄出期限：通知還有片沒寄完的片友。用計畫的更新時間當記號，改回舊日期也會再通知
+  if (type === 'sendby') {
+    if (plan.hostUid !== uid) throw new NotifyError('not-yours', 403);
+    const [entries, cardDocs] = await Promise.all(['entries', 'cards'].map((n) => deps.db.collection(`plans/${planId}/${n}`).get()));
+    const cards = Object.fromEntries(cardDocs.docs.map((d) => [d.id, d.data()]));
+    const stamp = planSnap.updateTime.toMillis();
+    return deliverAll(entries.docs.filter((e) => stillSending(e.data(), cards)), (e) => deliver(deps, {
+      planId, plan, to: e.id, type, key: `sendby-${stamp}-${e.id}`, data: { who, slots: e.data().picks },
+    }));
+  }
+
   // 主揪要刪除計畫：刪之前通知每一位報名的片友（刪掉後就查不到名單了）
   if (type === 'deleted') {
     if (plan.hostUid !== uid) throw new NotifyError('not-yours', 403);
     if (!plan.closed) throw new NotifyError('not-closed', 409); // 網站會先截止報名，才不會漏掉剛報名的人
     const entries = await deps.db.collection(`plans/${planId}/entries`).get();
-    const results = [];
-    let failed = null;
-    for (const e of entries.docs) {
-      try {
-        results.push(await deliver(deps, { planId, plan, to: e.id, type, key: `deleted-${e.id}`, data: { who, slots: e.data().picks } }));
-      } catch (err) { failed = err; } // 一個人失敗，其他人照送；重按時只補沒送到的
-    }
-    if (failed) throw failed;
-    return { results };
+    return deliverAll(entries.docs, (e) => deliver(deps, {
+      planId, plan, to: e.id, type, key: `deleted-${e.id}`, data: { who, slots: e.data().picks },
+    }));
   }
 
   const ids = type === 'sent' ? body.cards : [body.card];

@@ -16,6 +16,22 @@ export function dueDate(plan, delays, cid) {
 }
 
 /**
+ * 主揪改寄出期限：可以提前或延後，但不能改成過去的日期，也不能早於報名截止日。
+ * 沒有改就不檢查（期限已經過了的計畫，還是可以改別的內容）。
+ */
+export function checkSendBy(plan, next, today) {
+  if (next === plan.sendBy) return;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(next || '')) throw new Error('請選寄出期限');
+  if (next < today) throw new Error('寄出期限不能選過去的日期');
+  if (plan.signupCloseDate && next < plan.signupCloseDate) throw new Error('寄出期限不能早於報名截止日');
+}
+
+/** 這位片友和主揪之間還有片沒寄出：改寄出期限時才需要通知 */
+export function stillSending(entry, cards) {
+  return entry.picks.some((slot) => ['h2m', 'm2h'].some((dir) => !cards[cardId(slot, dir)]));
+}
+
+/**
  * 畫面上顯示的狀態：pending / overdue / sent / lost / received
  */
 export function displayStatus(plan, card, delays, cid, today) {

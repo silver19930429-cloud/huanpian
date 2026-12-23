@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, beforeEach, afterAll, describe, it, expect } from 'vitest';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, getDoc, getDocs, setDoc, deleteDoc, updateDoc, writeBatch, collection, query, where } from 'firebase/firestore';
+import { doc, getDoc, getDocs, setDoc, deleteDoc, updateDoc, deleteField, writeBatch, collection, query, where } from 'firebase/firestore';
 
 let env;
 const P = 'plan1';
@@ -210,7 +210,7 @@ describe('計畫', () => {
     await assertSucceeds(setDoc(doc(verified('host'), 'plans', 'p10'), make(codes)));
     // 網站存檔時全部欄位一起送：10 款也不能超過 Firestore 一次 1000 個運算的上限
     await assertSucceeds(updateDoc(doc(verified('host'), 'plans', P), {
-      visibility: 'private', title: '新名稱', category: 'card', description: '說明', accepts: '手繪片', rejects: 'ibon 片',
+      visibility: 'private', sendBy: '2027-01-10', title: '新名稱', category: 'card', description: '說明', accepts: '手繪片', rejects: 'ibon 片',
       styles: codes.map((code) => ({ code, name: '款'.repeat(40), quantity: 99 })),
     }));
     const amy = verified('amy');
@@ -232,8 +232,21 @@ describe('計畫', () => {
     await assertFails(deleteDoc(img('amy')));
     await assertSucceeds(deleteDoc(img('host')));
   });
-  it('不能改寄出期限，名稱不能空白', async () => {
-    await assertFails(updateDoc(doc(verified('host'), 'plans', P), { sendBy: '2099-01-01' }));
+  it('主揪可以改寄出期限：要是日期、不能早於報名截止日；別人不行，也不能改報名截止日', async () => {
+    const ref = (uid) => doc(verified(uid), 'plans', P);
+    await assertSucceeds(updateDoc(ref('host'), { sendBy: '2027-01-10' }));
+    await assertFails(updateDoc(ref('amy'), { sendBy: '2027-01-11' }));
+    for (const sendBy of ['', '明天', 5, null, deleteField()]) await assertFails(updateDoc(ref('host'), { sendBy }));
+    await assertFails(updateDoc(ref('host'), { signupCloseDate: '2027-01-05' }));
+    await setDoc(doc(verified('host'), 'plans', 'pc'), {
+      title: 'x', hostUid: 'host', hostHandle: 'hostie', closed: false, visibility: 'public',
+      signupCloseDate: '2027-01-05', sendBy: '2027-01-10', styles: [{ code: 'A', name: '', quantity: 1 }],
+    });
+    const closing = doc(verified('host'), 'plans', 'pc');
+    await assertFails(updateDoc(closing, { sendBy: '2027-01-04' }));
+    await assertSucceeds(updateDoc(closing, { sendBy: '2027-01-05' }));
+  });
+  it('名稱不能空白', async () => {
     await assertFails(updateDoc(doc(verified('host'), 'plans', P), { title: '' }));
   });
   it('主揪可以換圖，別人不行', async () => {
