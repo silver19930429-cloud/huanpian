@@ -1,4 +1,4 @@
-import { h, field, toast, compressImage, todayStr, fmtDate, askConfirm } from '../ui.js';
+import { h, field, toast, onlyByButton, compressImage, todayStr, fmtDate, askConfirm } from '../ui.js';
 import { styleCode, CATEGORY_NOUN, MAX_STYLES } from '../logic/slots.js';
 import { categoryPicker } from './category.js';
 import { blindPostcard } from './blind.js';
@@ -189,8 +189,7 @@ function renderForm(main, ctx, uid, draft) {
   const form = h('form', {
     class: 'hp-form',
     oninput: autosave,
-    onsubmit: async (e) => {
-      e.preventDefault();
+    onsubmit: onlyByButton(submit, async () => {
       if (!blind() && styles.some((s) => !s.dataUrl)) return toast(`每一款都要放一張${noun()}圖`, 'error');
       if (closeDate.value && closeDate.value > sendBy.value) return toast('報名截止日要在寄出期限之前', 'error');
       submit.disabled = true;
@@ -223,7 +222,7 @@ function renderForm(main, ctx, uid, draft) {
         toast(err.message, 'error');
         submit.disabled = false;
       }
-    },
+    }),
   },
     h('section', { class: 'hp-card' },
       h('h2', {}, '基本資料'),
