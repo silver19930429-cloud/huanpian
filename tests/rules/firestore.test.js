@@ -185,17 +185,45 @@ describe('計畫', () => {
     for (const quantity of [0, 100, 1.5, '3']) {
       await assertFails(updateDoc(doc(host, 'plans', P), { styles: [{ code: 'A', quantity }, { code: 'B', quantity: 1 }] }));
     }
+    for (const name of ['款'.repeat(41), 5, ['x'], null]) {
+      await assertFails(updateDoc(doc(host, 'plans', P), { styles: [{ code: 'A', name, quantity: 2 }] }));
+    }
+    for (const code of ['', 'A:1', 5]) {
+      await assertFails(updateDoc(doc(host, 'plans', P), { styles: [{ code, quantity: 2 }] }));
+    }
     await assertFails(updateDoc(doc(host, 'plans', P), { styles: [{ code: 'A', quantity: 2, extra: 1 }, { code: 'B', quantity: 1 }] }));
   });
-  it('主揪可以新增、刪除款式（1～6 款），代號不能重複或亂排；別人不行', async () => {
+  it('主揪可以新增、刪除款式（1～10 款），代號不能重複或亂排；別人不行', async () => {
     const ref = (uid) => doc(verified(uid), 'plans', P);
     const styles = (...codes) => ({ styles: codes.map((code) => ({ code, name: '', quantity: 1 })) });
-    await assertSucceeds(updateDoc(ref('host'), styles('A', 'B', 'C', 'D', 'E', 'F')));
+    await assertSucceeds(updateDoc(ref('host'), styles(...'ABCDEFGHIJ')));
     await assertSucceeds(updateDoc(ref('host'), styles('A', 'C')));
-    for (const bad of [[], ['A', 'B', 'C', 'D', 'E', 'F', 'G'], ['A', 'A'], ['B', 'A'], ['A', 'b'], ['A', 'AB']]) {
+    for (const bad of [[], [...'ABCDEFGHIJK'], ['A', 'A'], ['B', 'A'], ['A', 'b'], ['A', 'AB']]) {
       await assertFails(updateDoc(ref('host'), styles(...bad)));
     }
     await assertFails(updateDoc(ref('amy'), styles('A')));
+  });
+  it('10 款的計畫：可以開團、一次報名全部、一次回報全部寄出；11 款不能開', async () => {
+    const codes = [...'ABCDEFGHIJ'];
+    const make = (list) => ({ title: 'x', hostUid: 'host', hostHandle: 'hostie', closed: false, visibility: 'public', styles: list.map((code) => ({ code, name: '', quantity: 1 })) });
+    await assertFails(setDoc(doc(verified('host'), 'plans', 'p11'), make([...codes, 'K'])));
+    await assertSucceeds(setDoc(doc(verified('host'), 'plans', 'p10'), make(codes)));
+    // 網站存檔時全部欄位一起送：10 款也不能超過 Firestore 一次 1000 個運算的上限
+    await assertSucceeds(updateDoc(doc(verified('host'), 'plans', P), {
+      visibility: 'private', title: '新名稱', category: 'card', description: '說明', accepts: '手繪片', rejects: 'ibon 片',
+      styles: codes.map((code) => ({ code, name: '款'.repeat(40), quantity: 99 })),
+    }));
+    const amy = verified('amy');
+    const slots = codes.map((c) => `${c}1`);
+    await assertSucceeds(signupBatch(amy, 'amy', 'amy', slots).commit());
+    const b = writeBatch(amy);
+    b.set(doc(amy, 'plans', P, 'photos', 'ph'), { uid: 'amy', dataUrl: 'data:' });
+    for (const slot of slots) {
+      b.set(doc(amy, 'plans', P, 'cards', `${slot}-m2h`), {
+        slot, dir: 'm2h', from: 'amy', to: 'host', status: 'sent', sentAt: '2026-12-23', sentPhotoId: 'ph', receivedAt: null, receivedPhotoId: null, message: '',
+      });
+    }
+    await assertSucceeds(b.commit());
   });
   it('主揪可以加新款式的圖、刪掉款式的圖，別人不行', async () => {
     const img = (uid) => doc(verified(uid), 'plans', P, 'images', 'C');

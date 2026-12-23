@@ -285,12 +285,12 @@ describe('主揪新增、刪除款式', () => {
   it('刪掉最後一款再新增，用同一個代號', () => {
     expect(editStyles(styles, { removed: ['C'], added: [{ code: 'C', name: '新', quantity: 1 }] }, []).at(-1)).toEqual({ code: 'C', name: '新', quantity: 1 });
   });
-  it('有人報名的不能刪；至少一款、最多六款；新款數量要 1～99', () => {
+  it('有人報名的不能刪；至少一款、最多十款；新款數量要 1～99', () => {
     expect(() => editStyles(styles, { removed: ['B'] }, ['B3'])).toThrow('B 款已經有人報名');
     expect(() => editStyles(styles, { removed: ['A', 'B', 'C'] }, [])).toThrow('至少要一款');
     const add = (n) => nextStyleCodes(['C'], n).map((code) => ({ code, quantity: 1 }));
-    expect(editStyles(styles, { added: add(3) }, [])).toHaveLength(6);
-    expect(() => editStyles(styles, { added: add(4) }, [])).toThrow('最多 6 款');
+    expect(editStyles(styles, { added: add(7) }, [])).toHaveLength(10);
+    expect(() => editStyles(styles, { added: add(8) }, [])).toThrow('最多 10 款');
     expect(() => editStyles(styles, { added: [{ code: 'D', quantity: 0 }] }, [])).toThrow('1～99');
   });
   it('編輯時計畫被別的視窗改過，代號對不上就擋下', () => {

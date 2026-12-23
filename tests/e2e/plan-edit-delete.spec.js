@@ -184,3 +184,25 @@ test('主揪可以新增、刪除款式；有人報名的不能刪', async ({ pa
   await expect(page.locator('.hp-overview__row td').first()).toHaveText('C1');
   await shot(page.locator('.hp-gallery'), '計畫頁款式');
 });
+
+test('最多 10 款：開新計畫和編輯計畫都一樣', async ({ page }) => {
+  await login(page, 'host@example.com', '/me', 'hostie');
+  const add = page.getByRole('button', { name: '＋ 再加一款' });
+  await page.goto('/?demo=1#/new');
+  await page.getByLabel('計畫名稱').fill('十款盲片');
+  await page.getByLabel(/盲片交換/).check();
+  for (let i = 0; i < 8; i++) await add.click();
+  await page.getByRole('button', { name: '建立計畫' }).click();
+  await expect(page.getByRole('heading', { name: '十款盲片' })).toBeVisible();
+  await expect(page.locator('.hp-postcard')).toHaveCount(9);
+  await page.getByRole('button', { name: '編輯計畫內容' }).click();
+  await add.click();
+  await add.click(); // 第 11 款加不進去
+  await expect(page.getByText('最多 10 款')).toBeVisible();
+  await expect(page.locator('.hp-rules .hp-style')).toHaveCount(10);
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.locator('.hp-postcard strong').last()).toHaveText('J 款');
+  await expect(page.locator('.hp-postcard')).toHaveCount(10);
+  await shot(page.locator('.hp-gallery'), '十款計畫');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});

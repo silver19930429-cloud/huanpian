@@ -119,23 +119,32 @@ service cloud.firestore {
         // 類別：明信片、卡片、信件交換（舊計畫沒有這欄＝明信片）
         && (!('category' in request.resource.data) || request.resource.data.category in ['postcard', 'card', 'letter'])
         && request.resource.data.styles is list
-        && request.resource.data.styles.size() >= 1 && request.resource.data.styles.size() <= 6
+        && request.resource.data.styles.size() >= 1 && request.resource.data.styles.size() <= 10
         && request.resource.data.hostHandle == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.handle;
-      // 款式可以改名字和數量（1～99）、新增、刪除，最多 6 款
+      // 款式可以改名字和數量（1～99）、新增、刪除，最多 10 款
       // 代號要是 A～Z、由前往後排（順便保證不重複），新增的才會接在後面
       // 有人報名的款式不能刪、數量不能少於已發出的號碼，由網站在交易裡檢查（規則沒辦法數有幾個編號）
-      function okStyle(b, i) {
-        return i >= b.size() || (
-          b[i].keys().hasOnly(['code', 'name', 'quantity'])
-          && b[i].code is string && b[i].code.matches('^[A-Z]$')
-          && (i == 0 || b[i - 1].code < b[i].code)
-          && b[i].quantity is int && b[i].quantity >= 1 && b[i].quantity <= 99
-          && (!('name' in b[i]) || (b[i].name is string && b[i].name.size() <= 40)));
+      // Firestore 一次請求最多算 1000 個運算，10 款會用掉不少：這裡用 let 存起來、少重複取值
+      // prev 是前一款的代號，keys 是可以有的欄位
+      // matches 只有文字能用，所以同時檢查了型別、長度；'A:10' 一次檢查代號（A～Z）和數量（1～99）
+      function okStyle(s, prev, keys) {
+        return s.keys().hasOnly(keys) && prev < s.code && s.quantity is int
+          && (s.code + ':' + string(s.quantity)).matches('^[A-Z]:[1-9][0-9]?$')
+          && s.get('name', '').matches('^(?s:.{0,40})$');
       }
       function okStyles(b) {
-        return b is list && b.size() >= 1 && b.size() <= 6
-          && okStyle(b, 0) && okStyle(b, 1) && okStyle(b, 2)
-          && okStyle(b, 3) && okStyle(b, 4) && okStyle(b, 5);
+        let n = b.size();
+        let k = ['code', 'name', 'quantity'];
+        return b is list && n >= 1 && n <= 10 && okStyle(b[0], '', k)
+          && (n < 2 || okStyle(b[1], b[0].code, k))
+          && (n < 3 || okStyle(b[2], b[1].code, k))
+          && (n < 4 || okStyle(b[3], b[2].code, k))
+          && (n < 5 || okStyle(b[4], b[3].code, k))
+          && (n < 6 || okStyle(b[5], b[4].code, k))
+          && (n < 7 || okStyle(b[6], b[5].code, k))
+          && (n < 8 || okStyle(b[7], b[6].code, k))
+          && (n < 9 || okStyle(b[8], b[7].code, k))
+          && (n < 10 || okStyle(b[9], b[8].code, k));
       }
       function okText(d, k, max) { return !(k in d) || (d[k] is string && d[k].size() <= max); }
       // 主揪可以改：開放/截止、公開/私人、類別、名稱、說明、想收到、婉拒、款式；不能改日期和主揪

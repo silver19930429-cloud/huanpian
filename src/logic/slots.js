@@ -231,7 +231,7 @@ export function highestTaken(code, takenSlotIds) {
 }
 
 export const MAX_QUANTITY = 99;
-export const MAX_STYLES = 6;
+export const MAX_STYLES = 10; // 改的話 firestore.rules 也要一起改
 
 function checkQuantity(quantity) {
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) throw new Error(`數量要填 1～${MAX_QUANTITY}`);
