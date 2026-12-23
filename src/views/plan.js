@@ -1,4 +1,4 @@
-import { h, field, toast, fmtDate, askConfirm, todayStr, compressImage } from '../ui.js';
+import { h, field, toast, onlyByButton, fmtDate, askConfirm, todayStr, compressImage } from '../ui.js';
 import {
   remainingByStyle, signupState, myTodo, planCategory, CATEGORY_NOUN, CATEGORY_EN, buildOverview, canCancel, cardId, planDone, planProgress, highestTaken, nextStyleCodes, MAX_QUANTITY, MAX_STYLES, albumItems, isPublicPlan, isBlind,
 } from '../logic/slots.js';
@@ -162,8 +162,7 @@ function planEditForm(ctx, plan, images, slots, onCancel) {
   list.append(...current.map((s) => s.el));
   return h('form', {
     class: 'hp-form',
-    onsubmit: async (e) => {
-      e.preventDefault();
+    onsubmit: onlyByButton(save, async () => {
       if (!isBlind(plan) && added.some((s) => !s.newImage)) return toast(`新增的款式要放一張${noun}圖`, 'error');
       save.disabled = true;
       try {
@@ -182,7 +181,7 @@ function planEditForm(ctx, plan, images, slots, onCancel) {
         toast('已更新計畫內容');
         ctx.rerender();
       } catch (err) { toast(err.message, 'error'); save.disabled = false; }
-    },
+    }),
   },
     h('h2', {}, '編輯計畫內容'),
     category.el,
@@ -273,8 +272,7 @@ async function signupForm(box, ctx, plan, remain) {
 
   box.append(h('form', {
     class: 'hp-form',
-    onsubmit: async (e) => {
-      e.preventDefault();
+    onsubmit: onlyByButton(submit, async () => {
       const styles = picks.filter((p) => p.cb.checked).map((p) => p.cb.value);
       if (!styles.length) return toast('請至少勾一款', 'error');
       submit.disabled = true;
@@ -286,7 +284,7 @@ async function signupForm(box, ctx, plan, remain) {
         notify('signup', plan.id);
         ctx.rerender();
       } catch (err) { toast(err.message, 'error'); submit.disabled = false; }
-    },
+    }),
   },
     h('h2', {}, '報名'),
     h('fieldset', {}, h('legend', {}, '想換哪幾款？'), picks.map((p) => p.el)),

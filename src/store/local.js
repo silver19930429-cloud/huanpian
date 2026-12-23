@@ -5,6 +5,8 @@ import { buildNotice } from '../logic/notice.js';
 import { checkFeedback, checkNews, feedbackNotice, newsNotice } from '../logic/admin.js';
 import { checkChangelog } from '../logic/changelog.js';
 
+export * from './draft.js'; // 開新計畫的草稿
+
 const KEY = 'hp-demo-db';
 const empty = () => ({ users: {}, session: null, profiles: {}, handles: {}, privates: {}, plans: {}, notices: {} });
 // 有些環境（例如嵌在別的網站裡）不能用 localStorage，就只存在記憶體，重新整理會清空

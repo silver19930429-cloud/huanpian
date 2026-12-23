@@ -40,7 +40,7 @@ async function newPlan(page, title, { blind = false } = {}) {
     await expect(page.locator('.hp-style__img img')).toBeVisible();
   }
   await page.getByLabel('數量').fill('3');
-  await page.getByRole('button', { name: '建立計畫' }).click();
+  await page.getByRole('button', { name: '送出計畫' }).click();
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
   return page.url();
 }
@@ -192,7 +192,7 @@ test('最多 10 款：開新計畫和編輯計畫都一樣', async ({ page }) =>
   await page.getByLabel('計畫名稱').fill('十款盲片');
   await page.getByLabel(/盲片交換/).check();
   for (let i = 0; i < 8; i++) await add.click();
-  await page.getByRole('button', { name: '建立計畫' }).click();
+  await page.getByRole('button', { name: '送出計畫' }).click();
   await expect(page.getByRole('heading', { name: '十款盲片' })).toBeVisible();
   await expect(page.locator('.hp-postcard')).toHaveCount(9);
   await page.getByRole('button', { name: '編輯計畫內容' }).click();

@@ -50,6 +50,17 @@ export function field(label, input, hint) {
   );
 }
 
+/**
+ * 送出後別人看得到、會發通知的表單用：真的按下按鈕才送出。
+ * 瀏覽器預設在輸入框按 Enter（手機鍵盤的「前往」）就會送出整張表單，所以按鈕不用 submit，自己檢查必填再送。
+ * 用法：onsubmit: onlyByButton(按鈕, async () => { … })
+ */
+export function onlyByButton(button, run) {
+  button.type = 'button';
+  button.addEventListener('click', () => { if (button.form.reportValidity()) run(); });
+  return (e) => e.preventDefault();
+}
+
 /** 把使用者選的圖片縮小成 JPEG data URL（最長邊 1000px，盡量小於 600KB） */
 export async function compressImage(file, maxSide = 1000) {
   const url = URL.createObjectURL(file);

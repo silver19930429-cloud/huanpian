@@ -16,6 +16,8 @@ import { checkFeedback, checkNews } from '../logic/admin.js';
 import { checkChangelog } from '../logic/changelog.js';
 import { lowestFreeNumber, signupState, parseSlotId, cardId, canCancel, editStyles, planCategory } from '../logic/slots.js';
 
+export * from './draft.js'; // 開新計畫的草稿（只存這台裝置）
+
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -210,23 +212,35 @@ export async function deleteChangelog(id) {
   else await deleteDoc(doc(db, 'changelog', id));
 }
 
+const OFFLINE = '網路不穩，請稍後';
+/**
+ * 用交易寫入：連不上會重試幾次，還是不行就丟錯。
+ * 不用 writeBatch，因為斷線時它不會失敗，會默默排隊，等網路恢復才突然冒出計畫。
+ */
 export async function createPlan(plan, images) {
-  const u = me();
-  const prof = await getProfile(u.uid);
-  if (!prof) throw new Error('請先設定 ID');
-  const priv = await getPrivate();
-  if (!priv?.address?.line) throw new Error('請先填寫收件地址');
-  const ref = doc(collection(db, 'plans'));
-  const b = writeBatch(db);
-  b.set(ref, {
-    ...plan, hostUid: u.uid, hostHandle: prof.handle, closed: false, createdAt: serverTimestamp(),
-  });
-  for (const [code, dataUrl] of Object.entries(images)) {
-    b.set(doc(db, 'plans', ref.id, 'images', code), { dataUrl });
+  if (navigator.onLine === false) throw new Error(OFFLINE);
+  try {
+    const u = me();
+    const prof = await getProfile(u.uid);
+    if (!prof) throw new Error('請先設定 ID');
+    const priv = await getPrivate();
+    if (!priv?.address?.line) throw new Error('請先填寫收件地址');
+    const ref = doc(collection(db, 'plans'));
+    await runTransaction(db, async (tx) => {
+      if ((await tx.get(ref)).exists()) return; // 上一次其實寫成功了，只是沒收到回應
+      tx.set(ref, {
+        ...plan, hostUid: u.uid, hostHandle: prof.handle, closed: false, createdAt: serverTimestamp(),
+      });
+      for (const [code, dataUrl] of Object.entries(images)) {
+        tx.set(doc(db, 'plans', ref.id, 'images', code), { dataUrl });
+      }
+      tx.set(doc(db, 'plans', ref.id, 'addresses', u.uid), { ...priv.address, note: '' });
+    });
+    return ref.id;
+  } catch (e) {
+    if (['unavailable', 'deadline-exceeded'].includes(e?.code)) throw new Error(OFFLINE);
+    throw e;
   }
-  b.set(doc(db, 'plans', ref.id, 'addresses', u.uid), { ...priv.address, note: '' });
-  await b.commit();
-  return ref.id;
 }
 
 export async function getPlan(id) {

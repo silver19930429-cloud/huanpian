@@ -69,7 +69,7 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   await page.locator('input[type=file]').setInputFiles(IMG);
   await expect(page.locator('.hp-style__img img')).toBeVisible();
   await page.getByLabel('數量').fill('1');
-  await page.getByRole('button', { name: '建立計畫' }).click();
+  await page.getByRole('button', { name: '送出計畫' }).click();
   await expect(page.getByRole('heading', { name: '模擬器換片' })).toBeVisible();
   await expect(page.locator('.hp-postcard img')).toBeVisible();
   const planUrl = page.url();
@@ -249,4 +249,41 @@ test('Firebase：在別的分頁點驗證連結後，重新整理就能用（不
   await expect(page.getByLabel('收件人姓名')).toBeVisible();
   await expect(page.locator('main')).not.toContainText('null'); // 新帳號的個人資料頁不能印出 null
   expect(errors).toEqual([]);
+});
+
+test('Firebase：斷線時按「建立計畫」會說明，網路恢復後不會自己冒出計畫', async ({ page }) => {
+  const run = Date.now().toString(36);
+  const title = `斷線換片${run}`;
+  const count = async () => {
+    const res = await fetch(`http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents:runQuery`, {
+      method: 'POST', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'plans' }], where: { fieldFilter: { field: { fieldPath: 'title' }, op: 'EQUAL', value: { stringValue: title } } } } }),
+    });
+    return (await res.json()).filter((r) => r.document).length;
+  };
+  await page.goto('/#/login?next=%2Fme');
+  await register(page, `off-${run}@example.com`, `off_${run}`, '台北市斷線路 1 號');
+  await page.getByRole('link', { name: '開新計畫' }).click();
+  await page.getByLabel('計畫名稱').fill(title);
+  await page.getByLabel(/盲片交換/).check();
+
+  // 手機顯示有網路、其實送不出去
+  const writes = /127\.0\.0\.1:8080.*(Write|:commit|:batchGet)/;
+  await page.route(writes, (r) => r.abort());
+  const btn = page.locator('.hp-form > .hp-btn--block');
+  const label = await btn.textContent();
+  await btn.click();
+  await expect(btn).toHaveText('建立中…');
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/mobile-建立中.png` });
+  await expect(page.locator('#hp-toast')).toHaveText('網路不穩，請稍後', { timeout: 45_000 });
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/mobile-沒網路提醒.png` });
+  await expect(btn).toHaveText(label);
+  await expect(page.getByLabel('計畫名稱')).toHaveValue(title); // 填的東西還在
+
+  await page.unroute(writes);
+  await page.waitForTimeout(5000);
+  expect(await count()).toBe(0); // 沒有偷偷排隊
+  await btn.click();
+  await expect(page.getByRole('heading', { name: title })).toBeVisible();
+  expect(await count()).toBe(1);
 });
