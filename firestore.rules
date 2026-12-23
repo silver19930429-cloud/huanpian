@@ -121,23 +121,24 @@ service cloud.firestore {
         && request.resource.data.styles is list
         && request.resource.data.styles.size() >= 1 && request.resource.data.styles.size() <= 6
         && request.resource.data.hostHandle == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.handle;
-      // 款式只能改名字和數量（1～99）：款數、代號不能動（編號已經發出去了）
-      // 數量不能少於已發出的號碼，由網站在交易裡檢查（規則沒辦法數有幾個編號）
-      function sameStyle(a, b, i) {
-        return i >= a.size() || (
+      // 款式可以改名字和數量（1～99）、新增、刪除，最多 6 款
+      // 代號要是 A～Z、由前往後排（順便保證不重複），新增的才會接在後面
+      // 有人報名的款式不能刪、數量不能少於已發出的號碼，由網站在交易裡檢查（規則沒辦法數有幾個編號）
+      function okStyle(b, i) {
+        return i >= b.size() || (
           b[i].keys().hasOnly(['code', 'name', 'quantity'])
-          && b[i].code == a[i].code
-          && (b[i].quantity == a[i].quantity
-            || (b[i].quantity is int && b[i].quantity >= 1 && b[i].quantity <= 99))
+          && b[i].code is string && b[i].code.matches('^[A-Z]$')
+          && (i == 0 || b[i - 1].code < b[i].code)
+          && b[i].quantity is int && b[i].quantity >= 1 && b[i].quantity <= 99
           && (!('name' in b[i]) || (b[i].name is string && b[i].name.size() <= 40)));
       }
-      function okStyles(a, b) {
-        return b is list && b.size() == a.size()
-          && sameStyle(a, b, 0) && sameStyle(a, b, 1) && sameStyle(a, b, 2)
-          && sameStyle(a, b, 3) && sameStyle(a, b, 4) && sameStyle(a, b, 5);
+      function okStyles(b) {
+        return b is list && b.size() >= 1 && b.size() <= 6
+          && okStyle(b, 0) && okStyle(b, 1) && okStyle(b, 2)
+          && okStyle(b, 3) && okStyle(b, 4) && okStyle(b, 5);
       }
       function okText(d, k, max) { return !(k in d) || (d[k] is string && d[k].size() <= max); }
-      // 主揪可以改：開放/截止、公開/私人、類別、名稱、說明、想收到、婉拒、款式名稱和數量；不能改日期和主揪
+      // 主揪可以改：開放/截止、公開/私人、類別、名稱、說明、想收到、婉拒、款式；不能改日期和主揪
       allow update: if isHost()
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['closed', 'visibility', 'category', 'title', 'description', 'accepts', 'rejects', 'styles'])
@@ -148,7 +149,7 @@ service cloud.firestore {
         && okText(request.resource.data, 'description', 2000)
         && okText(request.resource.data, 'accepts', 500)
         && okText(request.resource.data, 'rejects', 500)
-        && okStyles(resource.data.styles, request.resource.data.styles);
+        && okStyles(request.resource.data.styles);
 
       // 主揪可以刪除整個計畫（網站會先刪掉底下的報名、地址、紀錄、照片，最後才刪計畫）
       allow delete: if signedIn() && resource.data.hostUid == request.auth.uid;

@@ -231,21 +231,51 @@ export function highestTaken(code, takenSlotIds) {
 }
 
 export const MAX_QUANTITY = 99;
+export const MAX_STYLES = 6;
+
+function checkQuantity(quantity) {
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) throw new Error(`數量要填 1～${MAX_QUANTITY}`);
+}
 
 /**
- * 主揪編輯款式：改名字和數量，代號與款數照舊。數量不能少於已經發出去的最大號碼。
- * @param {{ names?: Record<string,string>, quantities?: Record<string,number> }} edits 沒列到的款式照舊
+ * 新增款式要用的代號：接在留下來的最後一款後面（中間刪掉的代號不補，片友才不會搞混）。
+ * @param {string[]} keptCodes 留下來的款式代號
+ * @param {number} count 要新增幾款
+ */
+export function nextStyleCodes(keptCodes, count) {
+  const last = Math.max(-1, ...keptCodes.map((c) => c.charCodeAt(0) - 65));
+  if (last + count > 25) throw new Error('款式代號已經用到 Z，不能再新增了');
+  return Array.from({ length: count }, (_, i) => styleCode(last + 1 + i));
+}
+
+/**
+ * 主揪編輯款式：改名字和數量、刪除、新增。留下來的款式代號照舊（編號已經發出去了）。
+ * 數量不能少於已經發出去的最大號碼；有人報名的款式不能刪。
+ * @param {{ names?: Record<string,string>, quantities?: Record<string,number>, removed?: string[],
+ *   added?: {code:string, name?:string, quantity:number}[] }} edits 沒列到的款式照舊；added 的代號用 nextStyleCodes 算
  * @param {string[]} takenSlotIds 已被報走的編號
  */
-export function editStyles(styles, { names, quantities = {} }, takenSlotIds) {
-  return renameStyles(styles, names).map((s) => {
+export function editStyles(styles, { names, quantities = {}, removed = [], added = [] }, takenSlotIds) {
+  for (const code of removed) {
+    if (highestTaken(code, takenSlotIds)) throw new Error(`${code} 款已經有人報名，不能刪除`);
+  }
+  const kept = styles.filter((s) => !removed.includes(s.code));
+  const total = kept.length + added.length;
+  if (total < 1) throw new Error('至少要一款');
+  if (total > MAX_STYLES) throw new Error(`最多 ${MAX_STYLES} 款`);
+  // 代號對不上＝編輯的時候計畫被另一個視窗改過
+  const codes = nextStyleCodes(kept.map((s) => s.code), added.length);
+  if (added.some((s, i) => s.code !== codes[i])) throw new Error('計畫剛剛被改過，請重新整理後再編輯');
+  const edited = renameStyles(kept, names).map((s) => {
     const quantity = quantities[s.code] ?? s.quantity;
     if (quantity === s.quantity) return s;
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) throw new Error(`數量要填 1～${MAX_QUANTITY}`);
+    checkQuantity(quantity);
     const top = highestTaken(s.code, takenSlotIds);
     if (quantity < top) throw new Error(`${s.code} 款已經發到 ${s.code}${top}，數量不能少於 ${top} 張`);
     return { ...s, quantity };
   });
+  added.forEach((s) => checkQuantity(s.quantity));
+  return [...edited, ...renameStyles(added, Object.fromEntries(added.map((s) => [s.code, s.name || ''])))];
 }
 
 /** 交換方式：指定款式（看圖選款）或盲片交換（不放圖、收到才知道是哪張）。舊計畫沒有這欄＝指定款式 */

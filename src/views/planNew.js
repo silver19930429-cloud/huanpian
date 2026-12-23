@@ -1,10 +1,8 @@
 import { h, field, toast, compressImage, todayStr } from '../ui.js';
-import { styleCode, CATEGORY_NOUN } from '../logic/slots.js';
+import { styleCode, CATEGORY_NOUN, MAX_STYLES } from '../logic/slots.js';
 import { categoryPicker } from './category.js';
 import { blindPostcard } from './blind.js';
 import { requireSetup } from './profile.js';
-
-const MAX_STYLES = 6;
 
 export async function renderNewPlan(main, ctx) {
   const priv = await requireSetup(ctx, '/new');
