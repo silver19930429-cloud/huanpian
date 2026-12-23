@@ -6,6 +6,7 @@ export const NOTIFY_TYPES = {
   signup: '有人報名我開的計畫',
   sent: '對方寄出要給我的片',
   received: '對方收到我寄的片',
+  sendby: '主揪改了寄出期限',
   deleted: '主揪刪除我報名的計畫',
   remind: '期限快到、逾期、問我收到了沒（每天最多一則）',
   news: '站長公告（新功能、維修通知）',
@@ -17,7 +18,7 @@ export function wantsPush(priv, type) {
 }
 
 /** 也會寄 Email 的通知種類（站長公告不寄信，免得一次寄給所有人超過每天的寄信額度） */
-export const MAIL_TYPES = ['signup', 'sent', 'received', 'deleted', 'remind'];
+export const MAIL_TYPES = ['signup', 'sent', 'received', 'sendby', 'deleted', 'remind'];
 
 /** 使用者的 Email 設定：沒設定就是全部開啟 */
 export function wantsMail(priv, type) {
@@ -50,6 +51,7 @@ ${lines.map((l) => `<p style="margin:0 0 10px;line-height:1.7">${esc(l)}</p>`).j
  * signup：{ plan, who, slots }    給主揪
  * sent：{ plan, who, slots, date, cards } 給收件人；cards 是這次寄出的片（id），連結會直接打開「確認收到」
  * received：{ plan, who, slots, date, message } 給寄件人
+ * sendby：{ plan, who, slots }    給還有片沒寄完的片友；plan 是改好日期之後的
  * deleted：{ plan, who, slots }   給報名的片友（計畫已經不在，連到「我的計畫」）
  * 回傳的 action 是信裡按鈕的字（沒有就用「打開幻片」）
  */
@@ -66,6 +68,9 @@ export function buildNotice(type, { plan, planId, who, slots, date, message, car
   if (type === 'received') {
     const says = message ? `對方說：「${message}」` : '';
     return { title: `${who} 收到你的片了`, body: `「${plan.title}」的 ${list}，在 ${fmtDate(date)} 收到。${says}`, url };
+  }
+  if (type === 'sendby') {
+    return { title: `「${plan.title}」的寄出期限改成 ${fmtDate(plan.sendBy)}`, body: `主揪 ${who} 改了寄出期限，請在 ${fmtDate(plan.sendBy)} 前寄出。你的編號是 ${list}。\n按過「延期 2 週」的片，會從新的日期往後算。`, url };
   }
   if (type === 'deleted') {
     return { title: `「${plan.title}」已經被主揪刪除`, body: `主揪 ${who} 刪除了這個計畫，你的編號 ${list} 也一起取消了。\n如果你的片已經寄出，或還在等對方的片，請直接聯絡主揪。`, url: '#/mine' };

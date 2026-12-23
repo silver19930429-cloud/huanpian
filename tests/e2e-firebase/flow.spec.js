@@ -76,6 +76,7 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   // 主揪事後補充說明、幫款式取名（真的寫進 Firestore，重新整理後還在）
   await page.getByRole('button', { name: '編輯計畫內容' }).click();
   await page.getByLabel('說明').fill('補充：請寫上你的城市');
+  await page.getByLabel('寄出期限').fill('2099-01-20');
   await page.getByLabel('A 款名稱').fill('聖誕樹款');
   await page.getByLabel('A 款數量').fill('3');
   const oldImg = await page.locator('.hp-postcard img').getAttribute('src');
@@ -86,6 +87,7 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   await expect(page.getByText('已更新計畫內容')).toBeVisible();
   await page.reload();
   await expect(page.getByText('補充：請寫上你的城市')).toBeVisible();
+  await expect(page.locator('.hp-plan-head')).toContainText('1/20 前寄出');
   await expect(page.locator('.hp-postcard figcaption')).toContainText('聖誕樹款');
   await expect(page.locator('.hp-remain')).toHaveText('剩 3 / 3 張');
   expect(await page.locator('.hp-postcard img').getAttribute('src')).not.toBe(oldImg);
@@ -203,6 +205,13 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   // 通知：片友收到「主揪收到了」，帶留言
   const recvNotice = await expectNotice((n) => n.title === `host_${run} 收到你的片了`);
   expect(recvNotice.body).toContain('對方說：「收到囉」');
+  // 主揪還沒寄，先改寄出期限：片友收到通知（真的經過伺服器）
+  await page.getByRole('button', { name: '編輯計畫內容' }).click();
+  await page.getByLabel('寄出期限').fill('2099-02-15');
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.getByText('已更新，也通知片友了')).toBeVisible();
+  await expect(page.locator('.hp-plan-head')).toContainText('2/15 前寄出');
+  await expectNotice((n) => n.title === '「模擬器換片」的寄出期限改成 2/15');
   await page.getByLabel(/A1 寄給 amy/).check();
   await page.getByLabel(/附一張寄出的照片/).setInputFiles(IMG);
   await page.getByRole('button', { name: '回報寄出（1 張）' }).click();

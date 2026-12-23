@@ -132,6 +132,24 @@ describe('通知（站內＋推播）', () => {
     expect(mails).toHaveLength(2);
   });
 
+  it('改寄出期限：通知還有片沒寄完的片友；重送不重複，再改一次會再通知；只有主揪能送', async () => {
+    const set = (sendBy) => db.store.set('plans/p1', { title: '聖誕換片', hostUid: 'host', sendBy });
+    const send = (uid) => handleNotify(uid, { type: 'sendby', planId: 'p1' }, deps);
+    db.store.set('plans/p1/entries/bob', { picks: ['A3'], createdAt: 6 });
+    db.store.set('plans/p1/cards/A3-m2h', { slot: 'A3', dir: 'm2h', from: 'bob', to: 'host', status: 'sent' }); // bob 雙方都寄了
+    set('2027-01-10');
+    await expect(send('amy')).rejects.toThrow('not-yours');
+    expect((await send('host')).results).toEqual(['sent']);
+    expect(db.notices('amy')[0]).toEqual(expect.objectContaining({ type: 'sendby', title: '「聖誕換片」的寄出期限改成 1/10', url: '#/p/p1' }));
+    expect(db.notices('bob')).toHaveLength(0);
+    expect((await send('host')).results).toEqual(['duplicate']);
+    set('2027-01-20');
+    await send('host');
+    set('2027-01-10'); // 改回舊日期也要通知
+    await send('host');
+    expect(db.notices('amy')).toHaveLength(3);
+  });
+
   it('擋掉奇怪的輸入', async () => {
     await expect(handleNotify('amy', { type: 'hack', planId: 'p1' }, deps)).rejects.toThrow('bad-type');
     await expect(handleNotify('amy', { type: 'signup', planId: '../x' }, deps)).rejects.toThrow('bad-plan');

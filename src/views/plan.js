@@ -2,7 +2,7 @@ import { h, field, toast, onlyByButton, fmtDate, askConfirm, todayStr, compressI
 import {
   remainingByStyle, signupState, myTodo, planCategory, CATEGORY_NOUN, CATEGORY_EN, buildOverview, canCancel, cardId, planDone, planProgress, highestTaken, nextStyleCodes, MAX_QUANTITY, MAX_STYLES, albumItems, isPublicPlan, isBlind,
 } from '../logic/slots.js';
-import { displayStatus, DISPLAY_LABEL, dueDate } from '../logic/deadlines.js';
+import { displayStatus, DISPLAY_LABEL, dueDate, checkSendBy, stillSending } from '../logic/deadlines.js';
 import { myCardsPanel, photoButton } from './cards.js';
 import { notify } from '../notify.js';
 import { pttPostText, pttReportText } from '../logic/pttText.js';
@@ -58,7 +58,7 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
   );
 
   // ── 規則（主揪可以直接在這裡改）
-  const rules = rulesCard(ctx, plan, isHost, images, slots);
+  const rules = rulesCard(ctx, plan, isHost, images, slots, entries, cards);
 
   // ── 動作區
   const action = h('section', { class: 'hp-card hp-action' });
@@ -98,7 +98,7 @@ function albumLink(id, plan, entries, cards) {
     h('span', { 'aria-hidden': 'true' }, '→'));
 }
 
-function rulesCard(ctx, plan, isHost, images, slots) {
+function rulesCard(ctx, plan, isHost, images, slots, entries, cards) {
   const card = h('section', { class: 'hp-card hp-rules' });
   const show = () => {
     const rules = [
@@ -115,17 +115,20 @@ function rulesCard(ctx, plan, isHost, images, slots) {
       ...rules,
     );
   };
-  const edit = () => card.replaceChildren(planEditForm(ctx, plan, images, slots, show));
+  const edit = () => card.replaceChildren(planEditForm(ctx, plan, images, slots, entries.filter((e) => stillSending(e, cards)).length, show));
   show();
   return card;
 }
 
-/** 主揪修改計畫內容：文字、類別、各款的圖／名稱／數量；日期已經公布，不開放 */
-function planEditForm(ctx, plan, images, slots, onCancel) {
+/** 主揪修改計畫內容：文字、類別、寄出期限、各款的圖／名稱／數量；waiting 是還有片沒寄完的片友數，改期限會通知他們 */
+function planEditForm(ctx, plan, images, slots, waiting, onCancel) {
   const title = h('input', { required: true, maxLength: 60, value: plan.title });
   const desc = h('textarea', { rows: 6, maxLength: 2000, placeholder: '想說的話、主題、寫什麼都可以' }, plan.description || '');
   const accepts = h('textarea', { rows: 2, maxLength: 500 }, plan.accepts || '');
   const rejects = h('textarea', { rows: 2, maxLength: 500 }, plan.rejects || '');
+  const today = todayStr();
+  // 期限已經過了的計畫，留著原本的日期也能存
+  const sendBy = h('input', { type: 'date', required: true, min: plan.sendBy < today ? plan.sendBy : today, value: plan.sendBy });
   const category = categoryPicker(null, planCategory(plan));
   const save = h('button', { type: 'submit', class: 'hp-btn hp-btn--primary' }, '儲存');
   const noun = CATEGORY_NOUN[planCategory(plan)];
@@ -164,6 +167,8 @@ function planEditForm(ctx, plan, images, slots, onCancel) {
     class: 'hp-form',
     onsubmit: onlyByButton(save, async () => {
       if (!isBlind(plan) && added.some((s) => !s.newImage)) return toast(`新增的款式要放一張${noun}圖`, 'error');
+      const moved = sendBy.value !== plan.sendBy;
+      try { checkSendBy(plan, sendBy.value, todayStr()); } catch (err) { return toast(err.message, 'error'); }
       save.disabled = true;
       try {
         await ctx.store.updatePlanInfo(plan.id, {
@@ -177,8 +182,12 @@ function planEditForm(ctx, plan, images, slots, onCancel) {
           removed: current.filter((s) => s.removed).map((s) => s.code),
           added: added.map((s) => ({ code: s.code, name: s.name.value, quantity: Number(s.qty.value) })),
           images: Object.fromEntries([...kept(), ...added].filter((s) => s.newImage).map((s) => [s.code, s.newImage])),
+          ...(moved ? { sendBy: sendBy.value } : {}),
         });
-        toast('已更新計畫內容');
+        // 一律交給伺服器查名單：打開這頁之後才報名的人也要通知到
+        const told = !moved || await notify('sendby', plan.id) || !waiting;
+        if (told) toast(moved && waiting ? '已更新，也通知片友了' : '已更新計畫內容');
+        else toast('已更新，但通知沒送出去，請跟片友說一聲', 'error');
         ctx.rerender();
       } catch (err) { toast(err.message, 'error'); save.disabled = false; }
     }),
@@ -186,6 +195,7 @@ function planEditForm(ctx, plan, images, slots, onCancel) {
     h('h2', {}, '編輯計畫內容'),
     category.el,
     field('計畫名稱', title),
+    field('寄出期限', sendBy, waiting ? '改了會通知片友。' : null),
     field('說明', desc),
     field('想收到的片', accepts),
     field('婉拒的片', rejects),
@@ -193,7 +203,7 @@ function planEditForm(ctx, plan, images, slots, onCancel) {
       h('legend', {}, isBlind(plan) ? '款式名稱和數量' : '款式的圖、名稱和數量'),
       list,
       h('button', { type: 'button', class: 'hp-btn', onclick: addStyle }, '＋ 再加一款'),
-      h('p', { class: 'hp-field__hint' }, '已經報名的片友編號（例如 A1）不會變，有人報名的款式不能刪除。日期已經公布，不能改。')),
+      h('p', { class: 'hp-field__hint' }, '已經報名的片友編號（例如 A1）不會變，有人報名的款式不能刪除。')),
     h('div', { class: 'hp-row' },
       save,
       h('button', { type: 'button', class: 'hp-btn', onclick: onCancel }, '取消')),

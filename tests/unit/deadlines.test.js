@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { dueDate, displayStatus, canDelay, canMarkLost, computeReminders } from '../../src/logic/deadlines.js';
+import { dueDate, displayStatus, canDelay, canMarkLost, computeReminders, checkSendBy, stillSending } from '../../src/logic/deadlines.js';
 import { addDays, daysBetween, todayTaipei } from '../../src/logic/date.js';
 import { runReminders } from '../../api/_lib/cron.js';
 import { fakeDb } from './fakeDb.js';
@@ -34,6 +34,31 @@ describe('期限與延期', () => {
     expect(canMarkLost(card, '2026-12-30')).toBe(false);
     expect(canMarkLost(card, '2026-12-31')).toBe(true);
     expect(canMarkLost({ ...card, status: 'received' }, '2027-02-01')).toBe(false);
+  });
+});
+
+describe('主揪改寄出期限', () => {
+  const today = '2026-12-23';
+  it('可以延後、提前；不能選過去、不能早於報名截止日；沒改就不檢查', () => {
+    expect(() => checkSendBy(plan, '2027-01-10', today)).not.toThrow();
+    expect(() => checkSendBy(plan, today, today)).not.toThrow();
+    expect(() => checkSendBy(plan, '2026-12-22', today)).toThrow('過去');
+    expect(() => checkSendBy(plan, '', today)).toThrow('請選');
+    expect(() => checkSendBy({ ...plan, signupCloseDate: '2026-12-28' }, '2026-12-27', today)).toThrow('報名截止日');
+    expect(() => checkSendBy(plan, plan.sendBy, '2027-02-01')).not.toThrow();
+  });
+  it('延後之後不再逾期，延期從新日期往後算，新期限前會再提醒一次', () => {
+    const moved = { ...plan, sendBy: '2027-01-10' };
+    expect(displayStatus(moved, null, {}, 'A1-h2m', '2026-12-25')).toBe('pending');
+    expect(dueDate(moved, { 'A1-h2m': { count: 1 } }, 'A1-h2m')).toBe('2027-01-24');
+    const run = (p, d) => computeReminders({ planId: 'p1', plan: p, entries, cards: {}, delays: {}, today: d });
+    expect(run(moved, '2026-12-25')).toEqual([]);
+    expect(run(moved, '2027-01-08')[0].key).not.toBe(run(plan, '2026-12-22')[0].key);
+  });
+  it('雙方都寄出了就不用通知', () => {
+    expect(stillSending(entries[0], {})).toBe(true);
+    expect(stillSending(entries[0], { 'A1-h2m': { status: 'sent' } })).toBe(true);
+    expect(stillSending(entries[0], { 'A1-h2m': { status: 'sent' }, 'A1-m2h': { status: 'received' } })).toBe(false);
   });
 });
 
