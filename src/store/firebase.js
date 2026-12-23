@@ -13,7 +13,7 @@ import {
 import { connectAuthEmulator } from 'firebase/auth';
 import { firebaseConfig } from '../config.js';
 import { checkFeedback, checkNews } from '../logic/admin.js';
-import { checkSendBy } from '../logic/deadlines.js';
+import { checkSendBy, checkBackDays } from '../logic/deadlines.js';
 import { todayTaipei } from '../logic/date.js';
 import { checkChangelog } from '../logic/changelog.js';
 import { lowestFreeNumber, signupState, parseSlotId, cardId, canCancel, editStyles, planCategory, isWrite, waitsForBlank } from '../logic/slots.js';
@@ -342,9 +342,26 @@ export async function getAddress(id, uid) {
 export async function setClosed(id, closed) {
   await updateDoc(doc(db, 'plans', id), { closed });
 }
-/** 主揪修改計畫內容：文字、類別、款式名稱、數量、圖、寄出期限（有改才給 sendBy）；quantities、images 只要給有改的款式；removed、added 是刪除和新增的款式 */
-export async function updatePlanInfo(id, { title, category, description, accepts, rejects, prompt, styleNames, quantities = {}, removed = [], added = [], images = {}, sendBy }) {
+/** 代寫片改寄回天數。自己一次寫入：和 10 款的款式一起改，會超過權限規則一次能算的量 */
+async function updateBackDays(id, backDays) {
   const ref = doc(db, 'plans', id);
+  const hasEntries = !(await getDocs(query(collection(db, 'plans', id, 'entries'), limit(1)))).empty;
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error('找不到這個計畫');
+    const plan = snap.data();
+    checkBackDays(plan, backDays, hasEntries);
+    // 剛剛還沒人報名的話，第一個報名的人一定拿到某款的 1 號：在交易裡再看一次，同時有人報名也擋得到
+    const firsts = await Promise.all(plan.styles.map((s) => tx.get(doc(db, 'plans', id, 'slots', `${s.code}1`))));
+    checkBackDays(plan, backDays, firsts.some((s) => s.exists()));
+    tx.update(ref, { backDays });
+  });
+}
+
+/** 主揪修改計畫內容：文字、類別、款式名稱、數量、圖、寄出期限（有改才給 sendBy）；quantities、images 只要給有改的款式；removed、added 是刪除和新增的款式 */
+export async function updatePlanInfo(id, { title, category, description, accepts, rejects, prompt, styleNames, quantities = {}, removed = [], added = [], images = {}, sendBy, backDays }) {
+  const ref = doc(db, 'plans', id);
+  if (backDays) await updateBackDays(id, backDays);
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists()) throw new Error('找不到這個計畫');

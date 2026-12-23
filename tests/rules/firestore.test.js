@@ -311,13 +311,31 @@ describe('計畫', () => {
       await assertFails(setDoc(doc(db, 'plans', `pbad${i}`), { ...write, ...bad }));
     }
     await assertFails(setDoc(doc(db, 'plans', 'pbad'), { ...base, kind: 'same', category: 'letter' }));
-    // 開了之後：主揪可以改「想請片友寫什麼」，不能改寄回天數、不能換成別的類別；片友不能改
+    // 開了之後：主揪可以改「想請片友寫什麼」，不能換成別的類別；片友不能改
     const styles = 'ABCDEFGHIJ'.split('').map((code) => ({ code, name: '名'.repeat(40), quantity: 99 }));
     await assertSucceeds(updateDoc(doc(db, 'plans', 'pw'), { prompt: '推薦一首歌', title: 'y', description: 'd', accepts: 'a', rejects: 'r', category: 'postcard', sendBy: '2027-01-10', styles }));
     await assertFails(updateDoc(doc(db, 'plans', 'pw'), { prompt: '字'.repeat(301) }));
-    await assertFails(updateDoc(doc(db, 'plans', 'pw'), { backDays: 30 }));
     await assertFails(updateDoc(doc(db, 'plans', 'pw'), { category: 'card' }));
     await assertFails(updateDoc(doc(verified('bob'), 'plans', 'pw'), { prompt: '亂改' }));
+  });
+  it('寄回天數：沒人報名時隨便改（10 款也行）；有人報名後只能加長；別的玩法不能加', async () => {
+    const db = verified('host');
+    const styles = 'ABCDEFGHIJ'.split('').map((code) => ({ code, name: '名'.repeat(40), quantity: 99 }));
+    const base = { title: 'x', hostUid: 'host', hostHandle: 'hostie', closed: false, visibility: 'public', category: 'postcard', signupCloseDate: '2027-01-01', sendBy: '2027-01-05', styles };
+    const all = { title: 'y', description: 'd', accepts: 'a', rejects: 'r', prompt: 'p', category: 'postcard', sendBy: '2027-01-10', styles: styles.map((s) => ({ ...s, name: '新'.repeat(40) })) };
+    const ref = doc(db, 'plans', 'pd');
+    await assertSucceeds(setDoc(ref, { ...base, kind: 'write', prompt: '', backDays: 14 }));
+    await assertSucceeds(updateDoc(ref, { backDays: 7 }));
+    await assertSucceeds(updateDoc(ref, { backDays: 20 }));
+    for (const backDays of [0, 61, '20', 20.5]) await assertFails(updateDoc(ref, { backDays }));
+    await assertFails(updateDoc(doc(verified('amy'), 'plans', 'pd'), { backDays: 30 }));
+    // 有人拿了最後一款的 1 號
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'plans', 'pd', 'slots', 'J1'), { uid: 'amy', code: 'J', n: 1, idx: 9 }));
+    await assertFails(updateDoc(ref, { backDays: 19 }));
+    await assertSucceeds(updateDoc(ref, { ...all, backDays: 21 }));
+    await assertSucceeds(updateDoc(ref, { title: '只改名稱' }));
+    await assertSucceeds(setDoc(doc(db, 'plans', 'pd2'), { ...base, kind: 'same' }));
+    await assertFails(updateDoc(doc(db, 'plans', 'pd2'), { backDays: 30 }));
   });
   it('類別：只能是明信片、卡片、信件；主揪可以改，片友不行', async () => {
     const db = verified('amy');

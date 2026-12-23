@@ -34,10 +34,14 @@ export function promptInput(value = '') {
   return h('textarea', { rows: 3, maxLength: 300, placeholder: '例如：寫一段旅行回憶、推薦一首歌' }, value);
 }
 
+export function daysInput(value = BACK_DAYS, min = 1) {
+  return h('input', { type: 'number', required: true, min, max: MAX_BACK_DAYS, value });
+}
+
 /** 代寫片多出來的兩欄 */
 export function writeFields() {
   const prompt = promptInput();
-  const days = h('input', { type: 'number', required: true, min: 1, max: MAX_BACK_DAYS, value: BACK_DAYS });
+  const days = daysInput();
   const daysField = field('片友收到後，幾天內要寄回', days, '從片友按「收到了」那天開始算。');
   const el = h('div', { class: 'hp-kind-extra' }, field('想請片友寫什麼', prompt, '片友報名前就看得到。'), daysField);
   return {

@@ -1,7 +1,7 @@
 // 展示模式：所有資料存在這台瀏覽器的 localStorage，不連任何伺服器。
 // 用途：預覽網址、自動測試、還沒設定 Firebase 前先試玩。
 import { lowestFreeNumber, signupState, cardId, canCancel, editStyles, planCategory, waitsForBlank } from '../logic/slots.js';
-import { checkSendBy, stillSending } from '../logic/deadlines.js';
+import { checkSendBy, checkBackDays, stillSending } from '../logic/deadlines.js';
 import { todayTaipei } from '../logic/date.js';
 import { buildNotice } from '../logic/notice.js';
 import { checkFeedback, checkNews, feedbackNotice, newsNotice } from '../logic/admin.js';
@@ -277,15 +277,16 @@ export async function setClosed(id, closed) {
 }
 
 /** 主揪修改計畫內容；有改寄出期限才給 sendBy；quantities、images 只要給有改的款式；removed、added 是刪除和新增的款式 */
-export async function updatePlanInfo(id, { title, category, description, accepts, rejects, prompt, styleNames, quantities, removed = [], added = [], images = {}, sendBy }) {
+export async function updatePlanInfo(id, { title, category, description, accepts, rejects, prompt, styleNames, quantities, removed = [], added = [], images = {}, sendBy, backDays }) {
   const u = me();
   const db = load();
   const p = db.plans[id];
   if (p?.hostUid !== u.uid) throw new Error('只有主揪可以改');
   if (sendBy) checkSendBy(p, sendBy, todayTaipei());
+  if (backDays) checkBackDays(p, backDays, Object.keys(p.entries).length > 0);
   const styles = editStyles(p.styles, { names: styleNames, quantities, removed, added }, Object.keys(p.slots));
   removed.forEach((code) => { delete p.images[code]; });
-  Object.assign(p, { title, category: planCategory({ category }), description, accepts, rejects, styles, images: { ...p.images, ...images }, ...(prompt === undefined ? {} : { prompt }) });
+  Object.assign(p, { title, category: planCategory({ category }), description, accepts, rejects, styles, images: { ...p.images, ...images }, ...(prompt === undefined ? {} : { prompt }), ...(backDays ? { backDays } : {}) });
   if (sendBy && sendBy !== p.sendBy) {
     p.sendBy = sendBy;
     for (const e of Object.values(p.entries).filter((x) => stillSending(x, p.cards || {}, p))) addNotice(db, e.uid, 'sendby', { plan: p, planId: id, who: p.hostHandle, slots: e.picks });

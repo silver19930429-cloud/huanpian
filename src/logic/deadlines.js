@@ -1,6 +1,6 @@
 // 期限、延期、可能遺失、自動提醒：規則照 PTT 板規（延期每張最多 2 次、每次 2 週；寄出 1 個月沒收到算可能遺失）
 import { addDays, daysBetween } from './date.js';
-import { cardId, compareSlotIds, isWrite, backDays, waitsForBlank } from './slots.js';
+import { cardId, compareSlotIds, isWrite, backDays, waitsForBlank, MAX_BACK_DAYS } from './slots.js';
 
 export const MAX_DELAYS = 2;
 export const DELAY_DAYS = 14;
@@ -30,6 +30,14 @@ export function checkSendBy(plan, next, today) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(next || '')) throw new Error('請選寄出期限');
   if (next < today) throw new Error('寄出期限不能選過去的日期');
   if (plan.signupCloseDate && next < plan.signupCloseDate) throw new Error('寄出期限不能早於報名截止日');
+}
+
+/** 主揪改代寫片的寄回天數：還沒人報名時隨便改；有人報名後只能加長，免得片友突然逾期 */
+export function checkBackDays(plan, next, hasEntries) {
+  if (next === backDays(plan)) return;
+  if (!isWrite(plan)) throw new Error('只有代寫片有寄回天數');
+  if (!Number.isInteger(next) || next < 1 || next > MAX_BACK_DAYS) throw new Error(`寄回天數要填 1～${MAX_BACK_DAYS}`);
+  if (hasEntries && next < backDays(plan)) throw new Error('已經有人報名，寄回天數只能加長');
 }
 
 /** 這位片友和主揪之間還有片沒寄出：改寄出期限時才需要通知（代寫片的寄出期限只管主揪那張） */

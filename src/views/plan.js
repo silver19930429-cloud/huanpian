@@ -9,7 +9,7 @@ import { pttPostText, pttReportText } from '../logic/pttText.js';
 import { addressCard, addressInputs, requireSetup } from './profile.js';
 import { socialChips } from './socials.js';
 import { blindPostcard } from './blind.js';
-import { kindTag, promptInput } from './kind.js';
+import { kindTag, promptInput, daysInput } from './kind.js';
 import { categoryTag, categoryPicker } from './category.js';
 import { socialShareText } from '../logic/pttText.js';
 
@@ -124,13 +124,13 @@ function rulesCard(ctx, plan, isHost, images, slots, entries, cards) {
       ...rules,
     );
   };
-  const edit = () => card.replaceChildren(planEditForm(ctx, plan, images, slots, entries.filter((e) => stillSending(e, cards, plan)).length, show));
+  const edit = () => card.replaceChildren(planEditForm(ctx, plan, images, slots, entries.length > 0, entries.filter((e) => stillSending(e, cards, plan)).length, show));
   show();
   return card;
 }
 
 /** 主揪修改計畫內容：文字、類別、寄出期限、各款的圖／名稱／數量；waiting 是還有片沒寄完的片友數，改期限會通知他們 */
-function planEditForm(ctx, plan, images, slots, waiting, onCancel) {
+function planEditForm(ctx, plan, images, slots, hasEntries, waiting, onCancel) {
   const title = h('input', { required: true, maxLength: 60, value: plan.title });
   const desc = h('textarea', { rows: 6, maxLength: 2000, placeholder: '想說的話、主題、寫什麼都可以' }, plan.description || '');
   const accepts = h('textarea', { rows: 2, maxLength: 500 }, plan.accepts || '');
@@ -142,6 +142,7 @@ function planEditForm(ctx, plan, images, slots, waiting, onCancel) {
   const fixedCategory = ['same', 'write'].includes(planKind(plan));
   const category = categoryPicker(null, planCategory(plan));
   const prompt = isWrite(plan) ? promptInput(plan.prompt || '') : null;
+  const days = isWrite(plan) ? daysInput(backDays(plan), hasEntries ? backDays(plan) : 1) : null;
   const save = h('button', { type: 'submit', class: 'hp-btn hp-btn--primary' }, '儲存');
   const noun = CATEGORY_NOUN[planCategory(plan)];
   const list = h('div', { class: 'hp-styles' });
@@ -190,6 +191,7 @@ function planEditForm(ctx, plan, images, slots, waiting, onCancel) {
           accepts: accepts.value.trim(),
           rejects: rejects.value.trim(),
           ...(prompt ? { prompt: prompt.value.trim() } : {}),
+          ...(days && Number(days.value) !== backDays(plan) ? { backDays: Number(days.value) } : {}),
           styleNames: Object.fromEntries(kept().map((s) => [s.code, s.name.value])),
           quantities: Object.fromEntries(kept().map((s) => [s.code, Number(s.qty.value)])),
           removed: current.filter((s) => s.removed).map((s) => s.code),
@@ -211,6 +213,7 @@ function planEditForm(ctx, plan, images, slots, waiting, onCancel) {
     field('寄出期限', sendBy, waiting ? '改了會通知片友。' : null),
     field('說明', desc),
     prompt ? field('想請片友寫什麼', prompt) : null,
+    days ? field('片友收到後，幾天內要寄回', days, hasEntries ? '已經有人報名，只能加長，不能縮短。' : '有人報名後就只能加長。') : null,
     field('想收到的片', accepts),
     field('婉拒的片', rejects),
     h('fieldset', {},

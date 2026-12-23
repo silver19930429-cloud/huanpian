@@ -312,6 +312,7 @@ test('Firebase：代寫片從開團、寄空白片、收到、寄回到完成', 
   const url = page.url();
   await page.getByRole('button', { name: '編輯計畫內容' }).click();
   await page.getByLabel('想請片友寫什麼').fill('推薦一首歌');
+  await page.getByLabel('片友收到後，幾天內要寄回').fill('7');
   await page.getByRole('button', { name: '儲存' }).click();
   await expect(page.locator('.hp-rules')).toContainText('推薦一首歌');
 
@@ -336,6 +337,10 @@ test('Firebase：代寫片從開團、寄空白片、收到、寄回到完成', 
     await expect(p.locator('.hp-mycards')).toContainText('全部收到了');
   };
   await page.reload();
+  await page.getByRole('button', { name: '編輯計畫內容' }).click();
+  await page.getByLabel('片友收到後，幾天內要寄回').fill('14'); // 有人報名後可以加長
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.locator('.hp-rules')).toContainText('14 天內寫好寄回');
   await send(page);
   const n = await expectNotice((x) => x.title === `wh_${run} 已經寄出給你了`);
   expect(n.body).toContain('14 天內寫好寄回');

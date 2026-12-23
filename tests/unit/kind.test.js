@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { planKind, kindsFor, filterByKind, waitsForBlank, myCards, myTodo } from '../../src/logic/slots.js';
-import { dueDate, displayStatus, stillSending, computeReminders } from '../../src/logic/deadlines.js';
+import { dueDate, displayStatus, checkBackDays, stillSending, computeReminders } from '../../src/logic/deadlines.js';
 import { pttPostText, socialShareText } from '../../src/logic/pttText.js';
 import { buildNotice } from '../../src/logic/notice.js';
 
@@ -50,6 +50,15 @@ describe('代寫片的先後順序', () => {
     expect(dueDate(plan, { 'A1-m2h': { count: 1 } }, 'A1-m2h', got)).toBe('2027-01-25');
     expect(displayStatus(plan, null, {}, 'A1-m2h', '2027-01-11', got)).toBe('pending');
     expect(displayStatus(plan, null, {}, 'A1-m2h', '2027-01-12', got)).toBe('overdue');
+  });
+  it('改寄回天數：沒人報名隨便改，有人報名只能加長；加長後正在倒數的期限跟著延後', () => {
+    expect(() => checkBackDays(plan, 7, false)).not.toThrow();
+    expect(() => checkBackDays(plan, 7, true)).toThrow('只能加長');
+    expect(() => checkBackDays(plan, 21, true)).not.toThrow();
+    expect(() => checkBackDays(plan, 14, true)).not.toThrow();
+    for (const bad of [0, 61, 1.5]) expect(() => checkBackDays(plan, bad, false)).toThrow('1～60');
+    expect(() => checkBackDays({ kind: 'same' }, 20, false)).toThrow('代寫片');
+    expect(dueDate({ ...plan, backDays: 21 }, {}, 'A1-m2h', got)).toBe('2027-01-18');
   });
   it('待辦：收到之前片友沒有要寄的', () => {
     const before = myCards(plan, entries, {}, 'amy');

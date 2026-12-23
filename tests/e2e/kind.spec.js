@@ -93,6 +93,7 @@ test('代寫片：片友先收到空白片，才能寄回；期限從收到那�
   await page.getByRole('button', { name: '編輯計畫內容' }).click();
   await expect(page.locator('.hp-cat-pick')).toHaveCount(0);
   await page.getByLabel('想請片友寫什麼').fill('寫一段最難忘的旅行');
+  await page.getByLabel('片友收到後，幾天內要寄回').fill('10'); // 還沒人報名，可以縮短
   await page.getByRole('button', { name: '儲存' }).click();
   await expect(page.locator('.hp-rules')).toContainText('寫一段最難忘的旅行');
 
@@ -100,7 +101,7 @@ test('代寫片：片友先收到空白片，才能寄回；期限從收到那�
   await setup(page, 'amy');
   await page.goto(url);
   await expect(page.locator('.hp-plan-head .hp-tag--kind')).toHaveText('代寫片');
-  await expect(page.locator('.hp-rules')).toContainText('14 天內寫好寄回');
+  await expect(page.locator('.hp-rules')).toContainText('10 天內寫好寄回');
   await shot(page, '代寫片報名頁');
   await page.getByRole('button', { name: '確認報名' }).click();
   await expect(page.getByRole('heading', { name: '你已報名：A1' })).toBeVisible();
@@ -112,6 +113,17 @@ test('代寫片：片友先收到空白片，才能寄回；期限從收到那�
   await noOverflow(page);
 
   await switchTo(page, 'hostie', url);
+  // 有人報名了：只能加長
+  const days = page.getByLabel('片友收到後，幾天內要寄回');
+  await page.getByRole('button', { name: '編輯計畫內容' }).click();
+  await expect(page.getByText('已經有人報名，只能加長，不能縮短。')).toBeVisible();
+  await days.fill('9');
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(days).toBeVisible(); // 沒存成功，還在編輯
+  await days.fill('14');
+  await shot(page, '改寄回天數', page.locator('.hp-rules'));
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.locator('.hp-rules')).toContainText('14 天內寫好寄回');
   await mine.getByRole('checkbox').first().check();
   await mine.locator('input[type=file]').first().setInputFiles(IMG);
   await mine.getByRole('button', { name: '回報寄出（1 張）' }).click();
