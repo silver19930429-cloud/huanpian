@@ -6,7 +6,7 @@ import { displayStatus, DISPLAY_LABEL, dueDate } from '../logic/deadlines.js';
 import { myCardsPanel, photoButton } from './cards.js';
 import { notify } from '../notify.js';
 import { pttPostText, pttReportText } from '../logic/pttText.js';
-import { addressInputs, requireSetup } from './profile.js';
+import { addressCard, addressInputs, requireSetup } from './profile.js';
 import { socialChips } from './socials.js';
 import { blindPostcard } from './blind.js';
 import { categoryTag, categoryPicker } from './category.js';
@@ -345,16 +345,6 @@ function deleteWarning(plan, entries, cards) {
     entries.length ? `已經有 ${entries.length} 位片友報名${onWay ? `，還有 ${onWay} 張片在路上` : ''}。刪除後會通知他們（站內通知和 Email）。` : null,
     '計畫、報名名單、地址、收寄紀錄和照片會全部刪掉，不能復原。',
   ];
-}
-
-function addressCard(title, a) {
-  return h('div', { class: 'hp-address' },
-    h('h3', {}, title),
-    h('p', {}, a.zip, ' ', a.line),
-    h('p', {}, a.name),
-    a.en ? h('p', { class: 'hp-muted hp-pre' }, a.en) : null,
-    a.note ? h('p', { class: 'hp-muted' }, `留言：${a.note}`) : null,
-  );
 }
 
 /** 總表一格：狀態＋日期；參與者可以看照片與留言 */
