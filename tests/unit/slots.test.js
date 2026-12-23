@@ -251,7 +251,7 @@ describe('款式改名', () => {
   });
 });
 
-import { editStyles, highestTaken } from '../../src/logic/slots.js';
+import { editStyles, highestTaken, nextStyleCodes } from '../../src/logic/slots.js';
 describe('主揪改款式數量', () => {
   const styles = [{ code: 'A', name: '', quantity: 5 }, { code: 'B', name: '貓咪', quantity: 3 }];
   it('最大號碼看的是編號，不是人數', () => {
@@ -266,6 +266,35 @@ describe('主揪改款式數量', () => {
   it('不能少於已發出的最大號碼，也不能超過 1～99', () => {
     expect(() => editStyles(styles, { quantities: { A: 3 } }, ['A4'])).toThrow('不能少於 4 張');
     for (const n of [0, 100, 1.5, NaN]) expect(() => editStyles(styles, { quantities: { A: n } }, [])).toThrow('1～99');
+  });
+});
+
+describe('主揪新增、刪除款式', () => {
+  const styles = ['A', 'B', 'C'].map((code) => ({ code, name: '', quantity: 5 }));
+  const codes = (list) => list.map((s) => s.code);
+  it('新款式接在留下來的最後一款後面，中間的空位不補', () => {
+    expect(nextStyleCodes(['A', 'C'], 2)).toEqual(['D', 'E']);
+    expect(nextStyleCodes(['A', 'B'], 1)).toEqual(['C']);
+    expect(nextStyleCodes([], 1)).toEqual(['A']);
+    expect(() => nextStyleCodes(['Z'], 1)).toThrow('Z');
+  });
+  it('刪掉中間的款式，其他代號不變', () => {
+    expect(codes(editStyles(styles, { removed: ['B'], added: [{ code: 'D', name: ' 貓 ', quantity: 2 }] }, ['A1', 'C2']))).toEqual(['A', 'C', 'D']);
+    expect(editStyles(styles, { added: [{ code: 'D', name: ' 貓 ', quantity: 2 }] }, []).at(-1)).toEqual({ code: 'D', name: '貓', quantity: 2 });
+  });
+  it('刪掉最後一款再新增，用同一個代號', () => {
+    expect(editStyles(styles, { removed: ['C'], added: [{ code: 'C', name: '新', quantity: 1 }] }, []).at(-1)).toEqual({ code: 'C', name: '新', quantity: 1 });
+  });
+  it('有人報名的不能刪；至少一款、最多六款；新款數量要 1～99', () => {
+    expect(() => editStyles(styles, { removed: ['B'] }, ['B3'])).toThrow('B 款已經有人報名');
+    expect(() => editStyles(styles, { removed: ['A', 'B', 'C'] }, [])).toThrow('至少要一款');
+    const add = (n) => nextStyleCodes(['C'], n).map((code) => ({ code, quantity: 1 }));
+    expect(editStyles(styles, { added: add(3) }, [])).toHaveLength(6);
+    expect(() => editStyles(styles, { added: add(4) }, [])).toThrow('最多 6 款');
+    expect(() => editStyles(styles, { added: [{ code: 'D', quantity: 0 }] }, [])).toThrow('1～99');
+  });
+  it('編輯時計畫被別的視窗改過，代號對不上就擋下', () => {
+    expect(() => editStyles(styles, { added: [{ code: 'C', quantity: 1 }] }, [])).toThrow('重新整理');
   });
 });
 

@@ -122,3 +122,65 @@ test('盲片計畫沒有圖可以換，但可以改數量', async ({ page }) => 
   await page.getByRole('button', { name: '儲存' }).click();
   await expect(page.locator('.hp-remain')).toHaveText('剩 5 / 5 張');
 });
+
+test('主揪可以新增、刪除款式；有人報名的不能刪', async ({ page }) => {
+  await login(page, 'host@example.com', '/me', 'hostie');
+  const url = await newPlan(page, '加款換片');
+  const row = (code) => page.locator('.hp-rules .hp-style', { has: page.getByText(`${code} 款`, { exact: true }) });
+  const edit = () => page.getByRole('button', { name: '編輯計畫內容' }).click();
+  const saveBtn = page.getByRole('button', { name: '儲存' });
+
+  // 只剩一款不能刪；新款式沒放圖不能存
+  await edit();
+  await row('A').getByRole('button', { name: '刪除這款' }).click();
+  await expect(page.getByText('至少要一款')).toBeVisible();
+  const add = page.getByRole('button', { name: '＋ 再加一款' });
+  await add.click();
+  await saveBtn.click();
+  await expect(page.getByText('新增的款式要放一張明信片圖')).toBeVisible();
+  await page.getByLabel('選 B 款的圖').setInputFiles(IMG2);
+  await expect(page.getByAltText('B 款新的圖')).toBeVisible();
+  await page.getByLabel('B 款名稱').fill('小貓款');
+  await add.click();
+  await page.getByLabel('選 C 款的圖').setInputFiles(IMG);
+  await expect(page.getByAltText('C 款新的圖')).toBeVisible();
+  await page.getByLabel('C 款數量').fill('2');
+  await shot(page.locator('.hp-rules'), '新增款式');
+  await saveBtn.click();
+  await expect(page.locator('.hp-postcard strong')).toHaveText(['A 款', 'B 款', 'C 款']);
+  await expect(page.locator('.hp-postcard').nth(1)).toContainText('小貓款');
+
+  // 片友報名 C 款
+  await page.getByRole('button', { name: '換一個身分' }).click();
+  await login(page, 'amy@example.com', '/me', 'amy');
+  await page.goto(url);
+  await page.getByLabel(/C 款/).check();
+  await page.getByRole('button', { name: '確認報名' }).click();
+  await expect(page.getByRole('heading', { name: '你已報名：C1' })).toBeVisible();
+
+  // 主揪刪掉 B：可以復原；C 有人報名沒有刪除鈕；再加的是 D
+  await page.getByRole('button', { name: '換一個身分' }).click();
+  await page.goto('/?demo=1#/login?next=%2Fmine');
+  await page.getByLabel('Email').fill('host@example.com');
+  await page.getByLabel('密碼').fill('secret123');
+  await page.locator('form').getByRole('button', { name: '登入' }).click();
+  await expect(page.getByText('加款換片')).toBeVisible();
+  await page.goto(url);
+  await edit();
+  await expect(row('C').getByRole('button', { name: '刪除這款' })).toHaveCount(0);
+  await row('B').getByRole('button', { name: '刪除這款' }).click();
+  await expect(page.getByLabel('B 款名稱')).toBeHidden();
+  await row('B').getByRole('button', { name: '復原' }).click();
+  await expect(page.getByLabel('B 款名稱')).toHaveValue('小貓款');
+  await row('B').getByRole('button', { name: '刪除這款' }).click();
+  await add.click();
+  await page.getByLabel('選 D 款的圖').setInputFiles(IMG2);
+  await expect(page.getByAltText('D 款新的圖')).toBeVisible();
+  await shot(page.locator('.hp-rules'), '刪除款式');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await saveBtn.click();
+  await expect(page.locator('.hp-postcard strong')).toHaveText(['A 款', 'C 款', 'D 款']);
+  await expect(page.locator('.hp-postcard img')).toHaveCount(3);
+  await expect(page.locator('.hp-overview__row td').first()).toHaveText('C1');
+  await shot(page.locator('.hp-gallery'), '計畫頁款式');
+});
