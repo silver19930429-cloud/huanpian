@@ -251,7 +251,7 @@ test('Firebase：在別的分頁點驗證連結後，重新整理就能用（不
   expect(errors).toEqual([]);
 });
 
-test('Firebase：斷線時按「建立計畫」會說明，網路恢復後不會自己冒出計畫', async ({ page }) => {
+test('Firebase：斷線時按「送出計畫」會說明，網路恢復後不會自己冒出計畫', async ({ page }) => {
   const run = Date.now().toString(36);
   const title = `斷線換片${run}`;
   const count = async () => {
@@ -270,7 +270,7 @@ test('Firebase：斷線時按「建立計畫」會說明，網路恢復後不會
   // 手機顯示有網路、其實送不出去
   const writes = /127\.0\.0\.1:8080.*(Write|:commit|:batchGet)/;
   await page.route(writes, (r) => r.abort());
-  const btn = page.locator('.hp-form > .hp-btn--block');
+  const btn = page.locator('form.hp-form button.hp-btn--block');
   const label = await btn.textContent();
   await btn.click();
   await expect(btn).toHaveText('建立中…');
