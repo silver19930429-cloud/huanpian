@@ -144,6 +144,7 @@ test('主揪可以新增、刪除款式；有人報名的不能刪', async ({ pa
   await add.click();
   await page.getByLabel('選 C 款的圖').setInputFiles(IMG);
   await expect(page.getByAltText('C 款新的圖')).toBeVisible();
+  await expect(page.getByLabel('C 款數量')).toHaveValue('1'); // 新款式也預填 1 張
   await page.getByLabel('C 款數量').fill('2');
   await shot(page.locator('.hp-rules'), '新增款式');
   await saveBtn.click();

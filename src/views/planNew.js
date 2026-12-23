@@ -87,7 +87,7 @@ function renderForm(main, ctx, uid, draft) {
     s.fileBtn = h('label', { class: 'hp-filebtn' }, s.fileText, file);
     s.preview = preview;
     s.blindImg = blindPostcard('hp-style__img');
-    s.qty = h('input', { type: 'number', min: 1, max: 99, value: 10, required: true, 'aria-label': '數量' });
+    s.qty = h('input', { type: 'number', min: 1, max: 99, value: 1, required: true, 'aria-label': '數量' });
     s.el = h('div', { class: 'hp-style' },
       h('div', { class: 'hp-style__code' }),
       preview,

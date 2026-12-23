@@ -150,7 +150,7 @@ function planEditForm(ctx, plan, images, slots, waiting, onCancel) {
     if (count() >= MAX_STYLES) return toast(`最多 ${MAX_STYLES} 款`, 'error');
     let code;
     try { code = nextStyleCodes([...kept(), ...added].map((s) => s.code), 1)[0]; } catch (e) { return toast(e.message, 'error'); }
-    const s = styleEditor(plan, { code, quantity: 10 }, {
+    const s = styleEditor(plan, { code, quantity: 1 }, {
       isNew: true, save,
       onRemove: () => {
         if (count() === 1) return toast('至少要一款', 'error');
