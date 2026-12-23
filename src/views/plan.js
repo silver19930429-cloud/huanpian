@@ -1,6 +1,6 @@
 import { h, field, toast, onlyByButton, fmtDate, askConfirm, todayStr, compressImage } from '../ui.js';
 import {
-  remainingByStyle, signupState, myTodo, planCategory, CATEGORY_NOUN, CATEGORY_EN, buildOverview, canCancel, cardId, planDone, planProgress, highestTaken, nextStyleCodes, MAX_QUANTITY, MAX_STYLES, albumItems, isPublicPlan, isBlind,
+  remainingByStyle, signupState, myTodo, planCategory, CATEGORY_NOUN, CATEGORY_EN, buildOverview, canCancel, cardId, planDone, planProgress, highestTaken, nextStyleCodes, MAX_QUANTITY, MAX_STYLES, albumItems, isPublicPlan, isBlind, planKind, isWrite, backDays,
 } from '../logic/slots.js';
 import { displayStatus, DISPLAY_LABEL, dueDate, checkSendBy, stillSending } from '../logic/deadlines.js';
 import { myCardsPanel, photoButton } from './cards.js';
@@ -9,6 +9,7 @@ import { pttPostText, pttReportText } from '../logic/pttText.js';
 import { addressCard, addressInputs, requireSetup } from './profile.js';
 import { socialChips } from './socials.js';
 import { blindPostcard } from './blind.js';
+import { kindTag, promptInput, daysInput } from './kind.js';
 import { categoryTag, categoryPicker } from './category.js';
 import { socialShareText } from '../logic/pttText.js';
 
@@ -37,7 +38,7 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
     h('span', { class: 'hp-eyebrow' }, `· ${CATEGORY_EN[planCategory(plan)]} swap ·`),
     h('span', { class: `hp-badge hp-badge--${state}` }, STATE_LABEL[state]),
     categoryTag(plan),
-    isBlind(plan) ? h('span', { class: 'hp-tag hp-tag--blind' }, '盲片交換') : null,
+    kindTag(plan),
     h('h1', {}, plan.title),
     h('p', { class: 'hp-host' }, `主揪 ${plan.hostHandle}`, socialChips(profiles[plan.hostUid]?.socials)),
     h('p', { class: 'hp-muted' },
@@ -65,7 +66,7 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
   const today = todayStr();
   const inPlan = isHost || !!myEntry;
   // 有要寄、要按收到的片時，「我的收寄」排到最上面（片友的編號和主揪地址留在它上面）
-  const busy = inPlan && myTodo(plan, entries, cards, uid, { dueOf: (cid) => dueDate(plan, delays, cid), today }).hasTodo;
+  const busy = inPlan && myTodo(plan, entries, cards, uid, { dueOf: (cid) => dueDate(plan, delays, cid, cards), today }).hasTodo;
   const mine = inPlan ? myCardsPanel(ctx, plan, entries, cards, delays, { recv: (params.get('recv') || '').split(',').filter(Boolean) }) : null;
   const album = inPlan ? albumLink(id, plan, entries, cards) : null;
   const order = busy
@@ -74,7 +75,7 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
   main.append(...order.filter(Boolean), ...(album ? [album] : []));
 
   const report = pttReportText(plan, buildOverview(entries, cards),
-    (slot, dir, card) => displayStatus(plan, card, delays, cardId(slot, dir), today), today, planUrl);
+    (slot, dir, card) => displayStatus(plan, card, delays, cardId(slot, dir), today, cards), today, planUrl);
   if (isHost) await hostTools(action, ctx, plan, planUrl, report, entries, cards);
   else if (myEntry) await joinedBox(action, ctx, plan, myEntry, cards);
   else if (state !== 'open') action.append(h('p', {}, state === 'full' ? '已經額滿了，下次早點來！' : '報名已截止。'));
@@ -98,15 +99,23 @@ function albumLink(id, plan, entries, cards) {
     h('span', { 'aria-hidden': 'true' }, '→'));
 }
 
+/** 計畫頁的一句話規則 */
+function kindRule(plan) {
+  if (isWrite(plan)) return `主揪先寄空白片給你。收到後先按「收到了」，再於 ${backDays(plan)} 天內寫好寄回。`;
+  const report = `收到後 ${plan.receiveWithinDays} 天內回報。`;
+  return planKind(plan) === 'same' ? `雙方互寄同一款，手上有這款才能報名。${report}` : `換幾款就回寄幾張給主揪。${report}`;
+}
+
 function rulesCard(ctx, plan, isHost, images, slots, entries, cards) {
   const card = h('section', { class: 'hp-card hp-rules' });
   const show = () => {
     const rules = [
       plan.description && h('p', { class: 'hp-pre' }, plan.description),
+      isWrite(plan) && plan.prompt && h('div', {}, h('h3', {}, '主揪想請你寫'), h('p', { class: 'hp-pre' }, plan.prompt)),
       plan.accepts && h('div', {}, h('h3', {}, '想收到'), h('p', { class: 'hp-pre' }, plan.accepts)),
       plan.rejects && h('div', {}, h('h3', {}, '婉拒'), h('p', { class: 'hp-pre' }, plan.rejects)),
       h('p', { class: 'hp-muted' },
-        `換幾款就回寄幾張給主揪。收到後 ${plan.receiveWithinDays} 天內回報。`,
+        kindRule(plan),
         plan.allowRaincoat ? '可以要求穿雨衣。' : ''),
     ].filter(Boolean);
     card.replaceChildren(
@@ -115,13 +124,13 @@ function rulesCard(ctx, plan, isHost, images, slots, entries, cards) {
       ...rules,
     );
   };
-  const edit = () => card.replaceChildren(planEditForm(ctx, plan, images, slots, entries.filter((e) => stillSending(e, cards)).length, show));
+  const edit = () => card.replaceChildren(planEditForm(ctx, plan, images, slots, entries.length > 0, entries.filter((e) => stillSending(e, cards, plan)).length, show));
   show();
   return card;
 }
 
 /** 主揪修改計畫內容：文字、類別、寄出期限、各款的圖／名稱／數量；waiting 是還有片沒寄完的片友數，改期限會通知他們 */
-function planEditForm(ctx, plan, images, slots, waiting, onCancel) {
+function planEditForm(ctx, plan, images, slots, hasEntries, waiting, onCancel) {
   const title = h('input', { required: true, maxLength: 60, value: plan.title });
   const desc = h('textarea', { rows: 6, maxLength: 2000, placeholder: '想說的話、主題、寫什麼都可以' }, plan.description || '');
   const accepts = h('textarea', { rows: 2, maxLength: 500 }, plan.accepts || '');
@@ -129,7 +138,11 @@ function planEditForm(ctx, plan, images, slots, waiting, onCancel) {
   const today = todayStr();
   // 期限已經過了的計畫，留著原本的日期也能存
   const sendBy = h('input', { type: 'date', required: true, min: plan.sendBy < today ? plan.sendBy : today, value: plan.sendBy });
+  // 同片交換、代寫片只有明信片有，不能換類別
+  const fixedCategory = ['same', 'write'].includes(planKind(plan));
   const category = categoryPicker(null, planCategory(plan));
+  const prompt = isWrite(plan) ? promptInput(plan.prompt || '') : null;
+  const days = isWrite(plan) ? daysInput(backDays(plan), hasEntries ? backDays(plan) : 1) : null;
   const save = h('button', { type: 'submit', class: 'hp-btn hp-btn--primary' }, '儲存');
   const noun = CATEGORY_NOUN[planCategory(plan)];
   const list = h('div', { class: 'hp-styles' });
@@ -177,6 +190,8 @@ function planEditForm(ctx, plan, images, slots, waiting, onCancel) {
           description: desc.value.trim(),
           accepts: accepts.value.trim(),
           rejects: rejects.value.trim(),
+          ...(prompt ? { prompt: prompt.value.trim() } : {}),
+          ...(days && Number(days.value) !== backDays(plan) ? { backDays: Number(days.value) } : {}),
           styleNames: Object.fromEntries(kept().map((s) => [s.code, s.name.value])),
           quantities: Object.fromEntries(kept().map((s) => [s.code, Number(s.qty.value)])),
           removed: current.filter((s) => s.removed).map((s) => s.code),
@@ -193,10 +208,12 @@ function planEditForm(ctx, plan, images, slots, waiting, onCancel) {
     }),
   },
     h('h2', {}, '編輯計畫內容'),
-    category.el,
+    fixedCategory ? null : category.el,
     field('計畫名稱', title),
     field('寄出期限', sendBy, waiting ? '改了會通知片友。' : null),
     field('說明', desc),
+    prompt ? field('想請片友寫什麼', prompt) : null,
+    days ? field('片友收到後，幾天內要寄回', days, hasEntries ? '已經有人報名，只能加長，不能縮短。' : '有人報名後就只能加長。') : null,
     field('想收到的片', accepts),
     field('婉拒的片', rejects),
     h('fieldset', {},
@@ -297,7 +314,9 @@ async function signupForm(box, ctx, plan, remain) {
     }),
   },
     h('h2', {}, '報名'),
-    h('fieldset', {}, h('legend', {}, '想換哪幾款？'), picks.map((p) => p.el)),
+    h('fieldset', {}, h('legend', {}, isWrite(plan) ? '想寫哪幾款？' : '想換哪幾款？'), picks.map((p) => p.el)),
+    planKind(plan) === 'same' ? h('label', { class: 'hp-check hp-kind-own' }, h('input', { type: 'checkbox', required: true }),
+      h('span', {}, h('strong', {}, plan.styles.length > 1 ? '我手上有勾選的明信片' : '我手上有這款明信片'), '，會寄同一款給主揪')) : null,
     h('details', { class: 'hp-details' },
       h('summary', {}, `寄到：${priv.address.name}，${priv.address.line}（要改的話按這裡）`),
       addr.fields),
@@ -312,7 +331,9 @@ async function joinedBox(box, ctx, plan, entry, cards) {
   try { hostAddr = await ctx.store.getAddress(plan.id, plan.hostUid); } catch { /* 沒權限就不顯示 */ }
   box.append(
     h('h2', {}, `你已報名：${entry.picks.join('、')}`),
-    h('p', {}, `請在 ${fmtDate(plan.sendBy)} 前寄 ${entry.picks.length} 張給主揪 ${plan.hostHandle}。`),
+    h('p', {}, isWrite(plan)
+      ? `主揪 ${plan.hostHandle} 會在 ${fmtDate(plan.sendBy)} 前寄 ${entry.picks.length} 張空白片給你。收到後先按「收到了」，再於 ${backDays(plan)} 天內寫好寄回。`
+      : `請在 ${fmtDate(plan.sendBy)} 前寄 ${entry.picks.length} 張${planKind(plan) === 'same' ? '同一款' : ''}給主揪 ${plan.hostHandle}。`),
     hostAddr ? addressCard('主揪的收件資料', hostAddr) : null,
     !canCancel(entry, cards) ? h('p', { class: 'hp-muted' }, '已經開始寄收，不能自己取消報名；有狀況請聯絡主揪。') : h('button', {
       type: 'button', class: 'hp-btn hp-btn--small hp-btn--danger-line hp-cancel',
@@ -447,7 +468,7 @@ function overviewTable(ctx, plan, entries, cards, delays, canSee, isHost, profil
     return section;
   }
   const list = h('ul', { class: 'hp-overview' });
-  section.append(h('p', { class: 'hp-legend' }, ['pending', 'sent', 'received', 'overdue'].map((k) =>
+  section.append(h('p', { class: 'hp-legend' }, [...(isWrite(plan) ? ['waiting'] : []), 'pending', 'sent', 'received', 'overdue'].map((k) =>
     h('span', { class: `hp-status hp-status--${k}` }, DISPLAY_LABEL[k]))));
   for (const r of rows) {
     const addrSlot = h('div');
@@ -459,8 +480,8 @@ function overviewTable(ctx, plan, entries, cards, delays, canSee, isHost, profil
         h('thead', {}, h('tr', {}, h('th', {}, '編號'), ...dirHeads(ctx.user?.uid, plan, r))),
         h('tbody', {}, r.picks.map((p) => h('tr', {},
           h('td', {}, p.slot),
-          statusCell(ctx, plan, p.hostToMember, p.h2m, canSee, displayStatus(plan, p.h2m, delays, cardId(p.slot, 'h2m'), today)),
-          statusCell(ctx, plan, p.memberToHost, p.m2h, canSee, displayStatus(plan, p.m2h, delays, cardId(p.slot, 'm2h'), today)),
+          statusCell(ctx, plan, p.hostToMember, p.h2m, canSee, displayStatus(plan, p.h2m, delays, cardId(p.slot, 'h2m'), today, cards)),
+          statusCell(ctx, plan, p.memberToHost, p.m2h, canSee, displayStatus(plan, p.m2h, delays, cardId(p.slot, 'm2h'), today, cards)),
         ))),
       ),
       isHost ? h('div', { class: 'hp-row hp-overview__actions' },

@@ -114,8 +114,13 @@ service cloud.firestore {
       allow create: if verified() && request.resource.data.hostUid == request.auth.uid
         && request.resource.data.closed == false
         && request.resource.data.visibility in ['public', 'private']
-        // 交換方式：指定款式或盲片（盲片不用放圖）
-        && (!('kind' in request.resource.data) || request.resource.data.kind in ['styles', 'blind'])
+        // 玩法：指定款式、盲片（不用放圖）、同片交換、代寫片；開了就不能改
+        && (!('kind' in request.resource.data) || request.resource.data.kind in ['styles', 'blind', 'same', 'write'])
+        && okKindCategory(request.resource.data)
+        // 代寫片：想請片友寫什麼、收到空白片後幾天內寄回
+        && okText(request.resource.data, 'prompt', 300)
+        && (!('backDays' in request.resource.data) || (request.resource.data.backDays is int
+          && request.resource.data.backDays >= 1 && request.resource.data.backDays <= 60))
         // 類別：明信片、卡片、信件交換（舊計畫沒有這欄＝明信片）
         && (!('category' in request.resource.data) || request.resource.data.category in ['postcard', 'card', 'letter'])
         && request.resource.data.styles is list
@@ -152,12 +157,43 @@ service cloud.firestore {
           || (d.sendBy.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$')
             && (d.get('signupCloseDate', null) == null || d.sendBy >= d.signupCloseDate));
       }
+      // 代寫片的寄回天數：可以加長；縮短要還沒人報名
+      // 規則沒辦法數有幾個人報名，所以看每款的 1 號有沒有人拿（第一個報名的人一定拿到 1 號）；完整名單由網站檢查
+      function free(s) {
+        return !exists(/databases/$(database)/documents/plans/$(planId)/slots/$(s.code + '1'));
+      }
+      function noSignups(s) {
+        let n = s.size();
+        return free(s[0])
+          && (n < 2 || (free(s[1])
+          && (n < 3 || (free(s[2])
+          && (n < 4 || (free(s[3])
+          && (n < 5 || (free(s[4])
+          && (n < 6 || (free(s[5])
+          && (n < 7 || (free(s[6])
+          && (n < 8 || (free(s[7])
+          && (n < 9 || (free(s[8])
+          && (n < 10 || free(s[9]))))))))))))))))));
+      }
+      function okBackDays(d) {
+        let old = resource.data.get('backDays', 14);
+        let next = d.get('backDays', 14);
+        return next == old || (resource.data.kind == 'write' && next is int && next >= 1 && next <= 60
+          && (next > old || noSignups(resource.data.styles)));
+      }
+      // 同片交換、代寫片只有明信片有
+      function okKindCategory(d) {
+        return !(d.get('kind', 'styles') in ['same', 'write']) || d.get('category', 'postcard') == 'postcard';
+      }
       function okText(d, k, max) { return !(k in d) || (d[k] is string && d[k].size() <= max); }
       // 主揪可以改：開放/截止、公開/私人、類別、名稱、說明、想收到、婉拒、款式、寄出期限；不能改主揪和報名截止日
-      allow update: if isHost()
+      allow update: if signedIn() && resource.data.hostUid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['closed', 'visibility', 'category', 'title', 'description', 'accepts', 'rejects', 'styles', 'sendBy'])
+          .hasOnly(['closed', 'visibility', 'category', 'title', 'description', 'accepts', 'rejects', 'styles', 'sendBy', 'prompt', 'backDays'])
         && okSendBy(request.resource.data)
+        && okKindCategory(request.resource.data)
+        && okText(request.resource.data, 'prompt', 300)
+        && okBackDays(request.resource.data)
         && (!('visibility' in request.resource.data) || request.resource.data.visibility in ['public', 'private'])
         && (!('category' in request.resource.data) || request.resource.data.category in ['postcard', 'card', 'letter'])
         && request.resource.data.title is string
@@ -165,7 +201,7 @@ service cloud.firestore {
         && okText(request.resource.data, 'description', 2000)
         && okText(request.resource.data, 'accepts', 500)
         && okText(request.resource.data, 'rejects', 500)
-        && okStyles(request.resource.data.styles);
+        && (request.resource.data.styles == resource.data.styles || okStyles(request.resource.data.styles));
 
       // 主揪可以刪除整個計畫（網站會先刪掉底下的報名、地址、紀錄、照片，最後才刪計畫）
       allow delete: if signedIn() && resource.data.hostUid == request.auth.uid;

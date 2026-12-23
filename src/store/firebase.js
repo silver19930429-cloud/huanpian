@@ -13,10 +13,10 @@ import {
 import { connectAuthEmulator } from 'firebase/auth';
 import { firebaseConfig } from '../config.js';
 import { checkFeedback, checkNews } from '../logic/admin.js';
-import { checkSendBy } from '../logic/deadlines.js';
+import { checkSendBy, checkBackDays } from '../logic/deadlines.js';
 import { todayTaipei } from '../logic/date.js';
 import { checkChangelog } from '../logic/changelog.js';
-import { lowestFreeNumber, signupState, parseSlotId, cardId, canCancel, editStyles, planCategory } from '../logic/slots.js';
+import { lowestFreeNumber, signupState, parseSlotId, cardId, canCancel, editStyles, planCategory, isWrite, waitsForBlank } from '../logic/slots.js';
 
 export * from './draft.js'; // 開新計畫的草稿（只存這台裝置）
 
@@ -342,9 +342,26 @@ export async function getAddress(id, uid) {
 export async function setClosed(id, closed) {
   await updateDoc(doc(db, 'plans', id), { closed });
 }
-/** 主揪修改計畫內容：文字、類別、款式名稱、數量、圖、寄出期限（有改才給 sendBy）；quantities、images 只要給有改的款式；removed、added 是刪除和新增的款式 */
-export async function updatePlanInfo(id, { title, category, description, accepts, rejects, styleNames, quantities = {}, removed = [], added = [], images = {}, sendBy }) {
+/** 代寫片改寄回天數。自己一次寫入：和 10 款的款式一起改，會超過權限規則一次能算的量 */
+async function updateBackDays(id, backDays) {
   const ref = doc(db, 'plans', id);
+  const hasEntries = !(await getDocs(query(collection(db, 'plans', id, 'entries'), limit(1)))).empty;
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error('找不到這個計畫');
+    const plan = snap.data();
+    checkBackDays(plan, backDays, hasEntries);
+    // 剛剛還沒人報名的話，第一個報名的人一定拿到某款的 1 號：在交易裡再看一次，同時有人報名也擋得到
+    const firsts = await Promise.all(plan.styles.map((s) => tx.get(doc(db, 'plans', id, 'slots', `${s.code}1`))));
+    checkBackDays(plan, backDays, firsts.some((s) => s.exists()));
+    tx.update(ref, { backDays });
+  });
+}
+
+/** 主揪修改計畫內容：文字、類別、款式名稱、數量、圖、寄出期限（有改才給 sendBy）；quantities、images 只要給有改的款式；removed、added 是刪除和新增的款式 */
+export async function updatePlanInfo(id, { title, category, description, accepts, rejects, prompt, styleNames, quantities = {}, removed = [], added = [], images = {}, sendBy, backDays }) {
+  const ref = doc(db, 'plans', id);
+  if (backDays) await updateBackDays(id, backDays);
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists()) throw new Error('找不到這個計畫');
@@ -358,7 +375,7 @@ export async function updatePlanInfo(id, { title, category, description, accepts
     const found = await Promise.all(dropped.map((sid) => tx.get(doc(db, 'plans', id, 'slots', sid))));
     const taken = dropped.filter((_, i) => found[i].exists());
     tx.update(ref, {
-      title, category: planCategory({ category }), description, accepts, rejects, ...(sendBy ? { sendBy } : {}),
+      title, category: planCategory({ category }), description, accepts, rejects, ...(sendBy ? { sendBy } : {}), ...(prompt === undefined ? {} : { prompt }),
       styles: editStyles(styles, { names: styleNames, quantities, removed, added }, taken),
     });
     // 刪掉的代號馬上給新款式用時，圖直接蓋過去就好
@@ -436,9 +453,19 @@ export async function listCards(id) {
   return out;
 }
 
+/** 代寫片：片友要先回報收到空白片，才能寄回或延期（這是流程順序、不是權限，所以在網站檢查，不寫進規則） */
+async function checkBlankReceived(id, items, message) {
+  if (!items.some((it) => it.dir === 'm2h')) return;
+  const plan = await getPlan(id);
+  if (!isWrite(plan)) return;
+  const cards = await listCards(id);
+  if (items.some((it) => waitsForBlank(plan, cards, cardId(it.slot, it.dir)))) throw new Error(message);
+}
+
 export async function markSent(id, items, { date, photo }) {
   if (!photo) throw new Error('回報寄出要附一張寄出的照片');
   const u = me();
+  await checkBlankReceived(id, items, '要先收到主揪的空白片，才能寄回');
   const b = writeBatch(db);
   let photoId = null;
   if (photo) {
@@ -505,6 +532,7 @@ export async function extendDue(id, { slot, dir }) {
   const cid = cardId(slot, dir);
   const { from } = await cardParties(id, slot, dir);
   if (from !== u.uid) throw new Error('只能延自己要寄的片');
+  await checkBlankReceived(id, [{ slot, dir }], '還沒收到空白片，不用延期');
   const ref = doc(db, 'plans', id, 'delays', cid);
   const prev = await getDoc(ref);
   const count = (prev.exists() ? prev.data().count : 0) + 1;

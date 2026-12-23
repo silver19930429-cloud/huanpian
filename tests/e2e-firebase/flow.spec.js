@@ -296,3 +296,63 @@ test('Firebase：斷線時按「送出計畫」會說明，網路恢復後不會
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
   expect(await count()).toBe(1);
 });
+
+test('Firebase：代寫片從開團、寄空白片、收到、寄回到完成', async ({ page, browser }) => {
+  const run = Date.now().toString(36);
+  await page.goto('/#/login?next=%2Fme');
+  await register(page, `wh-${run}@example.com`, `wh_${run}`, '台北市主揪路 1 號');
+  await page.getByRole('link', { name: '開新計畫' }).click();
+  await page.getByLabel('計畫名稱').fill(`代寫${run}`);
+  await page.getByLabel(/^代寫片/).check();
+  await page.getByLabel('想請片友寫什麼').fill('寫一段旅行回憶');
+  await page.locator('input[type=file]').setInputFiles(IMG);
+  await expect(page.locator('.hp-style__img img')).toBeVisible();
+  await page.getByRole('button', { name: '送出計畫' }).click();
+  await expect(page.getByRole('heading', { name: `代寫${run}` })).toBeVisible();
+  const url = page.url();
+  await page.getByRole('button', { name: '編輯計畫內容' }).click();
+  await page.getByLabel('想請片友寫什麼').fill('推薦一首歌');
+  await page.getByLabel('片友收到後，幾天內要寄回').fill('7');
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.locator('.hp-rules')).toContainText('推薦一首歌');
+
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true });
+  const amy = await ctx.newPage();
+  await amy.goto(`/#/login?next=${encodeURIComponent('/p/' + url.split('/p/')[1])}`);
+  await register(amy, `wa-${run}@example.com`, `wa_${run}`, '新北市片友街 2 號');
+  await amy.goto(url);
+  await amy.getByRole('button', { name: '確認報名' }).click();
+  await expect(amy.locator('.hp-mycards')).toContainText('A1 要等空白片寄到');
+
+  const send = async (p) => {
+    const mine = p.locator('.hp-mycards');
+    await mine.getByRole('checkbox').first().check();
+    await mine.locator('input[type=file]').first().setInputFiles(IMG);
+    await mine.getByRole('button', { name: '回報寄出（1 張）' }).click();
+    await expect(mine).toContainText('都寄出了');
+  };
+  const receive = async (p) => {
+    await p.locator('.hp-mycards').getByRole('button', { name: '收到了', exact: true }).click();
+    await p.getByRole('button', { name: '確認收到' }).click();
+    await expect(p.locator('.hp-mycards')).toContainText('全部收到了');
+  };
+  await page.reload();
+  await page.getByRole('button', { name: '編輯計畫內容' }).click();
+  await page.getByLabel('片友收到後，幾天內要寄回').fill('14'); // 有人報名後可以加長
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.locator('.hp-rules')).toContainText('14 天內寫好寄回');
+  await send(page);
+  const n = await expectNotice((x) => x.title === `wh_${run} 已經寄出給你了`);
+  expect(n.body).toContain('14 天內寫好寄回');
+  await amy.reload();
+  await receive(amy);
+  await expect(amy.locator('.hp-mycards')).toContainText('主揪想請你寫：推薦一首歌');
+  await amy.getByRole('button', { name: '延期 2 週' }).click(); // 收到後才能延期
+  await amy.getByRole('button', { name: '延期', exact: true }).click();
+  await expect(amy.getByText('已延期 2 週')).toBeVisible();
+  await send(amy);
+  await page.reload();
+  await receive(page);
+  await expect(page.locator('.hp-plan-head .hp-badge')).toHaveText('已完成');
+  await ctx.close();
+});

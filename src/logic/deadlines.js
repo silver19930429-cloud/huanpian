@@ -1,6 +1,6 @@
 // 期限、延期、可能遺失、自動提醒：規則照 PTT 板規（延期每張最多 2 次、每次 2 週；寄出 1 個月沒收到算可能遺失）
 import { addDays, daysBetween } from './date.js';
-import { cardId, compareSlotIds } from './slots.js';
+import { cardId, compareSlotIds, isWrite, backDays, waitsForBlank, MAX_BACK_DAYS } from './slots.js';
 
 export const MAX_DELAYS = 2;
 export const DELAY_DAYS = 14;
@@ -10,9 +10,15 @@ export const REMIND_BEFORE = 2; // 期限前 2 天提醒
 
 export function delayCount(delays, cid) { return delays?.[cid]?.count || 0; }
 
-/** 這張片的寄出期限（含延期） */
-export function dueDate(plan, delays, cid) {
-  return addDays(plan.sendBy, DELAY_DAYS * delayCount(delays, cid));
+/**
+ * 這張片的寄出期限（含延期）。
+ * 代寫片的寄回期限從片友收到空白片那天起算；還沒收到就沒有期限（null）。
+ */
+export function dueDate(plan, delays, cid, cards) {
+  if (waitsForBlank(plan, cards, cid)) return null;
+  const back = isWrite(plan) && cid.endsWith('-m2h');
+  const base = back ? addDays(cards[cid.replace(/m2h$/, 'h2m')].receivedAt, backDays(plan)) : plan.sendBy;
+  return addDays(base, DELAY_DAYS * delayCount(delays, cid));
 }
 
 /**
@@ -26,21 +32,34 @@ export function checkSendBy(plan, next, today) {
   if (plan.signupCloseDate && next < plan.signupCloseDate) throw new Error('寄出期限不能早於報名截止日');
 }
 
-/** 這位片友和主揪之間還有片沒寄出：改寄出期限時才需要通知 */
-export function stillSending(entry, cards) {
-  return entry.picks.some((slot) => ['h2m', 'm2h'].some((dir) => !cards[cardId(slot, dir)]));
+/** 主揪改代寫片的寄回天數：還沒人報名時隨便改；有人報名後只能加長，免得片友突然逾期 */
+export function checkBackDays(plan, next, hasEntries) {
+  if (next === backDays(plan)) return;
+  if (!isWrite(plan)) throw new Error('只有代寫片有寄回天數');
+  if (!Number.isInteger(next) || next < 1 || next > MAX_BACK_DAYS) throw new Error(`寄回天數要填 1～${MAX_BACK_DAYS}`);
+  if (hasEntries && next < backDays(plan)) throw new Error('已經有人報名，寄回天數只能加長');
+}
+
+/** 這位片友和主揪之間還有片沒寄出：改寄出期限時才需要通知（代寫片的寄出期限只管主揪那張） */
+export function stillSending(entry, cards, plan) {
+  const dirs = isWrite(plan) ? ['h2m'] : ['h2m', 'm2h'];
+  return entry.picks.some((slot) => dirs.some((dir) => !cards[cardId(slot, dir)]));
 }
 
 /**
- * 畫面上顯示的狀態：pending / overdue / sent / lost / received
+ * 畫面上顯示的狀態：waiting（代寫片，等空白片）/ pending / overdue / sent / lost / received
  */
-export function displayStatus(plan, card, delays, cid, today) {
-  if (!card) return today > dueDate(plan, delays, cid) ? 'overdue' : 'pending';
+export function displayStatus(plan, card, delays, cid, today, cards) {
+  if (!card) {
+    const due = dueDate(plan, delays, cid, cards);
+    if (!due) return 'waiting';
+    return today > due ? 'overdue' : 'pending';
+  }
   if (card.status === 'received') return 'received';
   return card.lost ? 'lost' : 'sent';
 }
 
-export const DISPLAY_LABEL = { pending: '待寄出', overdue: '逾期', sent: '已寄出', lost: '可能遺失', received: '已收到' };
+export const DISPLAY_LABEL = { waiting: '等收到片', pending: '待寄出', overdue: '逾期', sent: '已寄出', lost: '可能遺失', received: '已收到' };
 
 export function canDelay(card, delays, cid) { return !card && delayCount(delays, cid) < MAX_DELAYS; }
 
@@ -71,7 +90,8 @@ export function computeReminders({ planId, plan, entries, cards, delays, today }
 
   for (const c of all) {
     if (!c.card) {
-      const due = dueDate(plan, delays, c.cid);
+      const due = dueDate(plan, delays, c.cid, cards);
+      if (!due) continue; // 代寫片：還沒收到空白片，不用催
       const left = daysBetween(today, due);
       if (left >= 0 && left <= REMIND_BEFORE) out.push({ to: c.from, kind: 'before', key: `before-${c.cid}-${due}`, slot: c.slot, peer: c.peerOf(c.to), due });
       else if (left < 0) out.push({ to: c.from, kind: 'overdue', key: `overdue-${c.cid}-${due}`, slot: c.slot, peer: c.peerOf(c.to), due, canDelay: delayCount(delays, c.cid) < MAX_DELAYS });
@@ -81,7 +101,9 @@ export function computeReminders({ planId, plan, entries, cards, delays, today }
   }
 
   // 收到回報期限也過了：給主揪一封總結
-  const end = addDays(plan.sendBy, plan.receiveWithinDays || 30);
+  // 代寫片要多等片友寫好寄回、主揪再收到的時間
+  const receive = plan.receiveWithinDays || 30;
+  const end = addDays(plan.sendBy, isWrite(plan) ? receive * 2 + backDays(plan) : receive);
   if (today > end) {
     const unsent = all.filter((c) => !c.card).length;
     const unreceived = all.filter((c) => c.card && c.card.status !== 'received').length;

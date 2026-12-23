@@ -1,6 +1,6 @@
 // 第 2 階段：寄出／收到回報（我要寄的、我要收的）與照片。
 import { h, field, toast, onlyByButton, fmtDate, todayStr, compressImage, askConfirm } from '../ui.js';
-import { myCards, planProgress, cardId, STATUS_LABEL } from '../logic/slots.js';
+import { myCards, planProgress, cardId, isWrite, backDays, STATUS_LABEL } from '../logic/slots.js';
 import { dueDate, delayCount, canDelay, canMarkLost, MAX_DELAYS } from '../logic/deadlines.js';
 import { notify } from '../notify.js';
 
@@ -63,21 +63,29 @@ export function myCardsPanel(ctx, plan, entries, cards, delays = {}, { recv = []
     section.append(h('p', { class: 'hp-empty' }, '有人報名之後，要寄、要收的片會列在這裡。'));
     return section;
   }
-  section.append(sendBlock(ctx, plan, mine, delays), receiveBlock(ctx, plan, mine, recv));
+  section.append(...(isWrite(plan) && uid !== plan.hostUid
+    ? [receiveBlock(ctx, plan, mine, recv), sendBlock(ctx, plan, mine, delays, cards)] // 代寫片的片友要先收到才寄，收的放前面
+    : [sendBlock(ctx, plan, mine, delays, cards), receiveBlock(ctx, plan, mine, recv)]));
   return section;
 }
 
 function peerText(c) { return c.dir === 'h2m' && c.kind === 'send' ? `寄給 ${c.peer.handle}` : c.kind === 'send' ? `寄給主揪 ${c.peer.handle}` : `來自 ${c.peer.handle}`; }
 
-function sendBlock(ctx, plan, { toSend, sent }, delays) {
+function sendBlock(ctx, plan, { toSend, locked, sent }, delays, cards) {
   const today = todayStr();
   const box = h('div', { class: 'hp-mycards__block' }, h('h3', {}, `我要寄的（${toSend.length} 張待寄）`));
+  if (locked.length) {
+    box.append(h('p', { class: 'hp-note' }, `${locked.map((c) => c.slot).join('、')} 要等空白片寄到。收到後按「收到了」，${backDays(plan)} 天內寫好寄回就可以。`));
+  }
+  if (toSend.length && isWrite(plan) && plan.prompt && toSend[0].dir === 'm2h') {
+    box.append(h('p', { class: 'hp-note hp-pre' }, h('strong', {}, '主揪想請你寫：'), plan.prompt));
+  }
   if (!toSend.length) {
-    box.append(h('p', { class: 'hp-empty' }, sent.length ? '都寄出了，辛苦了！' : '目前沒有要寄的片。'));
+    if (!locked.length) box.append(h('p', { class: 'hp-empty' }, sent.length ? '都寄出了，辛苦了！' : '目前沒有要寄的片。'));
   } else {
     const checks = toSend.map((c) => {
       const cb = h('input', { type: 'checkbox', value: c.id, onchange: () => sync() });
-      const due = dueDate(plan, delays, c.id);
+      const due = dueDate(plan, delays, c.id, cards);
       const overdue = today > due;
       return { c, cb, el: h('div', { class: 'hp-sendrow' },
         h('label', { class: 'hp-check' }, cb,

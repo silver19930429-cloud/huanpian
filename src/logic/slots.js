@@ -106,6 +106,7 @@ export function buildOverview(entries, cards = {}) {
 /**
  * 某人在這個計畫的待辦：要寄的、要收的。
  * 主揪：每個編號寄一張給片友、收一張。片友：自己的編號各寄一張給主揪、收一張。
+ * locked：代寫片裡，片友還沒收到空白片、現在還不能寄回的
  */
 export function myCards(plan, entries, cards, uid) {
   const out = [];
@@ -121,7 +122,8 @@ export function myCards(plan, entries, cards, uid) {
     }
   }
   return {
-    toSend: out.filter((c) => c.kind === 'send' && c.status === 'pending'),
+    toSend: out.filter((c) => c.kind === 'send' && c.status === 'pending' && !waitsForBlank(plan, cards, c.id)),
+    locked: out.filter((c) => c.kind === 'send' && c.status === 'pending' && waitsForBlank(plan, cards, c.id)),
     sent: out.filter((c) => c.kind === 'send' && c.status !== 'pending'),
     toReceive: out.filter((c) => c.kind === 'receive' && c.status !== 'received'),
     received: out.filter((c) => c.kind === 'receive' && c.status === 'received'),
@@ -278,8 +280,35 @@ export function editStyles(styles, { names, quantities = {}, removed = [], added
   return [...edited, ...renameStyles(added, Object.fromEntries(added.map((s) => [s.code, s.name || ''])))];
 }
 
-/** 交換方式：指定款式（看圖選款）或盲片交換（不放圖、收到才知道是哪張）。舊計畫沒有這欄＝指定款式 */
-export const PLAN_KINDS = ['styles', 'blind'];
+/**
+ * 玩法，一個計畫一種（舊計畫沒有這欄＝指定款式）：
+ * - styles 指定款式：看圖選款
+ * - blind 盲片交換：不放圖、收到才知道是哪張
+ * - same 同片交換：雙方互寄同一款
+ * - write 代寫片：主揪先寄空白片，片友收到後寫好寄回；寄回期限從收到那天起算
+ */
+export const PLAN_KINDS = ['styles', 'blind', 'same', 'write'];
+export const KIND_LABEL = { styles: '指定款式', blind: '盲片交換', same: '同片交換', write: '代寫片' };
+export const BACK_DAYS = 14; // 代寫片的寄回天數，主揪開計畫時可以改（1～60）
+export const MAX_BACK_DAYS = 60;
+export function planKind(plan) {
+  return PLAN_KINDS.includes(plan?.kind) ? plan.kind : 'styles';
+}
+/** 這個類別可以選的玩法：同片交換、代寫片只有明信片有 */
+export function kindsFor(category) {
+  return category === 'postcard' ? PLAN_KINDS : ['styles', 'blind'];
+}
+/** 依玩法篩選；kind 是 'all' 或不認得的值就全部回傳 */
+export function filterByKind(plans, kind) {
+  return PLAN_KINDS.includes(kind) ? plans.filter((p) => planKind(p) === kind) : plans;
+}
+export function isWrite(plan) { return planKind(plan) === 'write'; }
+export function backDays(plan) { return plan?.backDays || BACK_DAYS; }
+/** 代寫片：片友要寄回的這張，還在等主揪的空白片（片友還沒按「收到了」），所以還不能寄、也不算期限 */
+export function waitsForBlank(plan, cards, cid) {
+  if (!isWrite(plan) || !cid.endsWith('-m2h')) return false;
+  return cards?.[cid.replace(/m2h$/, 'h2m')]?.status !== 'received';
+}
 export function isBlind(plan) {
   return plan?.kind === 'blind';
 }
