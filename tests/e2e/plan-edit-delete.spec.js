@@ -1,0 +1,112 @@
+// 主揪編輯各款的圖和數量、刪除整個計畫
+import { test, expect } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
+
+const IMG = fileURLToPath(new URL('./fixtures/postcard.jpg', import.meta.url));
+const IMG2 = fileURLToPath(new URL('../../public/icon-192.png', import.meta.url));
+const SHOTS = process.env.SHOTS_DIR;
+const shot = async (target, name) => {
+  if (!SHOTS) return;
+  const page = target.page?.() ?? target;
+  await page.addStyleTag({ content: '.hp-toast { display: none !important; } header { position: static !important; }' }); // 截圖不要被擋住
+  await target.screenshot({ path: `${SHOTS}/${test.info().project.name}-${name}.png` });
+};
+
+async function login(page, email, next, handle) {
+  await page.goto(`/?demo=1#/login?next=${encodeURIComponent(next)}`);
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('密碼').fill('secret123');
+  await page.locator('form').getByRole('button', { name: '登入' }).click();
+  // 登入後頁面會再畫一次，剛填的字可能被清掉，所以整段重試
+  await expect(async () => {
+    await page.getByLabel('ID', { exact: true }).fill(handle, { timeout: 1000 });
+    await page.getByRole('button', { name: '設定 ID' }).click({ timeout: 1000 });
+    await expect(page.locator('.hp-id')).toHaveText(handle, { timeout: 1000 });
+  }).toPass();
+  await page.getByLabel('收件人姓名').fill(handle);
+  await page.getByLabel('郵遞區號').fill('100');
+  await page.getByLabel('地址', { exact: true }).fill(`${handle} 路 1 號`);
+  await page.getByRole('button', { name: '儲存收件資料' }).click();
+  await expect(page.getByText('已儲存')).toBeVisible();
+}
+
+async function newPlan(page, title, { blind = false } = {}) {
+  await page.goto('/?demo=1#/new');
+  await page.getByLabel('計畫名稱').fill(title);
+  if (blind) await page.getByLabel(/盲片交換/).check();
+  else {
+    await page.locator('input[type=file]').setInputFiles(IMG);
+    await expect(page.locator('.hp-style__img img')).toBeVisible();
+  }
+  await page.getByLabel('數量').fill('3');
+  await page.getByRole('button', { name: '建立計畫' }).click();
+  await expect(page.getByRole('heading', { name: title })).toBeVisible();
+  return page.url();
+}
+
+test('主揪可以換圖、改數量；數量不能少於已發出的號碼；可以刪除整個計畫', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await login(page, 'host@example.com', '/me', 'hostie');
+  const url = await newPlan(page, '貓貓換片');
+  const oldImg = await page.locator('.hp-postcard img').getAttribute('src');
+
+  // 片友報名拿到 A1
+  await page.getByRole('button', { name: '換一個身分' }).click();
+  await login(page, 'amy@example.com', '/me', 'amy');
+  await page.goto(url);
+  await page.getByLabel(/A 款/).check();
+  await page.getByRole('button', { name: '確認報名' }).click();
+  await expect(page.getByRole('heading', { name: '你已報名：A1' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '編輯計畫內容' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '刪除整個計畫' })).toHaveCount(0);
+
+  // 主揪換圖、改數量
+  await page.getByRole('button', { name: '換一個身分' }).click();
+  await page.goto('/?demo=1#/login?next=%2Fmine');
+  await page.getByLabel('Email').fill('host@example.com');
+  await page.getByLabel('密碼').fill('secret123');
+  await page.locator('form').getByRole('button', { name: '登入' }).click();
+  await expect(page.getByText('貓貓換片')).toBeVisible();
+  await page.goto(url);
+  await page.getByRole('button', { name: '編輯計畫內容' }).click();
+  await expect(page.getByText('已經發到 A1，最少 1 張')).toBeVisible();
+  await page.getByLabel('換 A 款的圖').setInputFiles(IMG2);
+  await expect(page.getByAltText('A 款新的圖')).toBeVisible();
+  await page.getByLabel('A 款數量').fill('0');
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.getByRole('heading', { name: '編輯計畫內容' })).toBeVisible(); // 0 張存不了
+  await page.getByLabel('A 款數量').fill('8');
+  await shot(page.locator('.hp-rules'), '編輯照片與數量');
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.locator('.hp-remain')).toHaveText('剩 7 / 8 張');
+  expect(await page.locator('.hp-postcard img').getAttribute('src')).not.toBe(oldImg);
+  await expect(page.locator('.hp-overview__row td').first()).toHaveText('A1');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  // 刪除：先跳確認視窗，按取消不會刪
+  await shot(page.locator('.hp-action'), '刪除按鈕位置');
+  await page.getByRole('button', { name: '刪除整個計畫' }).click();
+  await expect(page.getByRole('dialog')).toContainText('已經有 1 位片友報名');
+  await shot(page, '刪除確認彈窗');
+  await page.getByRole('dialog').getByRole('button', { name: '取消' }).click();
+  await expect(page.getByRole('heading', { name: '貓貓換片' })).toBeVisible();
+  await page.getByRole('button', { name: '刪除整個計畫' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '刪除計畫' }).click();
+  await expect(page).toHaveURL(/#\/mine$/);
+  await expect(page.getByText('已刪除計畫')).toBeVisible();
+  await expect(page.getByText('貓貓換片')).toHaveCount(0);
+  await page.goto(url);
+  await expect(page.getByText('可能已經被主揪刪除')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('盲片計畫沒有圖可以換，但可以改數量', async ({ page }) => {
+  await login(page, 'host@example.com', '/me', 'hostie');
+  await newPlan(page, '盲片換換', { blind: true });
+  await page.getByRole('button', { name: '編輯計畫內容' }).click();
+  await expect(page.getByText('換一張圖')).toHaveCount(0);
+  await page.getByLabel('A 款數量').fill('5');
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.locator('.hp-remain')).toHaveText('剩 5 / 5 張');
+});

@@ -1,6 +1,6 @@
-import { h, field, toast, fmtDate, askConfirm, todayStr } from '../ui.js';
+import { h, field, toast, fmtDate, askConfirm, todayStr, compressImage } from '../ui.js';
 import {
-  remainingByStyle, signupState, myTodo, planCategory, CATEGORY_NOUN, CATEGORY_EN, buildOverview, canCancel, cardId, planDone, albumItems, isPublicPlan, isBlind,
+  remainingByStyle, signupState, myTodo, planCategory, CATEGORY_NOUN, CATEGORY_EN, buildOverview, canCancel, cardId, planDone, planProgress, highestTaken, MAX_QUANTITY, albumItems, isPublicPlan, isBlind,
 } from '../logic/slots.js';
 import { displayStatus, DISPLAY_LABEL, dueDate } from '../logic/deadlines.js';
 import { myCardsPanel, photoButton } from './cards.js';
@@ -18,7 +18,7 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
   const { store } = ctx;
   const plan = await store.getPlan(id);
   if (!plan) {
-    main.append(h('div', { class: 'hp-card hp-empty' }, '找不到這個計畫，可能連結打錯了。'));
+    main.append(h('div', { class: 'hp-card hp-empty' }, '找不到這個計畫，可能已經被主揪刪除，或連結打錯了。'));
     return;
   }
   const [images, slots, entries, cards, delays] = await Promise.all([
@@ -58,7 +58,7 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
   );
 
   // ── 規則（主揪可以直接在這裡改）
-  const rules = rulesCard(ctx, plan, isHost);
+  const rules = rulesCard(ctx, plan, isHost, images, slots);
 
   // ── 動作區
   const action = h('section', { class: 'hp-card hp-action' });
@@ -75,7 +75,7 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
 
   const report = pttReportText(plan, buildOverview(entries, cards),
     (slot, dir, card) => displayStatus(plan, card, delays, cardId(slot, dir), today), today, planUrl);
-  if (isHost) await hostTools(action, ctx, plan, planUrl, report);
+  if (isHost) await hostTools(action, ctx, plan, planUrl, report, entries, cards);
   else if (myEntry) await joinedBox(action, ctx, plan, myEntry, cards);
   else if (state !== 'open') action.append(h('p', {}, state === 'full' ? '已經額滿了，下次早點來！' : '報名已截止。'));
   else if (!ctx.user) {
@@ -98,7 +98,7 @@ function albumLink(id, plan, entries, cards) {
     h('span', { 'aria-hidden': 'true' }, '→'));
 }
 
-function rulesCard(ctx, plan, isHost) {
+function rulesCard(ctx, plan, isHost, images, slots) {
   const card = h('section', { class: 'hp-card hp-rules' });
   const show = () => {
     const rules = [
@@ -115,23 +115,20 @@ function rulesCard(ctx, plan, isHost) {
       ...rules,
     );
   };
-  const edit = () => card.replaceChildren(planEditForm(ctx, plan, show));
+  const edit = () => card.replaceChildren(planEditForm(ctx, plan, images, slots, show));
   show();
   return card;
 }
 
-/** 主揪修改計畫文字與款式名稱；款式數量、日期改了會打亂編號，所以不開放 */
-function planEditForm(ctx, plan, onCancel) {
+/** 主揪修改計畫內容：文字、類別、各款的圖／名稱／數量；日期已經公布，不開放 */
+function planEditForm(ctx, plan, images, slots, onCancel) {
   const title = h('input', { required: true, maxLength: 60, value: plan.title });
   const desc = h('textarea', { rows: 6, maxLength: 2000, placeholder: '想說的話、主題、寫什麼都可以' }, plan.description || '');
   const accepts = h('textarea', { rows: 2, maxLength: 500 }, plan.accepts || '');
   const rejects = h('textarea', { rows: 2, maxLength: 500 }, plan.rejects || '');
   const category = categoryPicker(null, planCategory(plan));
-  const names = plan.styles.map((s) => ({
-    code: s.code,
-    input: h('input', { maxLength: 40, value: s.name || '', placeholder: `不填就叫「${s.code} 款」` }),
-  }));
   const save = h('button', { type: 'submit', class: 'hp-btn hp-btn--primary' }, '儲存');
+  const styles = plan.styles.map((s) => styleEditor(plan, s, images[s.code], highestTaken(s.code, slots), save));
   return h('form', {
     class: 'hp-form',
     onsubmit: async (e) => {
@@ -144,7 +141,9 @@ function planEditForm(ctx, plan, onCancel) {
           description: desc.value.trim(),
           accepts: accepts.value.trim(),
           rejects: rejects.value.trim(),
-          styleNames: Object.fromEntries(names.map((n) => [n.code, n.input.value])),
+          styleNames: Object.fromEntries(styles.map((s) => [s.code, s.name.value])),
+          quantities: Object.fromEntries(styles.map((s) => [s.code, Number(s.qty.value)])),
+          images: Object.fromEntries(styles.filter((s) => s.newImage).map((s) => [s.code, s.newImage])),
         });
         toast('已更新計畫內容');
         ctx.rerender();
@@ -158,13 +157,42 @@ function planEditForm(ctx, plan, onCancel) {
     field('想收到的片', accepts),
     field('婉拒的片', rejects),
     h('fieldset', {},
-      h('legend', {}, '款式名稱'),
-      names.map((n) => field(`${n.code} 款`, n.input)),
-      h('p', { class: 'hp-field__hint' }, '片友的編號（例如 A1）不會變。數量和日期已經公布，不能改。')),
+      h('legend', {}, isBlind(plan) ? '款式名稱和數量' : '款式的圖、名稱和數量'),
+      h('div', { class: 'hp-styles' }, styles.map((s) => s.el)),
+      h('p', { class: 'hp-field__hint' }, '已經報名的片友編號（例如 A1）不會變。日期已經公布，不能改。')),
     h('div', { class: 'hp-row' },
       save,
       h('button', { type: 'button', class: 'hp-btn', onclick: onCancel }, '取消')),
   );
+}
+
+/** 編輯一款：換圖（盲片沒有圖）、名稱、數量。最少只能改到已經發出去的最大號碼 */
+function styleEditor(plan, s, image, top, save) {
+  const out = { code: s.code, newImage: null };
+  const preview = h('div', { class: 'hp-style__img' }, image ? h('img', { src: image, alt: `${s.code} 款目前的圖` }) : null);
+  const file = h('input', {
+    type: 'file', accept: 'image/*', 'aria-label': `換 ${s.code} 款的圖`,
+    onchange: async () => {
+      if (!file.files[0]) return;
+      save.disabled = true; // 圖片處理完才能儲存，不然會存到舊的圖
+      try {
+        out.newImage = await compressImage(file.files[0]);
+        preview.replaceChildren(h('img', { src: out.newImage, alt: `${s.code} 款新的圖` }));
+      } catch (e) { toast(e.message, 'error'); }
+      save.disabled = false;
+    },
+  });
+  out.name = h('input', { maxLength: 40, value: s.name || '', placeholder: `不填就叫「${s.code} 款」`, 'aria-label': `${s.code} 款名稱` });
+  out.qty = h('input', { type: 'number', required: true, min: Math.max(1, top), max: MAX_QUANTITY, value: s.quantity, 'aria-label': `${s.code} 款數量` });
+  out.el = h('div', { class: 'hp-style' },
+    h('div', { class: 'hp-style__code' }, `${s.code} 款`),
+    isBlind(plan) ? blindPostcard('hp-style__img') : preview,
+    h('div', { class: 'hp-style__fields' },
+      isBlind(plan) ? null : h('label', { class: 'hp-filebtn' }, h('span', {}, '換一張圖'), file),
+      out.name,
+      h('label', { class: 'hp-inline' }, '數量', out.qty, '張'),
+      top ? h('p', { class: 'hp-field__hint' }, `已經發到 ${s.code}${top}，最少 ${top} 張`) : null));
+  return out;
 }
 
 async function signupForm(box, ctx, plan, remain) {
@@ -228,7 +256,7 @@ async function joinedBox(box, ctx, plan, entry, cards) {
   );
 }
 
-async function hostTools(box, ctx, plan, planUrl, report) {
+async function hostTools(box, ctx, plan, planUrl, report, entries, cards) {
   const formats = {
     social: { label: '一般社群', text: socialShareText(plan, planUrl) },
     ptt: { label: 'PTT 發文', text: pttPostText(plan, planUrl) },
@@ -277,7 +305,32 @@ async function hostTools(box, ctx, plan, planUrl, report) {
         },
       }, isPublicPlan(plan) ? '改成私人' : '改成公開'),
     ),
+    h('div', { class: 'hp-visibility' },
+      h('p', {}, '不辦了？可以把整個計畫刪掉，刪掉後不能復原。'),
+      h('button', {
+        type: 'button', class: 'hp-btn hp-btn--danger-line',
+        onclick: async (e) => {
+          const btn = e.currentTarget;
+          if (!(await askConfirm(deleteWarning(plan, entries, cards), '刪除計畫'))) return;
+          btn.disabled = true;
+          btn.textContent = '刪除中…';
+          try { await ctx.store.deletePlan(plan.id); toast('已刪除計畫'); ctx.go('/mine'); }
+          catch (err) { toast(err.message, 'error'); btn.disabled = false; btn.textContent = '刪除整個計畫'; }
+        },
+      }, '刪除整個計畫'),
+    ),
   );
+}
+
+/** 刪除計畫前的提醒：有人報名、有片在路上時講清楚會失去什麼 */
+function deleteWarning(plan, entries, cards) {
+  const p = planProgress(entries, cards);
+  const onWay = p.sent - p.received;
+  return [
+    `確定要刪除「${plan.title}」嗎？`,
+    entries.length ? `已經有 ${entries.length} 位片友報名${onWay ? `，還有 ${onWay} 張片在路上` : ''}。片友不會收到通知，請先跟他們說一聲。` : null,
+    '計畫、報名名單、地址、收寄紀錄和照片會全部刪掉，不能復原。',
+  ];
 }
 
 function addressCard(title, a) {

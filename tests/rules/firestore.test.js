@@ -170,7 +170,7 @@ describe('計畫內的地址只給配對雙方', () => {
 });
 
 describe('計畫', () => {
-  it('主揪能截止，不能改數量', async () => {
+  it('主揪能截止，不能少掉款式', async () => {
     await assertSucceeds(updateDoc(doc(verified('host'), 'plans', P), { closed: true }));
     await assertFails(updateDoc(doc(verified('host'), 'plans', P), { styles: [{ code: 'A', quantity: 99 }] }));
   });
@@ -180,9 +180,12 @@ describe('計畫', () => {
       styles: [{ code: 'A', name: '聖誕樹', quantity: 2 }, { code: 'B', name: '', quantity: 1 }],
     }));
   });
-  it('改款式時不能偷改數量、代號或款數', async () => {
+  it('改款式時可以改數量（1～99），不能改代號或款數', async () => {
     const host = verified('host');
-    await assertFails(updateDoc(doc(host, 'plans', P), { styles: [{ code: 'A', name: 'x', quantity: 3 }, { code: 'B', quantity: 1 }] }));
+    await assertSucceeds(updateDoc(doc(host, 'plans', P), { styles: [{ code: 'A', name: 'x', quantity: 3 }, { code: 'B', quantity: 1 }] }));
+    for (const quantity of [0, 100, 1.5, '3']) {
+      await assertFails(updateDoc(doc(host, 'plans', P), { styles: [{ code: 'A', quantity }, { code: 'B', quantity: 1 }] }));
+    }
     await assertFails(updateDoc(doc(host, 'plans', P), { styles: [{ code: 'C', quantity: 2 }, { code: 'B', quantity: 1 }] }));
     await assertFails(updateDoc(doc(host, 'plans', P), { styles: [{ code: 'A', quantity: 2 }] }));
     await assertFails(updateDoc(doc(host, 'plans', P), { styles: [{ code: 'A', quantity: 2 }, { code: 'B', quantity: 1 }, { code: 'C', quantity: 1 }] }));
@@ -191,6 +194,34 @@ describe('計畫', () => {
   it('不能改寄出期限，名稱不能空白', async () => {
     await assertFails(updateDoc(doc(verified('host'), 'plans', P), { sendBy: '2099-01-01' }));
     await assertFails(updateDoc(doc(verified('host'), 'plans', P), { title: '' }));
+  });
+  it('主揪可以換圖，別人不行', async () => {
+    const img = (uid) => doc(verified(uid), 'plans', P, 'images', 'A');
+    await assertSucceeds(setDoc(img('host'), { dataUrl: 'data:1' }));
+    await assertSucceeds(setDoc(img('host'), { dataUrl: 'data:2' }));
+    await assertFails(setDoc(img('host'), { dataUrl: 'data:2', extra: 1 }));
+    await assertFails(setDoc(img('amy'), { dataUrl: 'data:3' }));
+    await assertFails(deleteDoc(img('amy')));
+  });
+  it('主揪可以刪掉整個計畫和底下的資料；片友不能刪計畫、圖和別人的照片', async () => {
+    await signupBatch(verified('amy'), 'amy', 'amy', ['A1']).commit();
+    await env.withSecurityRulesDisabled(async (c) => {
+      const db = c.firestore();
+      await setDoc(doc(db, 'plans', P, 'images', 'A'), { dataUrl: 'data:1' });
+      await setDoc(doc(db, 'plans', P, 'photos', 'p1'), { uid: 'amy', dataUrl: 'data:1' });
+      await setDoc(doc(db, 'plans', P, 'cards', 'A1-m2h'), { slot: 'A1', dir: 'm2h', from: 'amy', to: 'host', status: 'received' });
+      await setDoc(doc(db, 'plans', P, 'delays', 'A1-h2m'), { slot: 'A1', dir: 'h2m', from: 'host', count: 1 });
+    });
+    const amy = verified('amy');
+    await assertFails(deleteDoc(doc(amy, 'plans', P)));
+    await assertFails(deleteDoc(doc(amy, 'plans', P, 'photos', 'p1')));
+    const host = verified('host');
+    const b = writeBatch(host);
+    for (const path of ['images/A', 'photos/p1', 'cards/A1-m2h', 'delays/A1-h2m', 'slots/A1', 'entries/amy', 'addresses/amy', 'addresses/host']) {
+      b.delete(doc(host, `plans/${P}/${path}`));
+    }
+    await assertSucceeds(b.commit());
+    await assertSucceeds(deleteDoc(doc(host, 'plans', P)));
   });
   it('片友不能改說明', async () => {
     await assertFails(updateDoc(doc(verified('amy'), 'plans', P), { description: '亂改' }));

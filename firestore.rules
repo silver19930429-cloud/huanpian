@@ -121,20 +121,23 @@ service cloud.firestore {
         && request.resource.data.styles is list
         && request.resource.data.styles.size() >= 1 && request.resource.data.styles.size() <= 6
         && request.resource.data.hostHandle == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.handle;
-      // 款式只能改名字：款數、代號、數量都不能動（編號已經發出去了）
+      // 款式只能改名字和數量（1～99）：款數、代號不能動（編號已經發出去了）
+      // 數量不能少於已發出的號碼，由網站在交易裡檢查（規則沒辦法數有幾個編號）
       function sameStyle(a, b, i) {
         return i >= a.size() || (
           b[i].keys().hasOnly(['code', 'name', 'quantity'])
-          && b[i].code == a[i].code && b[i].quantity == a[i].quantity
+          && b[i].code == a[i].code
+          && (b[i].quantity == a[i].quantity
+            || (b[i].quantity is int && b[i].quantity >= 1 && b[i].quantity <= 99))
           && (!('name' in b[i]) || (b[i].name is string && b[i].name.size() <= 40)));
       }
-      function onlyRenamed(a, b) {
+      function okStyles(a, b) {
         return b is list && b.size() == a.size()
           && sameStyle(a, b, 0) && sameStyle(a, b, 1) && sameStyle(a, b, 2)
           && sameStyle(a, b, 3) && sameStyle(a, b, 4) && sameStyle(a, b, 5);
       }
       function okText(d, k, max) { return !(k in d) || (d[k] is string && d[k].size() <= max); }
-      // 主揪可以改：開放/截止、公開/私人、類別、名稱、說明、想收到、婉拒、款式名稱；不能改數量、日期和主揪
+      // 主揪可以改：開放/截止、公開/私人、類別、名稱、說明、想收到、婉拒、款式名稱和數量；不能改日期和主揪
       allow update: if isHost()
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['closed', 'visibility', 'category', 'title', 'description', 'accepts', 'rejects', 'styles'])
@@ -145,12 +148,20 @@ service cloud.firestore {
         && okText(request.resource.data, 'description', 2000)
         && okText(request.resource.data, 'accepts', 500)
         && okText(request.resource.data, 'rejects', 500)
-        && onlyRenamed(resource.data.styles, request.resource.data.styles);
+        && okStyles(resource.data.styles, request.resource.data.styles);
+
+      // 主揪可以刪除整個計畫（網站會先刪掉底下的報名、地址、紀錄、照片，最後才刪計畫）
+      allow delete: if signedIn() && resource.data.hostUid == request.auth.uid;
 
       match /images/{code} {
         allow read: if true;
         allow create: if isHost()
           || getAfter(/databases/$(database)/documents/plans/$(planId)).data.hostUid == request.auth.uid;
+        // 主揪可以換圖
+        allow update: if isHost()
+          && request.resource.data.keys().hasOnly(['dataUrl'])
+          && request.resource.data.dataUrl is string && request.resource.data.dataUrl.size() < 900000;
+        allow delete: if isHost();
       }
 
       match /entries/{uid} {
@@ -243,6 +254,8 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['uid', 'dataUrl'])
           && request.resource.data.dataUrl is string && request.resource.data.dataUrl.size() < 900000
           && (isHost() || hasEntry(request.auth.uid));
+        // 主揪刪除整個計畫時一起刪
+        allow delete: if isHost();
       }
 
       // 收件地址：本人、主揪可看；主揪的地址給有報名的人看

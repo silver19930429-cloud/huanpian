@@ -225,6 +225,29 @@ export function renameStyles(styles, names = {}) {
   });
 }
 
+/** 某款已經發出去的最大號碼；還沒有人拿就是 0（數量不能改得比它小） */
+export function highestTaken(code, takenSlotIds) {
+  return Math.max(0, ...takenSlotIds.map(parseSlotId).filter((p) => p && p.code === code).map((p) => p.n));
+}
+
+export const MAX_QUANTITY = 99;
+
+/**
+ * 主揪編輯款式：改名字和數量，代號與款數照舊。數量不能少於已經發出去的最大號碼。
+ * @param {{ names?: Record<string,string>, quantities?: Record<string,number> }} edits 沒列到的款式照舊
+ * @param {string[]} takenSlotIds 已被報走的編號
+ */
+export function editStyles(styles, { names, quantities = {} }, takenSlotIds) {
+  return renameStyles(styles, names).map((s) => {
+    const quantity = quantities[s.code] ?? s.quantity;
+    if (quantity === s.quantity) return s;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) throw new Error(`數量要填 1～${MAX_QUANTITY}`);
+    const top = highestTaken(s.code, takenSlotIds);
+    if (quantity < top) throw new Error(`${s.code} 款已經發到 ${s.code}${top}，數量不能少於 ${top} 張`);
+    return { ...s, quantity };
+  });
+}
+
 /** 交換方式：指定款式（看圖選款）或盲片交換（不放圖、收到才知道是哪張）。舊計畫沒有這欄＝指定款式 */
 export const PLAN_KINDS = ['styles', 'blind'];
 export function isBlind(plan) {
