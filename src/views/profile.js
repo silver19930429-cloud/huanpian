@@ -21,7 +21,19 @@ export function addressInputs(addr = {}) {
     name: inputs.name.value.trim(), zip: inputs.zip.value.trim(),
     line: inputs.line.value.trim(), en: inputs.en.value.trim(),
   });
-  return { fields, read };
+  const set = (a = {}) => { for (const k of Object.keys(inputs)) inputs[k].value = a[k] || ''; };
+  return { fields, read, set };
+}
+
+/** 收件資料小卡（唯讀） */
+export function addressCard(title, a) {
+  return h('div', { class: 'hp-address' },
+    title ? h('h3', {}, title) : null,
+    h('p', {}, a.zip, ' ', a.line),
+    h('p', {}, a.name),
+    a.en ? h('p', { class: 'hp-muted hp-pre' }, a.en) : null,
+    a.note ? h('p', { class: 'hp-muted' }, `留言：${a.note}`) : null,
+  );
 }
 
 export async function renderProfile(main, ctx, params) {
@@ -61,30 +73,58 @@ export async function renderProfile(main, ctx, params) {
     );
   }
 
-  // 2. 預設收件資料
+  // 2. 預設收件資料：第一次要填才整張打開；填過就收成小卡，按「修改」再打開
   const unsaved = unsavedTracker();
   const addr = addressInputs(priv.address);
   const raincoat = h('input', { type: 'checkbox', checked: !!priv.raincoat });
   const saveBtn = h('button', { class: 'hp-btn hp-btn--primary', type: 'submit', disabled: !ctx.profile }, '儲存收件資料');
+  let saved = { address: priv.address, raincoat: !!priv.raincoat };
+  const summary = h('div', { class: 'hp-addr-summary' });
+  const cancelBtn = h('button', {
+    class: 'hp-btn', type: 'button',
+    onclick: () => { addr.set(saved.address); raincoat.checked = saved.raincoat; unsaved.clean(addrForm); collapse(); },
+  }, '取消');
+  const editor = h('div', { class: 'hp-form' },
+    h('p', { class: 'hp-muted' }, '只有跟你配對的人看得到（主揪看得到報名者、報名者看得到主揪）。報名時還可以再改。'),
+    addr.fields,
+    h('label', { class: 'hp-check' }, raincoat, '我收片時預設要「穿雨衣」（套防水袋）'),
+    saveBtn,
+    cancelBtn,
+  );
+  const showEditor = (open) => { editor.hidden = !open; summary.hidden = open; cancelBtn.hidden = !saved.address?.line; };
+  const drawSummary = () => summary.replaceChildren(
+    addressCard(null, saved.address),
+    h('p', { class: 'hp-muted' }, saved.raincoat ? '收片時預設要穿雨衣。' : '收片時預設不用穿雨衣。'),
+    h('button', { class: 'hp-btn hp-btn--block', type: 'button', onclick: () => showEditor(true) }, '修改收件資料'),
+  );
+  const collapse = () => {
+    drawSummary();
+    showEditor(false);
+    addrForm.scrollIntoView({ block: 'center' }); // 表單變短，別讓畫面跳到別區
+  };
   const addrForm = h('form', {
     class: 'hp-card hp-form',
     onsubmit: async (e) => {
       e.preventDefault();
       saveBtn.disabled = true;
       try {
-        await ctx.store.savePrivate({ address: addr.read(), raincoat: raincoat.checked });
+        const data = { address: addr.read(), raincoat: raincoat.checked };
+        await ctx.store.savePrivate(data);
+        saved = data;
         unsaved.clean(addrForm);
         toast('已儲存');
-        if (next) ctx.go(next);
+        if (next) ctx.go(next); else collapse();
       } catch (e2) { toast(e2.message, 'error'); } finally { saveBtn.disabled = false; }
     },
   },
     h('h2', {}, ctx.profile ? '預設收件資料' : '第二步：預設收件資料'),
-    h('p', { class: 'hp-muted' }, '只有跟你配對的人看得到（主揪看得到報名者、報名者看得到主揪）。報名時還可以再改。'),
-    addr.fields,
-    h('label', { class: 'hp-check' }, raincoat, '我收片時預設要「穿雨衣」（套防水袋）'),
-    saveBtn,
+    summary,
+    editor,
   );
+  // 帶著 next 來的是正在走設定流程，要能按「儲存」繼續，所以保持打開
+  const filled = !!(ctx.profile && !next && saved.address?.line);
+  if (filled) drawSummary();
+  showEditor(!filled);
 
   const socials = ctx.profile ? socialsEditor(ctx) : null;
   const notify = ctx.profile ? notifyForm(ctx, priv, unsaved) : null;

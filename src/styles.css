@@ -244,6 +244,8 @@ legend { font-weight: 700; margin-bottom: var(--space-1); }
 .hp-address { background: var(--peach); border-radius: var(--radius-paper); padding: var(--space-3) var(--space-4); margin: var(--space-2) 0; overflow-wrap: anywhere; }
 .hp-address h3 { margin-top: 0; color: var(--ink); }
 .hp-address p { margin: 0; }
+.hp-addr-summary { display: grid; gap: var(--space-3); }
+.hp-addr-summary > * { margin: 0; }
 
 /* 總表：手機上每位片友一張小卡，不橫向捲動 */
 .hp-overview { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }

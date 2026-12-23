@@ -696,3 +696,41 @@ test('有新版本時，畫面下方提示「更新／暫時不用」', async ({
   await Promise.all([page.waitForEvent('load'), bar.getByRole('button', { name: '更新', exact: true }).click()]);
   await expect(page.getByRole('heading', { name: '公開計畫' })).toBeVisible();
 });
+
+test('收件資料：第一次整張打開，填過就收起來，按修改再打開', async ({ page }) => {
+  await page.goto('/?demo=1#/login');
+  await loginAs(page, 'fold@example.com');
+  await page.goto('/?demo=1#/me');
+  await expect(page.getByLabel('收件人姓名')).toBeVisible(); // 第一次：欄位全部顯示
+  await expect(page.getByRole('button', { name: '取消' })).toBeHidden();
+  await setup(page, 'folder', '台中市西區收合路 3 號');
+
+  const summary = page.locator('.hp-addr-summary');
+  const line = page.getByLabel('地址', { exact: true });
+  await expect(summary).toContainText('100 台中市西區收合路 3 號');
+  await expect(line).toBeHidden();
+  await page.reload();
+  await expect(summary).toContainText('folder 本人'); // 下次來也是收起來的
+  await expect(line).toBeHidden();
+  await shot(page, '03b-address-folded');
+
+  // 修改後取消：不會存，也不會留著「還沒儲存」
+  await page.getByRole('button', { name: '修改收件資料' }).click();
+  await line.fill('亂改');
+  await shot(page, '03c-address-editing');
+  await page.getByRole('button', { name: '取消' }).click();
+  await expect(summary).toContainText('台中市西區收合路 3 號');
+  await page.getByRole('button', { name: '修改收件資料' }).click();
+  await expect(line).toHaveValue('台中市西區收合路 3 號');
+
+  // 修改後儲存：收起來並顯示新的內容
+  await line.fill('台中市北區新家路 8 號');
+  await page.getByLabel(/穿雨衣/).check();
+  await page.getByRole('button', { name: '儲存收件資料' }).click();
+  await expect(line).toBeHidden();
+  await expect(summary).toContainText('台中市北區新家路 8 號');
+  await expect(summary).toContainText('預設要穿雨衣');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('link', { name: '我的計畫' }).click(); // 沒有未儲存的東西，不會被攔下來
+  await expect(page.getByRole('heading', { name: '個人資料' })).toHaveCount(0);
+});

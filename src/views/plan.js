@@ -6,7 +6,7 @@ import { displayStatus, DISPLAY_LABEL, dueDate } from '../logic/deadlines.js';
 import { myCardsPanel, photoButton } from './cards.js';
 import { notify } from '../notify.js';
 import { pttPostText, pttReportText } from '../logic/pttText.js';
-import { addressInputs, requireSetup } from './profile.js';
+import { addressCard, addressInputs, requireSetup } from './profile.js';
 import { socialChips } from './socials.js';
 import { blindPostcard } from './blind.js';
 import { categoryTag, categoryPicker } from './category.js';
@@ -277,16 +277,6 @@ async function hostTools(box, ctx, plan, planUrl, report) {
         },
       }, isPublicPlan(plan) ? '改成私人' : '改成公開'),
     ),
-  );
-}
-
-function addressCard(title, a) {
-  return h('div', { class: 'hp-address' },
-    h('h3', {}, title),
-    h('p', {}, a.zip, ' ', a.line),
-    h('p', {}, a.name),
-    a.en ? h('p', { class: 'hp-muted hp-pre' }, a.en) : null,
-    a.note ? h('p', { class: 'hp-muted' }, `留言：${a.note}`) : null,
   );
 }
 
