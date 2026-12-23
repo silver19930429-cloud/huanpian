@@ -16,7 +16,7 @@ import { checkFeedback, checkNews } from '../logic/admin.js';
 import { checkSendBy, checkBackDays } from '../logic/deadlines.js';
 import { todayTaipei } from '../logic/date.js';
 import { checkChangelog } from '../logic/changelog.js';
-import { lowestFreeNumber, signupState, parseSlotId, cardId, canCancel, editStyles, planCategory, isWrite, waitsForBlank } from '../logic/slots.js';
+import { lowestFreeNumber, signupState, parseSlotId, cardId, canCancel, editStyles, planCategory, isWrite, isGift, cardDirs, waitsForBlank } from '../logic/slots.js';
 
 export * from './draft.js'; // 開新計畫的草稿（只存這台裝置）
 
@@ -236,7 +236,8 @@ export async function createPlan(plan, images) {
       for (const [code, dataUrl] of Object.entries(images)) {
         tx.set(doc(db, 'plans', ref.id, 'images', code), { dataUrl });
       }
-      tx.set(doc(db, 'plans', ref.id, 'addresses', u.uid), { ...priv.address, note: '' });
+      // 贈片不用回寄，不放主揪地址
+      if (!isGift(plan)) tx.set(doc(db, 'plans', ref.id, 'addresses', u.uid), { ...priv.address, note: '' });
     });
     return ref.id;
   } catch (e) {
@@ -286,7 +287,7 @@ export async function signup(id, { styles, raincoat, address, note }) {
     for (const code of styles) {
       const s = plan.styles.find((x) => x.code === code);
       const n = s && lowestFreeNumber(code, s.quantity, [...taken, ...picks]);
-      if (!n) throw new Error(`${code} 款已經換完了`);
+      if (!n) throw new Error(`${code} 款已經${isGift(plan) ? '送' : '換'}完了`);
       picks.push(`${code}${n}`);
     }
     const b = writeBatch(db);
@@ -442,6 +443,7 @@ export async function listJoined(uid) {
 async function cardParties(id, slot, dir) {
   const [plan, slotDoc] = await Promise.all([getPlan(id), getDoc(doc(db, 'plans', id, 'slots', slot))]);
   if (!slotDoc.exists()) throw new Error(`找不到編號 ${slot}`);
+  if (!cardDirs(plan).includes(dir)) throw new Error('贈片不用回寄');
   const owner = slotDoc.data().uid;
   return dir === 'h2m' ? { from: plan.hostUid, to: owner } : { from: owner, to: plan.hostUid };
 }

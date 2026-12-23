@@ -1,6 +1,6 @@
 // 展示模式：所有資料存在這台瀏覽器的 localStorage，不連任何伺服器。
 // 用途：預覽網址、自動測試、還沒設定 Firebase 前先試玩。
-import { lowestFreeNumber, signupState, cardId, canCancel, editStyles, planCategory, waitsForBlank } from '../logic/slots.js';
+import { lowestFreeNumber, signupState, cardId, canCancel, editStyles, planCategory, isGift, cardDirs, waitsForBlank } from '../logic/slots.js';
 import { checkSendBy, checkBackDays, stillSending } from '../logic/deadlines.js';
 import { todayTaipei } from '../logic/date.js';
 import { buildNotice } from '../logic/notice.js';
@@ -196,7 +196,7 @@ export async function createPlan(plan, images) {
   const id = newId();
   db.plans[id] = {
     ...plan, id, hostUid: u.uid, hostHandle: prof.handle, closed: false, createdAt: Date.now(),
-    images, slots: {}, entries: {}, addresses: { [u.uid]: priv.address },
+    images, slots: {}, entries: {}, addresses: isGift(plan) ? {} : { [u.uid]: priv.address }, // 贈片不用回寄，不放主揪地址
   };
   save(db);
   return id;
@@ -228,7 +228,7 @@ export async function signup(id, { styles, raincoat, address, note }) {
   for (const code of styles) {
     const s = p.styles.find((x) => x.code === code);
     const n = s && lowestFreeNumber(code, s.quantity, [...taken, ...picks]);
-    if (!n) throw new Error(`${code} 款已經換完了`);
+    if (!n) throw new Error(`${code} 款已經${isGift(p) ? '送' : '換'}完了`);
     picks.push(`${code}${n}`);
   }
   picks.forEach((sid) => { p.slots[sid] = u.uid; });
@@ -263,7 +263,7 @@ export async function getAddress(id, uid) {
   const u = me();
   const p = load().plans[id];
   if (!p) return null;
-  const allowed = u.uid === uid || u.uid === p.hostUid || (uid === p.hostUid && p.entries[u.uid]);
+  const allowed = u.uid === uid || u.uid === p.hostUid || (uid === p.hostUid && !isGift(p) && p.entries[u.uid]);
   if (!allowed) throw new Error('沒有權限看這個地址');
   return p.addresses[uid] || null;
 }
@@ -325,6 +325,7 @@ export async function listJoined(uid) {
 
 // ── 寄出／收到 ──
 function cardParties(p, slot, dir) {
+  if (!cardDirs(p).includes(dir)) throw new Error('贈片不用回寄');
   const owner = p.slots[slot];
   if (!owner) throw new Error(`找不到編號 ${slot}`);
   return dir === 'h2m' ? { from: p.hostUid, to: owner } : { from: owner, to: p.hostUid };

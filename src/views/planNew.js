@@ -56,8 +56,13 @@ function renderForm(main, ctx, uid, draft) {
   const visPrivate = h('input', { type: 'radio', name: 'visibility', value: 'private' });
   const kind = kindPicker(() => setKind());
   const blind = () => kind.value() === 'blind';
+  const gift = () => kind.value() === 'gift';
   const write = writeFields();
   const sameNote = h('p', { class: 'hp-note' }, '片友手上要有同一款才能換，報名時會請他們勾選確認。');
+  const giftNote = h('p', { class: 'hp-note' }, '片友不用回寄，收到後按「收到了」就完成。你的地址不會給片友看。');
+  const acceptsField = field('想收到的片', accepts);
+  const rejectsField = field('婉拒的片', rejects);
+  const moreHint = h('span', { class: 'hp-muted' });
   const sendByField = field('寄出期限', sendBy, '雙方都要在這天前寄出。');
   const category = categoryPicker(() => setKind(), draft?.category);
   const noun = () => CATEGORY_NOUN[category.value()];
@@ -129,8 +134,12 @@ function renderForm(main, ctx, uid, draft) {
     kind.setCategory(category.value());
     write.show(kind.value() === 'write');
     sameNote.hidden = kind.value() !== 'same';
+    giftNote.hidden = !gift();
+    acceptsField.hidden = gift(); // 贈片不會收到片，不用問
+    rejectsField.hidden = gift();
+    moreHint.textContent = `${gift() ? '' : '想收／婉拒的片、'}穿雨衣、報名截止日、回報天數`;
     sendByField.querySelector('.hp-field__hint').textContent = kind.value() === 'write'
-      ? '你要在這天前寄出空白片，片友的寄回期限另外算。' : '雙方都要在這天前寄出。';
+      ? '你要在這天前寄出空白片，片友的寄回期限另外算。' : gift() ? '你要在這天前寄出。' : '雙方都要在這天前寄出。';
     for (const s of styles) {
       s.preview.hidden = blind();
       s.fileBtn.hidden = blind();
@@ -207,8 +216,8 @@ function renderForm(main, ctx, uid, draft) {
         const plan = {
           title: title.value.trim(),
           description: desc.value.trim(),
-          accepts: accepts.value.trim(),
-          rejects: rejects.value.trim(),
+          accepts: gift() ? '' : accepts.value.trim(),
+          rejects: gift() ? '' : rejects.value.trim(),
           allowRaincoat: allowRaincoat.checked,
           signupCloseDate: closeDate.value || null,
           sendBy: sendBy.value,
@@ -251,6 +260,7 @@ function renderForm(main, ctx, uid, draft) {
       kind.el,
       write.el,
       sameNote,
+      giftNote,
       styleHint,
       styleList,
       h('button', { type: 'button', class: 'hp-btn', onclick: () => { addStyle(); autosave(); } }, '＋ 再加一款'),
@@ -262,10 +272,10 @@ function renderForm(main, ctx, uid, draft) {
     // 選填的設定先收起來，第一次開團只要填上面幾項
     h('details', { class: 'hp-card hp-more-settings' },
       h('summary', {}, h('strong', {}, '更多設定（選填）'),
-        h('span', { class: 'hp-muted' }, '想收／婉拒的片、穿雨衣、報名截止日、回報天數')),
+        moreHint),
       h('div', { class: 'hp-form' },
-        field('想收到的片', accepts),
-        field('婉拒的片', rejects),
+        acceptsField,
+        rejectsField,
         h('label', { class: 'hp-check' }, allowRaincoat, '片友可以要求「穿雨衣」'),
         field('報名截止日', closeDate, '不填就是「額滿為止」。'),
         field('收到片後，幾天內要上來按「收到了」', receiveDays, '一般慣例是 30 天。'),

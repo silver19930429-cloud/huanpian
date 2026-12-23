@@ -104,6 +104,8 @@ service cloud.firestore {
     match /plans/{planId} {
       function plan() { return get(/databases/$(database)/documents/plans/$(planId)).data; }
       function isHost() { return signedIn() && plan().hostUid == request.auth.uid; }
+      // 贈片：主揪寄給片友，片友不用回寄
+      function isGift() { return plan().get('kind', 'styles') == 'gift'; }
       function hasEntry(uid) { return exists(/databases/$(database)/documents/plans/$(planId)/entries/$(uid)); }
 
       // 拿到連結（計畫代號）就能看；一次列出很多筆時，只能列公開的或自己開的
@@ -114,8 +116,8 @@ service cloud.firestore {
       allow create: if verified() && request.resource.data.hostUid == request.auth.uid
         && request.resource.data.closed == false
         && request.resource.data.visibility in ['public', 'private']
-        // 玩法：指定款式、盲片（不用放圖）、同片交換、代寫片；開了就不能改
-        && (!('kind' in request.resource.data) || request.resource.data.kind in ['styles', 'blind', 'same', 'write'])
+        // 玩法：指定款式、盲片（不用放圖）、同片交換、代寫片、贈片；開了就不能改
+        && (!('kind' in request.resource.data) || request.resource.data.kind in ['styles', 'blind', 'same', 'write', 'gift'])
         && okKindCategory(request.resource.data)
         // 代寫片：想請片友寫什麼、收到空白片後幾天內寄回
         && okText(request.resource.data, 'prompt', 300)
@@ -249,6 +251,7 @@ service cloud.firestore {
         function validCard(d) {
           return cid == d.slot + '-' + d.dir
             && d.dir in ['h2m', 'm2h']
+            && (d.dir == 'h2m' || !isGift())
             && d.from == (d.dir == 'h2m' ? plan().hostUid : slotOwner(d.slot))
             && d.to == (d.dir == 'h2m' ? slotOwner(d.slot) : plan().hostUid)
             && d.keys().hasOnly(['slot', 'dir', 'from', 'to', 'status', 'sentAt', 'sentPhotoId', 'receivedAt', 'receivedPhotoId', 'message', 'lost', 'lostAt'])
@@ -311,10 +314,10 @@ service cloud.firestore {
         allow delete: if isHost();
       }
 
-      // 收件地址：本人、主揪可看；主揪的地址給有報名的人看
+      // 收件地址：本人、主揪可看；主揪的地址給有報名的人看（贈片不用回寄，不給看）
       match /addresses/{uid} {
         allow read: if isMe(uid) || isHost()
-          || (uid == plan().hostUid && signedIn() && hasEntry(request.auth.uid));
+          || (uid == plan().hostUid && !isGift() && signedIn() && hasEntry(request.auth.uid));
         allow create, update: if verified() && isMe(uid)
           && (uid == getAfter(/databases/$(database)/documents/plans/$(planId)).data.hostUid
               || existsAfter(/databases/$(database)/documents/plans/$(planId)/entries/$(uid)));

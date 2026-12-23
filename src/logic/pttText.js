@@ -1,18 +1,20 @@
 // 產生可以直接貼到 PTT 的文字
 import { fmtDate } from './date.js';
-import { planKind, isWrite, backDays, planCategory, CATEGORY_LABEL } from './slots.js';
+import { planKind, isWrite, isGift, cardDirs, backDays, planCategory, CATEGORY_LABEL } from './slots.js';
 
 /** 玩法說明一行；指定款式不用特別寫 */
 const KIND_LINE = {
   blind: '盲片交換：不放圖，收到才知道是哪一張！',
   same: '同片交換：雙方互寄同一款，手上有這款才能報名。',
   write: '代寫片：我寄空白片給你，你寫好再寄回來。',
+  gift: '贈片：我寄給你，不用回寄，收到後按「收到了」就好。',
 };
+const swapWord = (plan) => (isGift(plan) ? '贈送' : '交換');
 const backLine = (plan) => `收到空白片後 ${backDays(plan)} 天內寫好寄回`;
 
 export function pttPostText(plan, url) {
   const lines = [];
-  lines.push(`[交換] ${plan.title}`, '', `類別：${CATEGORY_LABEL[planCategory(plan)]}交換`, '');
+  lines.push(`[${swapWord(plan)}] ${plan.title}`, '', `類別：${CATEGORY_LABEL[planCategory(plan)]}${swapWord(plan)}`, '');
   const kindLine = KIND_LINE[planKind(plan)];
   if (kindLine) lines.push(kindLine, '');
   if (plan.description) lines.push(plan.description, '');
@@ -37,7 +39,7 @@ export function pttPostText(plan, url) {
 // IG、Threads、FB 等一般社群用的短版分享文字
 export function socialShareText(plan, url) {
   const styles = plan.styles.map((s) => `${s.code} 款 ${s.quantity} 張`).join('、');
-  const lines = [`【${CATEGORY_LABEL[planCategory(plan)]}交換】${plan.title}`];
+  const lines = [`【${CATEGORY_LABEL[planCategory(plan)]}${swapWord(plan)}】${plan.title}`];
   const kindLine = KIND_LINE[planKind(plan)];
   if (kindLine) lines.push(kindLine);
   if (isWrite(plan) && plan.prompt) lines.push(`想請你寫：${plan.prompt.replace(/\s+/g, ' ')}`);
@@ -62,14 +64,15 @@ export function pttReportText(plan, rows, shown, today, url) {
     if (st === 'overdue') return '逾期';
     return '未寄';
   };
-  const lines = [`【收寄回報】${plan.title}`, `更新：${fmtDate(today)}`, '', `編號 ID  ${plan.hostHandle}→片友 / 片友→${plan.hostHandle}`];
+  const dirs = cardDirs(plan); // 贈片只有主揪→片友
+  const head = { h2m: `${plan.hostHandle}→片友`, m2h: `片友→${plan.hostHandle}` };
+  const lines = [`【收寄回報】${plan.title}`, `更新：${fmtDate(today)}`, '', `編號 ID  ${dirs.map((d) => head[d]).join(' / ')}`];
   let total = 0; let done = 0;
   for (const r of rows) {
     for (const p of r.picks) {
-      const a = shown(p.slot, 'h2m', p.h2m);
-      const b = shown(p.slot, 'm2h', p.m2h);
-      total += 2; done += (a === 'received') + (b === 'received');
-      lines.push(`${p.slot} ${r.handle}  ${word(a, p.h2m)} / ${word(b, p.m2h)}`);
+      const st = dirs.map((d) => shown(p.slot, d, p[d]));
+      total += st.length; done += st.filter((x) => x === 'received').length;
+      lines.push(`${p.slot} ${r.handle}  ${st.map((x, i) => word(x, p[dirs[i]])).join(' / ')}`);
     }
   }
   if (!total) lines.push('（還沒有人報名）');

@@ -106,7 +106,7 @@ export async function renderExplore(main, ctx, params = new URLSearchParams()) {
         h('p', { class: 'hp-muted' }, '每張片都收到了。'),
         d.length
           ? h('div', { class: 'hp-mini-grid' }, d.map((p) => mini(p, 'done')))
-          : h('p', { class: 'hp-empty' }, `還沒有交換完成的${catName()}計畫。`)),
+          : h('p', { class: 'hp-empty' }, `還沒有完成的${catName()}計畫。`)),
     );
   };
   draw();

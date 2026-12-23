@@ -1,4 +1,4 @@
-// 玩法四選一：同片交換、代寫片，以及公開計畫的玩法標籤與篩選
+// 玩法五選一：同片交換、代寫片、贈片，以及公開計畫的玩法標籤與篩選
 import { test, expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
@@ -45,14 +45,14 @@ async function newPlan(page, title, kind, more = async () => {}) {
   return page.url();
 }
 
-test('玩法按鈕：選了才出現各自的欄位；卡片只有兩種；草稿記得', async ({ page }) => {
+test('玩法按鈕：選了才出現各自的欄位；卡片只有三種；草稿記得', async ({ page }) => {
   await page.goto('/?demo=1#/login?next=%2Fnew');
   await enter(page, 'hostie');
   await setup(page, 'hostie');
   await page.getByRole('link', { name: '開新計畫' }).first().click();
   const kinds = page.locator('.hp-kind');
   const prompt = page.getByLabel('想請片友寫什麼');
-  await expect(kinds.filter({ visible: true })).toHaveCount(4);
+  await expect(kinds.filter({ visible: true })).toHaveCount(5);
   await expect(page.getByRole('radio', { name: /^指定款式/ })).toBeChecked();
   await expect(prompt).toBeHidden();
   await shot(page, '玩法選單', page.locator('.hp-card', { has: page.locator('.hp-kind-pick') }));
@@ -76,7 +76,7 @@ test('玩法按鈕：選了才出現各自的欄位；卡片只有兩種；草�
 
   // 換成卡片：沒有代寫片，改回指定款式
   await page.getByLabel('卡片', { exact: true }).check();
-  await expect(kinds.filter({ visible: true })).toHaveCount(2);
+  await expect(kinds.filter({ visible: true })).toHaveCount(3);
   await expect(page.getByRole('radio', { name: /^指定款式/ })).toBeChecked();
   await expect(prompt).toBeHidden();
 });
@@ -156,6 +156,7 @@ test('同片交換要勾「我手上有這款」；公開計畫有玩法標籤�
   await newPlan(page, '冬日風景', '指定款式');
   await newPlan(page, '猜猜是哪張', '盲片交換');
   await newPlan(page, '幫我寫一張', '代寫片');
+  await newPlan(page, '多的送你', '贈片');
   const url = await newPlan(page, '小王子同片', '同片交換');
 
   await switchTo(page, 'amy');
@@ -174,7 +175,7 @@ test('同片交換要勾「我手上有這款」；公開計畫有玩法標籤�
   await expect(filter).toHaveCount(0);
   await page.locator('.hp-cat-filter').getByRole('button', { name: /^明信片/ }).click();
   // 同片那個只有 1 張、已額滿，移到「進行中」，一樣算進數字
-  await expect(filter.getByRole('button')).toHaveText(['全部4', '指定款式1', '盲片交換1', '同片交換1', '代寫片1']);
+  await expect(filter.getByRole('button')).toHaveText(['全部5', '指定款式1', '盲片交換1', '同片交換1', '代寫片1', '贈片1']);
   await shot(page, '公開計畫玩法篩選');
   await noOverflow(page);
   await filter.getByRole('button', { name: /^代寫片/ }).click();
@@ -187,4 +188,54 @@ test('同片交換要勾「我手上有這款」；公開計畫有玩法標籤�
   await page.locator('.hp-cat-filter').getByRole('button', { name: /^全部/ }).click();
   await expect(filter).toHaveCount(0);
   await expect(page).not.toHaveURL(/play=/);
+});
+
+test('贈片：主揪寄出、片友按收到就完成，片友不用寄、也看不到主揪地址', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?demo=1#/login?next=%2Fnew');
+  await enter(page, 'hostie');
+  await setup(page, 'hostie');
+  const url = await newPlan(page, '多的明信片送你', '贈片', async () => {
+    await expect(page.getByText('片友不用回寄，收到後按「收到了」就完成')).toBeVisible();
+    await page.locator('.hp-more-settings summary').click();
+    await expect(page.getByLabel('想收到的片')).toBeHidden();
+    await expect(page.getByLabel('報名截止日')).toBeVisible();
+    await shot(page, '選贈片', page.locator('.hp-card', { has: page.locator('.hp-kind-pick') }));
+    await noOverflow(page);
+  });
+  await expect(page.locator('.hp-ptt')).toHaveValue(/明信片贈送.*不用回寄/s);
+
+  await switchTo(page, 'amy');
+  await setup(page, 'amy');
+  await page.goto(url);
+  await expect(page.locator('.hp-plan-head .hp-tag--kind')).toHaveText('贈片');
+  await expect(page.locator('.hp-rules')).toContainText('不用回寄');
+  await shot(page, '贈片報名頁');
+  await page.getByRole('button', { name: '確認報名' }).click();
+  await expect(page.locator('.hp-action')).toContainText('張給你，不用回寄');
+  await expect(page.getByText('主揪的收件資料')).toHaveCount(0);
+  await expect(page.locator('.hp-action')).not.toContainText('null');
+  const mine = page.locator('.hp-mycards');
+  await expect(mine).toContainText('我要收的（1 張還沒收到）');
+  await expect(mine).not.toContainText('我要寄的');
+  await expect(page.locator('.hp-overview__cards th')).toHaveText(['編號', '主揪寄給我']);
+  await shot(page, '贈片片友等收片');
+  await noOverflow(page);
+
+  await switchTo(page, 'hostie', url);
+  await expect(mine).not.toContainText('我要收的');
+  await shot(page, '贈片主揪要寄');
+  await mine.getByRole('checkbox').first().check();
+  await mine.locator('input[type=file]').first().setInputFiles(IMG);
+  await mine.getByRole('button', { name: '回報寄出（1 張）' }).click();
+  await expect(mine).toContainText('都寄出了');
+
+  await switchTo(page, 'amy', url);
+  await mine.getByRole('button', { name: '收到了', exact: true }).click();
+  await mine.getByRole('button', { name: '確認收到' }).click();
+  await expect(mine).toContainText('全部收到了');
+  await expect(page.locator('.hp-plan-head .hp-badge')).toHaveText('已完成');
+  await shot(page, '贈片完成');
+  expect(errors).toEqual([]);
 });
