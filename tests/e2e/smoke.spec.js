@@ -124,7 +124,7 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
   await page.getByRole('button', { name: '編輯計畫內容' }).click();
   await page.getByLabel('說明').fill('這次不訂主題，想寫什麼都可以！\n補充：請寫上你的城市');
   await page.getByLabel('想收到的片').fill('手繪片');
-  await page.getByLabel('A 款').fill('聖誕樹款');
+  await page.getByLabel('A 款名稱').fill('聖誕樹款');
   await shot(page, '08b-plan-edit');
   await page.getByRole('button', { name: '儲存' }).click();
   await expect(page.getByText('補充：請寫上你的城市')).toBeVisible();

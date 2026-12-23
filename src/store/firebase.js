@@ -8,13 +8,13 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, setDoc, collection, query, where,
-  writeBatch, updateDoc, serverTimestamp, orderBy, deleteDoc, limit, addDoc,
+  writeBatch, runTransaction, updateDoc, serverTimestamp, orderBy, deleteDoc, limit, addDoc,
 } from 'firebase/firestore';
 import { connectAuthEmulator } from 'firebase/auth';
 import { firebaseConfig } from '../config.js';
 import { checkFeedback, checkNews } from '../logic/admin.js';
 import { checkChangelog } from '../logic/changelog.js';
-import { lowestFreeNumber, signupState, parseSlotId, cardId, canCancel, renameStyles, planCategory } from '../logic/slots.js';
+import { lowestFreeNumber, signupState, parseSlotId, cardId, canCancel, editStyles, planCategory } from '../logic/slots.js';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -259,13 +259,12 @@ export async function signup(id, { styles, raincoat, address, note }) {
   const u = me();
   const prof = await getProfile(u.uid);
   if (!prof) throw new Error('請先設定 ID');
-  const plan = await getPlan(id);
-  if (!plan) throw new Error('找不到這個計畫');
-  if (plan.hostUid === u.uid) throw new Error('主揪不能報名自己的計畫');
   if (!styles.length) throw new Error('請至少選一款');
   // 兩個人同時搶同一號時，後送出的會被擋下，重新挑號再試
   for (let attempt = 0; attempt < 4; attempt++) {
-    const taken = await listSlots(id);
+    const [plan, taken] = await Promise.all([getPlan(id), listSlots(id)]); // 主揪可能剛改了數量，每次都重讀
+    if (!plan) throw new Error('找不到這個計畫');
+    if (plan.hostUid === u.uid) throw new Error('主揪不能報名自己的計畫');
     if (signupState(plan, taken) !== 'open') throw new Error('報名已截止');
     const picks = [];
     for (const code of styles) {
@@ -327,13 +326,57 @@ export async function getAddress(id, uid) {
 export async function setClosed(id, closed) {
   await updateDoc(doc(db, 'plans', id), { closed });
 }
-/** 主揪修改計畫文字：名稱、說明、想收到、婉拒、各款名稱（款式數量與代號不變） */
-export async function updatePlanInfo(id, { title, category, description, accepts, rejects, styleNames }) {
-  const plan = await getPlan(id);
-  if (!plan) throw new Error('找不到這個計畫');
-  await updateDoc(doc(db, 'plans', id), {
-    title, category: planCategory({ category }), description, accepts, rejects, styles: renameStyles(plan.styles, styleNames),
+/** 主揪修改計畫內容：文字、類別、款式名稱、數量、圖；quantities、images 只要給有改的款式 */
+export async function updatePlanInfo(id, { title, category, description, accepts, rejects, styleNames, quantities = {}, images = {} }) {
+  const ref = doc(db, 'plans', id);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error('找不到這個計畫');
+    const { styles } = snap.data();
+    // 數量變少時，在交易裡確認被拿掉的號碼真的沒人拿（同時有人報名也不會撞到）
+    const dropped = styles.flatMap((s) => {
+      const from = quantities[s.code] ?? s.quantity;
+      return Array.from({ length: Math.max(0, s.quantity - from) }, (_, i) => `${s.code}${from + 1 + i}`);
+    });
+    const found = await Promise.all(dropped.map((sid) => tx.get(doc(db, 'plans', id, 'slots', sid))));
+    const taken = dropped.filter((_, i) => found[i].exists());
+    tx.update(ref, {
+      title, category: planCategory({ category }), description, accepts, rejects,
+      styles: editStyles(styles, { names: styleNames, quantities }, taken),
+    });
+    for (const [code, dataUrl] of Object.entries(images)) tx.set(doc(db, 'plans', id, 'images', code), { dataUrl });
   });
+}
+
+/** 主揪刪除整個計畫（報名、地址、收寄紀錄、照片一起刪，不能復原） */
+export async function deletePlan(id) {
+  const sub = (name) => collection(db, 'plans', id, name);
+  const remove = async (refs) => {
+    for (let i = 0; i < refs.length; i += 100) {
+      const b = writeBatch(db);
+      refs.slice(i, i + 100).forEach((r) => b.delete(r));
+      await b.commit();
+    }
+  };
+  try {
+    const plan = await getPlan(id);
+    if (!plan) return;
+    await setClosed(id, true); // 先截止，刪到一半才不會有人報名進來
+    const cards = Object.values(await listCards(id));
+    const photoIds = cards.flatMap((c) => [c.sentPhotoId, c.receivedPhotoId]).filter(Boolean);
+    await remove([...new Set(photoIds)].map((pid) => doc(db, 'plans', id, 'photos', pid)));
+    // 撤回寄出後留下的照片沒有記在卡片上，分批找出來刪（照片很大，一次不要抓太多）
+    for (;;) {
+      const rest = await getDocs(query(sub('photos'), limit(10)));
+      if (rest.empty) break;
+      await remove(rest.docs.map((d) => d.ref));
+    }
+    for (const name of ['cards', 'delays', 'slots', 'entries', 'addresses']) {
+      await remove((await getDocs(sub(name))).docs.map((d) => d.ref));
+    }
+    await remove(plan.styles.map((s) => doc(db, 'plans', id, 'images', s.code)));
+    await deleteDoc(doc(db, 'plans', id)); // 計畫本身最後刪：中途斷線的話，主揪還能再按一次
+  } catch { throw new Error('沒有刪完，請檢查網路後再按一次刪除'); }
 }
 /** 主揪切換公開／私人 */
 export async function setVisibility(id, visibility) {

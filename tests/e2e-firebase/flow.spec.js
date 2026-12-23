@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
 const IMG = fileURLToPath(new URL('../e2e/fixtures/postcard.jpg', import.meta.url));
+const IMG2 = fileURLToPath(new URL('../../public/icon-192.png', import.meta.url));
 const AUTH = 'http://127.0.0.1:9099';
 const PROJECT = 'demo-huanpian';
 
@@ -75,13 +76,24 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   // 主揪事後補充說明、幫款式取名（真的寫進 Firestore，重新整理後還在）
   await page.getByRole('button', { name: '編輯計畫內容' }).click();
   await page.getByLabel('說明').fill('補充：請寫上你的城市');
-  await page.getByLabel('A 款').fill('聖誕樹款');
+  await page.getByLabel('A 款名稱').fill('聖誕樹款');
+  await page.getByLabel('A 款數量').fill('3');
+  const oldImg = await page.locator('.hp-postcard img').getAttribute('src');
+  await page.getByLabel('換 A 款的圖').setInputFiles(IMG2);
+  await expect(page.getByAltText('A 款新的圖')).toBeVisible();
   await page.getByLabel('卡片', { exact: true }).check();
   await page.getByRole('button', { name: '儲存' }).click();
   await expect(page.getByText('已更新計畫內容')).toBeVisible();
   await page.reload();
   await expect(page.getByText('補充：請寫上你的城市')).toBeVisible();
   await expect(page.locator('.hp-postcard figcaption')).toContainText('聖誕樹款');
+  await expect(page.locator('.hp-remain')).toHaveText('剩 3 / 3 張');
+  expect(await page.locator('.hp-postcard img').getAttribute('src')).not.toBe(oldImg);
+  // 再改回 1 張（還沒有人報名，可以變少）
+  await page.getByRole('button', { name: '編輯計畫內容' }).click();
+  await page.getByLabel('A 款數量').fill('1');
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.locator('.hp-remain')).toHaveText('剩 1 / 1 張');
   await expect(page.locator('.hp-plan-head .hp-cat--card')).toHaveText('卡片');
 
   // 片友
@@ -171,6 +183,22 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   await expect(page.locator('img.hp-photo').first()).toBeVisible();
   // 通知：片友收到「主揪寄出了」
   await expectNotice((n) => n.title === `host_${run} 已經寄出給你了`);
+
+  // 主揪刪除整個計畫：底下的報名、地址、照片都要真的刪掉
+  await page.getByRole('button', { name: '刪除整個計畫' }).click();
+  await expect(page.getByRole('dialog')).toContainText('已經有 1 位片友報名');
+  await page.getByRole('dialog').getByRole('button', { name: '刪除計畫' }).click();
+  await expect(page.getByText('已刪除計畫')).toBeVisible();
+  // 報名的片友收到通知
+  const delNotice = await expectNotice((n) => n.title === '「模擬器換片」已經被主揪刪除');
+  expect(delNotice.body).toContain('A1');
+  const planId = planUrl.split('/p/')[1];
+  for (const name of ['entries', 'slots', 'cards', 'delays', 'photos', 'addresses', 'images']) {
+    const res = await fetch(`http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents/plans/${planId}/${name}`, { headers: { Authorization: 'Bearer owner' } });
+    expect((await res.json()).documents || [], name).toEqual([]);
+  }
+  await page.goto(planUrl);
+  await expect(page.getByText('找不到這個計畫')).toBeVisible();
 
   expect(errors).toEqual([]);
 });
