@@ -10,6 +10,12 @@ export class NotifyError extends Error {
 
 const ID = /^[\w-]{1,64}$/;
 
+/**
+ * 這幾張片「這一次」回報的時間（卡片文件的建立時間，由資料庫記錄）。
+ * 撤回寄出、移除報名會刪掉卡片，之後同一個編號再回報就是新的一次，要再通知；同一次回報重送則不會重複。
+ */
+const reportStamp = (cards) => Math.max(...cards.map((c) => c.createdMs));
+
 /** 同一件事只通知一次：在 plans/{id}/notified/{key} 記錄（只有伺服器能寫） */
 async function once(db, planId, key) {
   const ref = db.doc(`plans/${planId}/notified/${key}`);
@@ -75,9 +81,9 @@ export async function handleNotify(uid, body, deps) {
   if (!Array.isArray(ids) || !ids.length || ids.length > 50 || !ids.every((c) => typeof c === 'string' && ID.test(c))) throw new NotifyError('bad-cards');
   const cards = [];
   for (const cid of ids) {
-    const c = (await deps.db.doc(`plans/${planId}/cards/${cid}`).get()).data();
-    if (!c) throw new NotifyError('no-card', 404);
-    cards.push({ cid, ...c });
+    const snap = await deps.db.doc(`plans/${planId}/cards/${cid}`).get();
+    if (!snap.exists) throw new NotifyError('no-card', 404);
+    cards.push({ ...snap.data(), cid, createdMs: snap.createTime.toMillis() });
   }
 
   if (type === 'sent') {
@@ -89,7 +95,7 @@ export async function handleNotify(uid, body, deps) {
     for (const [to, list] of byTo) {
       results.push(await deliver(deps, {
         planId, plan, to, type,
-        key: `sent-${list.map((c) => c.cid).sort().join('_')}`.slice(0, 1400),
+        key: `sent-${reportStamp(list)}-${list.map((c) => c.cid).sort().join('_')}`.slice(0, 1400),
         data: { who, slots: list.map((c) => c.slot), date: list[0].sentAt, cards: list.map((c) => c.cid) },
       }));
     }
@@ -100,7 +106,7 @@ export async function handleNotify(uid, body, deps) {
   const c = cards[0];
   if (c.to !== uid || c.status !== 'received') throw new NotifyError('not-yours', 403);
   const r = await deliver(deps, {
-    planId, plan, to: c.from, type, key: `received-${c.cid}`,
+    planId, plan, to: c.from, type, key: `received-${reportStamp([c])}-${c.cid}`,
     data: { who, slots: [c.slot], date: c.receivedAt, message: c.message },
   });
   return { results: [r] };

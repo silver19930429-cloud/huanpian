@@ -148,7 +148,16 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   await expect(page.getByText('都寄出了，辛苦了！')).toBeVisible();
   await expect(page.getByRole('button', { name: '取消報名' })).toHaveCount(0);
   // 通知：主揪收到「已經寄出」
-  await expectNotice((n) => n.title === `amy_${run} 已經寄出給你了` && n.body.includes('A1'));
+  const sentToHost = (n) => n.title === `amy_${run} 已經寄出給你了` && n.body.includes('A1');
+  await expectNotice(sentToHost);
+  // 撤回後同一張再寄一次：主揪要再收到一次通知
+  await page.getByRole('button', { name: '撤回' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '撤回' }).click();
+  await page.getByLabel(/A1 寄給主揪/).check();
+  await page.getByLabel(/附一張寄出的照片/).setInputFiles(IMG);
+  await page.getByRole('button', { name: '回報寄出（1 張）' }).click();
+  await expect(page.getByText('都寄出了，辛苦了！')).toBeVisible();
+  await expect.poll(async () => (await readNotices()).filter(sentToHost).length, { timeout: 10_000 }).toBe(2);
 
   // 主揪：回報收到（留言）、回報寄出；看得到片友的寄出照片
   await page.getByRole('link', { name: `amy_${run}` }).click();
@@ -163,8 +172,8 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   await expect(page.locator('.hp-nav__notices .hp-dot')).toBeVisible();
   await page.getByRole('link', { name: '通知' }).click();
   await expect(page.getByText(`amy_${run} 報名了「模擬器換片」`).first()).toBeVisible();
-  await expect(page.getByText(`amy_${run} 已經寄出給你了`)).toBeVisible();
-  await page.getByText(`amy_${run} 已經寄出給你了`).click();
+  await expect(page.getByText(`amy_${run} 已經寄出給你了`)).toHaveCount(2);
+  await page.getByText(`amy_${run} 已經寄出給你了`).first().click();
   await expect(page.getByRole('heading', { name: '模擬器換片' })).toBeVisible();
   await expect(page.locator('.hp-nav__notices .hp-dot')).toBeHidden();
   // 從通知點進來，「確認收到」表單已經打開

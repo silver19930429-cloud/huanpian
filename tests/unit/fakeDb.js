@@ -2,10 +2,19 @@
 export function fakeDb(data) {
   const store = new Map(Object.entries(data));
   let n = 0;
+  // 文件的建立時間（像真的 Firestore 一樣，刪掉再建立就是新的時間）
+  let clock = 0;
+  const created = new Map();
+  const createTime = (p) => {
+    if (!store.has(p)) return undefined;
+    if (!created.has(p)) created.set(p, clock += 1);
+    const ms = created.get(p);
+    return { toMillis: () => ms };
+  };
   const docRef = (p) => ({
-    get: async () => ({ exists: store.has(p), data: () => store.get(p) }),
+    get: async () => ({ exists: store.has(p), data: () => store.get(p), createTime: createTime(p) }),
     create: async (v) => { if (store.has(p)) throw new Error('exists'); store.set(p, v); },
-    delete: async () => { store.delete(p); },
+    delete: async () => { store.delete(p); created.delete(p); },
     update: async (v) => { if (!store.has(p)) throw new Error('missing'); store.set(p, { ...store.get(p), ...v }); },
     id: p.split('/').pop(),
   });
