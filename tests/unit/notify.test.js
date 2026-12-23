@@ -77,6 +77,29 @@ describe('通知（站內＋推播）', () => {
     expect(db.notices('amy')[0].body).toContain('對方說：「好可愛」');
   });
 
+  it('撤回後同一個編號重新寄出：再通知一次；同一次回報重送不會重複', async () => {
+    const send = () => handleNotify('host', { type: 'sent', planId: 'p1', cards: ['A3-h2m'] }, deps);
+    const card = db.store.get('plans/p1/cards/A3-h2m');
+    expect((await send()).results).toEqual(['sent']);
+    expect((await send()).results).toEqual(['duplicate']);
+    await db.doc('plans/p1/cards/A3-h2m').delete(); // 撤回寄出，或片友被移除後又報到同一個編號
+    await db.doc('plans/p1/cards/A3-h2m').create(card);
+    expect((await send()).results).toEqual(['sent']);
+    expect((await send()).results).toEqual(['duplicate']);
+    expect(db.notices('bob')).toHaveLength(2);
+  });
+
+  it('重新報名後同一個編號再收到：也再通知一次', async () => {
+    const recv = () => handleNotify('host', { type: 'received', planId: 'p1', card: 'A1-m2h' }, deps);
+    const card = db.store.get('plans/p1/cards/A1-m2h');
+    expect((await recv()).results).toEqual(['sent']);
+    expect((await recv()).results).toEqual(['duplicate']);
+    await db.doc('plans/p1/cards/A1-m2h').delete();
+    await db.doc('plans/p1/cards/A1-m2h').create(card);
+    expect((await recv()).results).toEqual(['sent']);
+    expect(db.notices('amy')).toHaveLength(2);
+  });
+
   it('關掉某類推播：不推，但站內通知還在', async () => {
     db.store.set('privates/host', { notify: { signup: false } });
     expect((await handleNotify('amy', { type: 'signup', planId: 'p1' }, deps)).results).toEqual(['sent']);
