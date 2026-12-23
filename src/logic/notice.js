@@ -1,6 +1,6 @@
 // 通知的內容（站內通知＋手機推播共用；放在 logic 方便測試）
 import { fmtDate } from './date.js';
-import { isWrite, backDays } from './slots.js';
+import { isWrite, isGift, backDays } from './slots.js';
 
 /** 可以在個人資料裡個別關掉「推播」的通知種類（站內通知一律保留） */
 export const NOTIFY_TYPES = {
@@ -76,11 +76,14 @@ export function buildNotice(type, { plan, planId, who, slots, date, message, car
   if (type === 'sendby' && isWrite(plan)) {
     return { title: `「${plan.title}」的寄出期限改成 ${fmtDate(plan.sendBy)}`, body: `主揪 ${who} 會在 ${fmtDate(plan.sendBy)} 前寄出空白片給你，你的編號是 ${list}。\n收到後再開始算 ${backDays(plan)} 天的寄回期限。`, url };
   }
+  if (type === 'sendby' && isGift(plan)) {
+    return { title: `「${plan.title}」的寄出期限改成 ${fmtDate(plan.sendBy)}`, body: `主揪 ${who} 會在 ${fmtDate(plan.sendBy)} 前寄出要送你的片，你的編號是 ${list}。\n不用回寄，收到後按「收到了」就可以。`, url };
+  }
   if (type === 'sendby') {
     return { title: `「${plan.title}」的寄出期限改成 ${fmtDate(plan.sendBy)}`, body: `主揪 ${who} 改了寄出期限，請在 ${fmtDate(plan.sendBy)} 前寄出。你的編號是 ${list}。\n按過「延期 2 週」的片，會從新的日期往後算。`, url };
   }
   if (type === 'deleted') {
-    return { title: `「${plan.title}」已經被主揪刪除`, body: `主揪 ${who} 刪除了這個計畫，你的編號 ${list} 也一起取消了。\n如果你的片已經寄出，或還在等對方的片，請直接聯絡主揪。`, url: '#/mine' };
+    return { title: `「${plan.title}」已經被主揪刪除`, body: `主揪 ${who} 刪除了這個計畫，你的編號 ${list} 也一起取消了。\n${isGift(plan) ? '如果還在等主揪的片' : '如果你的片已經寄出，或還在等對方的片'}，請直接聯絡主揪。`, url: '#/mine' };
   }
   throw new Error(`unknown notice type ${type}`);
 }

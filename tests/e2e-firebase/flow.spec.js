@@ -356,3 +356,41 @@ test('Firebase：代寫片從開團、寄空白片、收到、寄回到完成', 
   await expect(page.locator('.hp-plan-head .hp-badge')).toHaveText('已完成');
   await ctx.close();
 });
+
+test('Firebase：贈片從開團、寄出到片友收到就完成；片友看不到主揪地址', async ({ page, browser }) => {
+  const run = Date.now().toString(36);
+  await page.goto('/#/login?next=%2Fme');
+  await register(page, `gh-${run}@example.com`, `gh_${run}`, '台北市主揪路 1 號');
+  await page.getByRole('link', { name: '開新計畫' }).click();
+  await page.getByLabel('計畫名稱').fill(`贈片${run}`);
+  await page.getByLabel(/^贈片/).check();
+  await page.locator('input[type=file]').setInputFiles(IMG);
+  await expect(page.locator('.hp-style__img img')).toBeVisible();
+  await page.getByRole('button', { name: '送出計畫' }).click();
+  await expect(page.getByRole('heading', { name: `贈片${run}` })).toBeVisible();
+  const url = page.url();
+
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true });
+  const amy = await ctx.newPage();
+  await amy.goto(`/#/login?next=${encodeURIComponent('/p/' + url.split('/p/')[1])}`);
+  await register(amy, `ga-${run}@example.com`, `ga_${run}`, '新北市片友街 2 號');
+  await amy.goto(url);
+  await amy.getByRole('button', { name: '確認報名' }).click();
+  await expect(amy.locator('.hp-action')).toContainText('不用回寄');
+  await expect(amy.getByText('台北市主揪路 1 號')).toHaveCount(0);
+  await expect(amy.locator('.hp-mycards')).not.toContainText('我要寄的');
+
+  await page.reload();
+  const mine = page.locator('.hp-mycards');
+  await mine.getByRole('checkbox').first().check();
+  await mine.locator('input[type=file]').first().setInputFiles(IMG);
+  await mine.getByRole('button', { name: '回報寄出（1 張）' }).click();
+  await expect(mine).toContainText('都寄出了');
+  await amy.reload();
+  await amy.locator('.hp-mycards').getByRole('button', { name: '收到了', exact: true }).click();
+  await amy.getByRole('button', { name: '確認收到' }).click();
+  await expect(amy.locator('.hp-plan-head .hp-badge')).toHaveText('已完成');
+  await page.reload();
+  await expect(page.locator('.hp-plan-head .hp-badge')).toHaveText('已完成');
+  await ctx.close();
+});

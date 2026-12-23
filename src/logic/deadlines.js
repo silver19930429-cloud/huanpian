@@ -1,6 +1,6 @@
 // 期限、延期、可能遺失、自動提醒：規則照 PTT 板規（延期每張最多 2 次、每次 2 週；寄出 1 個月沒收到算可能遺失）
 import { addDays, daysBetween } from './date.js';
-import { cardId, compareSlotIds, isWrite, backDays, waitsForBlank, MAX_BACK_DAYS } from './slots.js';
+import { cardId, cardDirs, compareSlotIds, isWrite, backDays, waitsForBlank, MAX_BACK_DAYS } from './slots.js';
 
 export const MAX_DELAYS = 2;
 export const DELAY_DAYS = 14;
@@ -42,7 +42,7 @@ export function checkBackDays(plan, next, hasEntries) {
 
 /** 這位片友和主揪之間還有片沒寄出：改寄出期限時才需要通知（代寫片的寄出期限只管主揪那張） */
 export function stillSending(entry, cards, plan) {
-  const dirs = isWrite(plan) ? ['h2m'] : ['h2m', 'm2h'];
+  const dirs = isWrite(plan) ? ['h2m'] : cardDirs(plan);
   return entry.picks.some((slot) => dirs.some((dir) => !cards[cardId(slot, dir)]));
 }
 
@@ -77,7 +77,7 @@ export function computeReminders({ planId, plan, entries, cards, delays, today }
   const all = [];
   for (const e of entries) {
     for (const slot of [...e.picks].sort(compareSlotIds)) {
-      for (const dir of ['h2m', 'm2h']) {
+      for (const dir of cardDirs(plan)) {
         const cid = cardId(slot, dir);
         const from = dir === 'h2m' ? plan.hostUid : e.uid;
         const to = dir === 'h2m' ? e.uid : plan.hostUid;

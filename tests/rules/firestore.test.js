@@ -291,7 +291,7 @@ describe('計畫', () => {
     b.set(doc(db, 'plans', 'p2', 'addresses', 'amy'), { line: 'x' });
     await assertSucceeds(b.commit());
   });
-  it('盲片交換：不放圖也能開計畫；玩法只能是規定的四種之一，開了不能改', async () => {
+  it('盲片交換：不放圖也能開計畫；玩法只能是規定的五種之一，開了不能改', async () => {
     const db = verified('amy');
     const base = { title: 'x', hostUid: 'amy', hostHandle: 'amy', closed: false, visibility: 'public', styles: [{ code: 'A', name: '盲片', quantity: 3 }] };
     const b = writeBatch(db);
@@ -300,6 +300,28 @@ describe('計畫', () => {
     await assertSucceeds(b.commit());
     await assertFails(setDoc(doc(db, 'plans', 'pz'), { ...base, kind: 'weird' }));
     await assertFails(updateDoc(doc(db, 'plans', 'pb'), { kind: 'styles' }));
+  });
+  it('贈片：每個類別都能開；片友看不到主揪地址，也不能回報寄出或讓主揪回報收到', async () => {
+    const db = verified('amy');
+    const base = { title: 'x', hostUid: 'amy', hostHandle: 'amy', closed: false, visibility: 'public', kind: 'gift', styles: [{ code: 'A', name: '', quantity: 3 }] };
+    for (const category of ['postcard', 'card', 'letter']) await assertSucceeds(setDoc(doc(db, 'plans', `pg-${category}`), { ...base, category }));
+    await assertFails(updateDoc(doc(db, 'plans', 'pg-card'), { kind: 'styles' }));
+
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), 'plans', P), { kind: 'gift' }));
+    const [host, bob] = [verified('host'), verified('bob')];
+    await assertSucceeds(signupBatch(bob, 'bob', 'bob', ['A1']).commit());
+    await assertFails(getDoc(doc(bob, 'plans', P, 'addresses', 'host')));
+    await assertSucceeds(getDoc(doc(host, 'plans', P, 'addresses', 'bob')));
+    const send = (d, dir, from, to) => {
+      const b = writeBatch(d);
+      b.set(doc(d, 'plans', P, 'photos', `ph-${dir}`), { uid: from, dataUrl: 'data:x' });
+      b.set(doc(d, 'plans', P, 'cards', `A1-${dir}`), { slot: 'A1', dir, from, to, status: 'sent', sentAt: '2026-12-20', sentPhotoId: `ph-${dir}`, receivedAt: null, receivedPhotoId: null, message: '' });
+      return b.commit();
+    };
+    await assertFails(send(bob, 'm2h', 'bob', 'host'));
+    await assertFails(setDoc(doc(host, 'plans', P, 'cards', 'A1-m2h'), { slot: 'A1', dir: 'm2h', from: 'bob', to: 'host', status: 'received', receivedAt: '2026-12-20', message: '' }));
+    await assertSucceeds(send(host, 'h2m', 'host', 'bob'));
+    await assertSucceeds(updateDoc(doc(bob, 'plans', P, 'cards', 'A1-h2m'), { status: 'received', receivedAt: '2026-12-22', receivedPhotoId: null, message: '謝謝' }));
   });
   it('同片交換、代寫片：只有明信片能開；寄回天數 1～60、寫什麼最多 300 字', async () => {
     const db = verified('amy');

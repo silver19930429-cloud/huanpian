@@ -1,6 +1,6 @@
 import { h, field, toast, onlyByButton, fmtDate, askConfirm, todayStr, compressImage } from '../ui.js';
 import {
-  remainingByStyle, signupState, myTodo, planCategory, CATEGORY_NOUN, CATEGORY_EN, buildOverview, canCancel, cardId, planDone, planProgress, highestTaken, nextStyleCodes, MAX_QUANTITY, MAX_STYLES, albumItems, isPublicPlan, isBlind, planKind, isWrite, backDays,
+  remainingByStyle, signupState, myTodo, planCategory, CATEGORY_NOUN, CATEGORY_EN, buildOverview, canCancel, cardId, planDone, planProgress, highestTaken, nextStyleCodes, MAX_QUANTITY, MAX_STYLES, albumItems, isPublicPlan, isBlind, planKind, isWrite, isGift, cardDirs, backDays,
 } from '../logic/slots.js';
 import { displayStatus, DISPLAY_LABEL, dueDate, checkSendBy, stillSending } from '../logic/deadlines.js';
 import { myCardsPanel, photoButton } from './cards.js';
@@ -29,13 +29,13 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
   const uid = ctx.user?.uid;
   const isHost = uid === plan.hostUid;
   const myEntry = entries.find((e) => e.uid === uid);
-  const state = planDone(entries, cards) ? 'done' : signupState(plan, slots);
+  const state = planDone(entries, cards, plan) ? 'done' : signupState(plan, slots);
   const remain = remainingByStyle(plan.styles, slots);
   const planUrl = `${location.origin}${location.pathname}#/p/${id}`;
 
   // ── 標題
   const head = h('section', { class: 'hp-plan-head' },
-    h('span', { class: 'hp-eyebrow' }, `· ${CATEGORY_EN[planCategory(plan)]} swap ·`),
+    h('span', { class: 'hp-eyebrow' }, `· ${CATEGORY_EN[planCategory(plan)]} ${isGift(plan) ? 'gift' : 'swap'} ·`),
     h('span', { class: `hp-badge hp-badge--${state}` }, STATE_LABEL[state]),
     categoryTag(plan),
     kindTag(plan),
@@ -103,6 +103,7 @@ function albumLink(id, plan, entries, cards) {
 function kindRule(plan) {
   if (isWrite(plan)) return `主揪先寄空白片給你。收到後先按「收到了」，再於 ${backDays(plan)} 天內寫好寄回。`;
   const report = `收到後 ${plan.receiveWithinDays} 天內回報。`;
+  if (isGift(plan)) return `主揪送片給你，不用回寄。${report}`;
   return planKind(plan) === 'same' ? `雙方互寄同一款，手上有這款才能報名。${report}` : `換幾款就回寄幾張給主揪。${report}`;
 }
 
@@ -214,8 +215,8 @@ function planEditForm(ctx, plan, images, slots, hasEntries, waiting, onCancel) {
     field('說明', desc),
     prompt ? field('想請片友寫什麼', prompt) : null,
     days ? field('片友收到後，幾天內要寄回', days, hasEntries ? '已經有人報名，只能加長，不能縮短。' : '有人報名後就只能加長。') : null,
-    field('想收到的片', accepts),
-    field('婉拒的片', rejects),
+    isGift(plan) ? null : field('想收到的片', accepts),
+    isGift(plan) ? null : field('婉拒的片', rejects),
     h('fieldset', {},
       h('legend', {}, isBlind(plan) ? '款式名稱和數量' : '款式的圖、名稱和數量'),
       list,
@@ -290,7 +291,7 @@ async function signupForm(box, ctx, plan, remain) {
     const only = plan.styles.filter((x) => remain[x.code] > 0).length === 1 && remain[s.code] > 0;
     const cb = h('input', { type: 'checkbox', value: s.code, disabled: remain[s.code] === 0, checked: only });
     return { cb, el: h('label', { class: 'hp-check' }, cb, `${s.code} 款${s.name ? ` ${s.name}` : ''}`,
-      h('span', { class: 'hp-muted' }, remain[s.code] === 0 ? '（換完了）' : `（剩 ${remain[s.code]} 張）`)) };
+      h('span', { class: 'hp-muted' }, remain[s.code] === 0 ? `（${isGift(plan) ? '送' : '換'}完了）` : `（剩 ${remain[s.code]} 張）`)) };
   });
   const addr = addressInputs(priv.address);
   const raincoat = h('input', { type: 'checkbox', checked: !!priv.raincoat });
@@ -314,7 +315,7 @@ async function signupForm(box, ctx, plan, remain) {
     }),
   },
     h('h2', {}, '報名'),
-    h('fieldset', {}, h('legend', {}, isWrite(plan) ? '想寫哪幾款？' : '想換哪幾款？'), picks.map((p) => p.el)),
+    h('fieldset', {}, h('legend', {}, isWrite(plan) ? '想寫哪幾款？' : isGift(plan) ? '想要哪幾款？' : '想換哪幾款？'), picks.map((p) => p.el)),
     planKind(plan) === 'same' ? h('label', { class: 'hp-check hp-kind-own' }, h('input', { type: 'checkbox', required: true }),
       h('span', {}, h('strong', {}, plan.styles.length > 1 ? '我手上有勾選的明信片' : '我手上有這款明信片'), '，會寄同一款給主揪')) : null,
     h('details', { class: 'hp-details' },
@@ -328,13 +329,14 @@ async function signupForm(box, ctx, plan, remain) {
 
 async function joinedBox(box, ctx, plan, entry, cards) {
   let hostAddr = null;
-  try { hostAddr = await ctx.store.getAddress(plan.id, plan.hostUid); } catch { /* 沒權限就不顯示 */ }
+  if (!isGift(plan)) try { hostAddr = await ctx.store.getAddress(plan.id, plan.hostUid); } catch { /* 沒權限就不顯示 */ }
   box.append(
     h('h2', {}, `你已報名：${entry.picks.join('、')}`),
     h('p', {}, isWrite(plan)
       ? `主揪 ${plan.hostHandle} 會在 ${fmtDate(plan.sendBy)} 前寄 ${entry.picks.length} 張空白片給你。收到後先按「收到了」，再於 ${backDays(plan)} 天內寫好寄回。`
+      : isGift(plan) ? `主揪 ${plan.hostHandle} 會在 ${fmtDate(plan.sendBy)} 前寄 ${entry.picks.length} 張給你，不用回寄。收到後按「收到了」就可以。`
       : `請在 ${fmtDate(plan.sendBy)} 前寄 ${entry.picks.length} 張${planKind(plan) === 'same' ? '同一款' : ''}給主揪 ${plan.hostHandle}。`),
-    hostAddr ? addressCard('主揪的收件資料', hostAddr) : null,
+    hostAddr ? addressCard('主揪的收件資料', hostAddr) : '', // 原生 append(null) 會印出「null」
     !canCancel(entry, cards) ? h('p', { class: 'hp-muted' }, '已經開始寄收，不能自己取消報名；有狀況請聯絡主揪。') : h('button', {
       type: 'button', class: 'hp-btn hp-btn--small hp-btn--danger-line hp-cancel',
       onclick: async () => {
@@ -428,7 +430,7 @@ async function deletePlan(ctx, plan, entries) {
 
 /** 刪除計畫前的提醒：有人報名、有片在路上時講清楚會失去什麼 */
 function deleteWarning(plan, entries, cards) {
-  const p = planProgress(entries, cards);
+  const p = planProgress(entries, cards, plan);
   const onWay = p.sent - p.received;
   return [
     `確定要刪除「${plan.title}」嗎？`,
@@ -450,11 +452,12 @@ function statusCell(ctx, plan, status, card, canSee, shown) {
   );
 }
 
-/** 總表兩個方向的欄名：用「我」來講，比「A → B」好懂 */
+/** 總表每個方向的欄名（贈片只有一欄）：用「我」來講，比「A → B」好懂 */
 function dirHeads(uid, plan, r) {
-  if (uid === plan.hostUid) return [h('th', {}, `我寄給 ${r.handle}`), h('th', {}, `${r.handle} 寄給我`)];
-  if (uid === r.uid) return [h('th', {}, '主揪寄給我'), h('th', {}, '我寄給主揪')];
-  return [h('th', {}, '主揪寄出'), h('th', {}, `${r.handle} 寄出`)];
+  const names = uid === plan.hostUid ? { h2m: `我寄給 ${r.handle}`, m2h: `${r.handle} 寄給我` }
+    : uid === r.uid ? { h2m: '主揪寄給我', m2h: '我寄給主揪' }
+      : { h2m: '主揪寄出', m2h: `${r.handle} 寄出` };
+  return cardDirs(plan).map((d) => h('th', {}, names[d]));
 }
 
 function overviewTable(ctx, plan, entries, cards, delays, canSee, isHost, profiles) {
@@ -480,8 +483,8 @@ function overviewTable(ctx, plan, entries, cards, delays, canSee, isHost, profil
         h('thead', {}, h('tr', {}, h('th', {}, '編號'), ...dirHeads(ctx.user?.uid, plan, r))),
         h('tbody', {}, r.picks.map((p) => h('tr', {},
           h('td', {}, p.slot),
-          statusCell(ctx, plan, p.hostToMember, p.h2m, canSee, displayStatus(plan, p.h2m, delays, cardId(p.slot, 'h2m'), today, cards)),
-          statusCell(ctx, plan, p.memberToHost, p.m2h, canSee, displayStatus(plan, p.m2h, delays, cardId(p.slot, 'm2h'), today, cards)),
+          cardDirs(plan).map((d) => statusCell(ctx, plan, d === 'h2m' ? p.hostToMember : p.memberToHost, p[d], canSee,
+            displayStatus(plan, p[d], delays, cardId(p.slot, d), today, cards))),
         ))),
       ),
       isHost ? h('div', { class: 'hp-row hp-overview__actions' },

@@ -1,6 +1,6 @@
 // 第 2 階段：寄出／收到回報（我要寄的、我要收的）與照片。
 import { h, field, toast, onlyByButton, fmtDate, todayStr, compressImage, askConfirm } from '../ui.js';
-import { myCards, planProgress, cardId, isWrite, backDays, STATUS_LABEL } from '../logic/slots.js';
+import { myCards, planProgress, cardId, cardDirs, isWrite, backDays, STATUS_LABEL } from '../logic/slots.js';
 import { dueDate, delayCount, canDelay, canMarkLost, MAX_DELAYS } from '../logic/deadlines.js';
 import { notify } from '../notify.js';
 
@@ -53,7 +53,7 @@ export function photoButton(ctx, planId, photoId, label = '看照片') {
 export function myCardsPanel(ctx, plan, entries, cards, delays = {}, { recv = [] } = {}) {
   const uid = ctx.user?.uid;
   const mine = myCards(plan, entries, cards, uid);
-  const prog = planProgress(entries, cards);
+  const prog = planProgress(entries, cards, plan);
   const section = h('section', { class: 'hp-card hp-mycards' },
     h('h2', {}, '我的收寄'),
     entries.length ? h('p', { class: 'hp-muted', 'data-testid': 'progress' },
@@ -61,6 +61,10 @@ export function myCardsPanel(ctx, plan, entries, cards, delays = {}, { recv = []
   );
   if (!entries.length) {
     section.append(h('p', { class: 'hp-empty' }, '有人報名之後，要寄、要收的片會列在這裡。'));
+    return section;
+  }
+  if (cardDirs(plan).length === 1) { // 贈片：主揪只有要寄的，片友只有要收的
+    section.append(uid === plan.hostUid ? sendBlock(ctx, plan, mine, delays, cards) : receiveBlock(ctx, plan, mine, recv));
     return section;
   }
   section.append(...(isWrite(plan) && uid !== plan.hostUid
