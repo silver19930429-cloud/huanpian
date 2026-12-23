@@ -275,7 +275,7 @@ test('Firebase：斷線時按「建立計畫」會說明，網路恢復後不會
   await btn.click();
   await expect(btn).toHaveText('建立中…');
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/mobile-建立中.png` });
-  await expect(page.locator('#hp-toast')).toHaveText('網路不穩，計畫沒有建立。連上網路後再按一次。', { timeout: 45_000 });
+  await expect(page.locator('#hp-toast')).toHaveText('網路不穩，請稍後', { timeout: 45_000 });
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/mobile-沒網路提醒.png` });
   await expect(btn).toHaveText(label);
   await expect(page.getByLabel('計畫名稱')).toHaveValue(title); // 填的東西還在

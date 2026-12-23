@@ -210,7 +210,7 @@ export async function deleteChangelog(id) {
   else await deleteDoc(doc(db, 'changelog', id));
 }
 
-const OFFLINE = '網路不穩，計畫沒有建立。連上網路後再按一次。';
+const OFFLINE = '網路不穩，請稍後';
 /**
  * 用交易寫入：連不上會重試幾次，還是不行就丟錯。
  * 不用 writeBatch，因為斷線時它不會失敗，會默默排隊，等網路恢復才突然冒出計畫。
