@@ -1,6 +1,6 @@
 import { h, field, toast, fmtDate, askConfirm, todayStr, compressImage } from '../ui.js';
 import {
-  remainingByStyle, signupState, myTodo, planCategory, CATEGORY_NOUN, CATEGORY_EN, buildOverview, canCancel, cardId, planDone, planProgress, highestTaken, MAX_QUANTITY, albumItems, isPublicPlan, isBlind,
+  remainingByStyle, signupState, myTodo, planCategory, CATEGORY_NOUN, CATEGORY_EN, buildOverview, canCancel, cardId, planDone, planProgress, highestTaken, nextStyleCodes, MAX_QUANTITY, MAX_STYLES, albumItems, isPublicPlan, isBlind,
 } from '../logic/slots.js';
 import { displayStatus, DISPLAY_LABEL, dueDate } from '../logic/deadlines.js';
 import { myCardsPanel, photoButton } from './cards.js';
@@ -128,11 +128,43 @@ function planEditForm(ctx, plan, images, slots, onCancel) {
   const rejects = h('textarea', { rows: 2, maxLength: 500 }, plan.rejects || '');
   const category = categoryPicker(null, planCategory(plan));
   const save = h('button', { type: 'submit', class: 'hp-btn hp-btn--primary' }, '儲存');
-  const styles = plan.styles.map((s) => styleEditor(plan, s, images[s.code], highestTaken(s.code, slots), save));
+  const noun = CATEGORY_NOUN[planCategory(plan)];
+  const list = h('div', { class: 'hp-styles' });
+  const current = plan.styles.map((s) => styleEditor(plan, s, { image: images[s.code], top: highestTaken(s.code, slots), save, onRemove: () => toggleRemove(s.code) }));
+  let added = [];
+  const kept = () => current.filter((s) => !s.removed);
+  const count = () => kept().length + added.length;
+  // 新款式的代號接在留下來的最後一款後面，刪除或復原時跟著重排
+  const relabel = () => nextStyleCodes(kept().map((s) => s.code), added.length).forEach((code, i) => added[i].setCode(code));
+  function toggleRemove(code) {
+    const s = current.find((x) => x.code === code);
+    if (!s.removed && count() === 1) return toast('至少要一款', 'error');
+    if (s.removed && count() === MAX_STYLES) return toast(`最多 ${MAX_STYLES} 款`, 'error');
+    s.setRemoved(!s.removed);
+    relabel();
+  }
+  function addStyle() {
+    if (count() >= MAX_STYLES) return toast(`最多 ${MAX_STYLES} 款`, 'error');
+    let code;
+    try { code = nextStyleCodes([...kept(), ...added].map((s) => s.code), 1)[0]; } catch (e) { return toast(e.message, 'error'); }
+    const s = styleEditor(plan, { code, quantity: 10 }, {
+      isNew: true, save,
+      onRemove: () => {
+        if (count() === 1) return toast('至少要一款', 'error');
+        added = added.filter((x) => x !== s);
+        s.el.remove();
+        relabel();
+      },
+    });
+    added.push(s);
+    list.append(s.el);
+  }
+  list.append(...current.map((s) => s.el));
   return h('form', {
     class: 'hp-form',
     onsubmit: async (e) => {
       e.preventDefault();
+      if (!isBlind(plan) && added.some((s) => !s.newImage)) return toast(`新增的款式要放一張${noun}圖`, 'error');
       save.disabled = true;
       try {
         await ctx.store.updatePlanInfo(plan.id, {
@@ -141,9 +173,11 @@ function planEditForm(ctx, plan, images, slots, onCancel) {
           description: desc.value.trim(),
           accepts: accepts.value.trim(),
           rejects: rejects.value.trim(),
-          styleNames: Object.fromEntries(styles.map((s) => [s.code, s.name.value])),
-          quantities: Object.fromEntries(styles.map((s) => [s.code, Number(s.qty.value)])),
-          images: Object.fromEntries(styles.filter((s) => s.newImage).map((s) => [s.code, s.newImage])),
+          styleNames: Object.fromEntries(kept().map((s) => [s.code, s.name.value])),
+          quantities: Object.fromEntries(kept().map((s) => [s.code, Number(s.qty.value)])),
+          removed: current.filter((s) => s.removed).map((s) => s.code),
+          added: added.map((s) => ({ code: s.code, name: s.name.value, quantity: Number(s.qty.value) })),
+          images: Object.fromEntries([...kept(), ...added].filter((s) => s.newImage).map((s) => [s.code, s.newImage])),
         });
         toast('已更新計畫內容');
         ctx.rerender();
@@ -158,40 +192,67 @@ function planEditForm(ctx, plan, images, slots, onCancel) {
     field('婉拒的片', rejects),
     h('fieldset', {},
       h('legend', {}, isBlind(plan) ? '款式名稱和數量' : '款式的圖、名稱和數量'),
-      h('div', { class: 'hp-styles' }, styles.map((s) => s.el)),
-      h('p', { class: 'hp-field__hint' }, '已經報名的片友編號（例如 A1）不會變。日期已經公布，不能改。')),
+      list,
+      h('button', { type: 'button', class: 'hp-btn', onclick: addStyle }, '＋ 再加一款'),
+      h('p', { class: 'hp-field__hint' }, '已經報名的片友編號（例如 A1）不會變，有人報名的款式不能刪除。日期已經公布，不能改。')),
     h('div', { class: 'hp-row' },
       save,
       h('button', { type: 'button', class: 'hp-btn', onclick: onCancel }, '取消')),
   );
 }
 
-/** 編輯一款：換圖（盲片沒有圖）、名稱、數量。最少只能改到已經發出去的最大號碼 */
-function styleEditor(plan, s, image, top, save) {
-  const out = { code: s.code, newImage: null };
-  const preview = h('div', { class: 'hp-style__img' }, image ? h('img', { src: image, alt: `${s.code} 款目前的圖` }) : null);
+/**
+ * 編輯一款：換圖（盲片沒有圖）、名稱、數量、刪除。
+ * 最少只能改到已經發出去的最大號碼 top；有人報名（top > 0）就不能刪。
+ * 原有的款式按刪除後先收成一行、可以復原，按「儲存」才真的刪；新增的款式直接拿掉。
+ */
+function styleEditor(plan, s, { image, top = 0, isNew = false, save, onRemove }) {
+  const out = { newImage: null, removed: false };
+  const preview = h('div', { class: `hp-style__img${isNew ? ' hp-style__img--empty' : ''}` }, image ? h('img', { src: image }) : isNew ? '尚未選圖' : null);
   const file = h('input', {
-    type: 'file', accept: 'image/*', 'aria-label': `換 ${s.code} 款的圖`,
+    type: 'file', accept: 'image/*',
     onchange: async () => {
       if (!file.files[0]) return;
       save.disabled = true; // 圖片處理完才能儲存，不然會存到舊的圖
       try {
         out.newImage = await compressImage(file.files[0]);
-        preview.replaceChildren(h('img', { src: out.newImage, alt: `${s.code} 款新的圖` }));
+        preview.classList.remove('hp-style__img--empty');
+        preview.replaceChildren(h('img', { src: out.newImage, alt: `${out.code} 款新的圖` }));
       } catch (e) { toast(e.message, 'error'); }
       save.disabled = false;
     },
   });
-  out.name = h('input', { maxLength: 40, value: s.name || '', placeholder: `不填就叫「${s.code} 款」`, 'aria-label': `${s.code} 款名稱` });
-  out.qty = h('input', { type: 'number', required: true, min: Math.max(1, top), max: MAX_QUANTITY, value: s.quantity, 'aria-label': `${s.code} 款數量` });
-  out.el = h('div', { class: 'hp-style' },
-    h('div', { class: 'hp-style__code' }, `${s.code} 款`),
+  out.name = h('input', { maxLength: 40, value: s.name || '' });
+  out.qty = h('input', { type: 'number', required: true, min: Math.max(1, top), max: MAX_QUANTITY, value: s.quantity });
+  const label = h('div', { class: 'hp-style__code' });
+  const body = [
     isBlind(plan) ? blindPostcard('hp-style__img') : preview,
     h('div', { class: 'hp-style__fields' },
-      isBlind(plan) ? null : h('label', { class: 'hp-filebtn' }, h('span', {}, '換一張圖'), file),
+      isBlind(plan) ? null : h('label', { class: 'hp-filebtn' }, h('span', {}, isNew ? `選${CATEGORY_NOUN[planCategory(plan)]}圖` : '換一張圖'), file),
       out.name,
       h('label', { class: 'hp-inline' }, '數量', out.qty, '張'),
-      top ? h('p', { class: 'hp-field__hint' }, `已經發到 ${s.code}${top}，最少 ${top} 張`) : null));
+      top ? h('p', { class: 'hp-field__hint' }, `已經發到 ${s.code}${top}，最少 ${top} 張，不能刪除`)
+        : h('button', { type: 'button', class: 'hp-linkbtn hp-linkbtn--danger', onclick: onRemove }, '刪除這款')),
+  ];
+  const undo = h('p', { class: 'hp-style__removed', hidden: true }, '按「儲存」後刪除',
+    h('button', { type: 'button', class: 'hp-linkbtn', onclick: onRemove }, '復原'));
+  out.el = h('div', { class: 'hp-style' }, label, ...body, undo);
+  out.setCode = (code) => {
+    out.code = code;
+    label.textContent = `${code} 款`;
+    file.setAttribute('aria-label', isNew ? `選 ${code} 款的圖` : `換 ${code} 款的圖`);
+    preview.querySelector('img')?.setAttribute('alt', `${code} 款${out.newImage ? '新的圖' : '目前的圖'}`);
+    out.name.placeholder = `不填就叫「${code} 款」`;
+    out.name.setAttribute('aria-label', `${code} 款名稱`);
+    out.qty.setAttribute('aria-label', `${code} 款數量`);
+  };
+  out.setRemoved = (removed) => {
+    out.removed = removed;
+    body.forEach((el) => { el.hidden = removed; });
+    undo.hidden = !removed;
+    out.qty.disabled = removed; // 藏起來的數量格不要擋住儲存
+  };
+  out.setCode(s.code);
   return out;
 }
 

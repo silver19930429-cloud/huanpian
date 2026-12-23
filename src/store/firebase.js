@@ -281,7 +281,7 @@ export async function signup(id, { styles, raincoat, address, note }) {
     });
     for (const sid of picks) {
       const { code, n } = parseSlotId(sid);
-      b.set(doc(db, 'plans', id, 'slots', sid), { uid: u.uid, code, n, idx: code.charCodeAt(0) - 65 });
+      b.set(doc(db, 'plans', id, 'slots', sid), { uid: u.uid, code, n, idx: plan.styles.findIndex((x) => x.code === code) });
     }
     b.set(doc(db, 'plans', id, 'addresses', u.uid), { ...address, note: note || '' });
     b.set(doc(db, 'users', u.uid, 'joined', id), { joinedAt: serverTimestamp() });
@@ -328,24 +328,26 @@ export async function getAddress(id, uid) {
 export async function setClosed(id, closed) {
   await updateDoc(doc(db, 'plans', id), { closed });
 }
-/** 主揪修改計畫內容：文字、類別、款式名稱、數量、圖；quantities、images 只要給有改的款式 */
-export async function updatePlanInfo(id, { title, category, description, accepts, rejects, styleNames, quantities = {}, images = {} }) {
+/** 主揪修改計畫內容：文字、類別、款式名稱、數量、圖；quantities、images 只要給有改的款式；removed、added 是刪除和新增的款式 */
+export async function updatePlanInfo(id, { title, category, description, accepts, rejects, styleNames, quantities = {}, removed = [], added = [], images = {} }) {
   const ref = doc(db, 'plans', id);
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists()) throw new Error('找不到這個計畫');
     const { styles } = snap.data();
-    // 數量變少時，在交易裡確認被拿掉的號碼真的沒人拿（同時有人報名也不會撞到）
+    // 數量變少或整款刪除時，在交易裡確認被拿掉的號碼真的沒人拿（同時有人報名也不會撞到）
     const dropped = styles.flatMap((s) => {
-      const from = quantities[s.code] ?? s.quantity;
+      const from = removed.includes(s.code) ? 0 : quantities[s.code] ?? s.quantity;
       return Array.from({ length: Math.max(0, s.quantity - from) }, (_, i) => `${s.code}${from + 1 + i}`);
     });
     const found = await Promise.all(dropped.map((sid) => tx.get(doc(db, 'plans', id, 'slots', sid))));
     const taken = dropped.filter((_, i) => found[i].exists());
     tx.update(ref, {
       title, category: planCategory({ category }), description, accepts, rejects,
-      styles: editStyles(styles, { names: styleNames, quantities }, taken),
+      styles: editStyles(styles, { names: styleNames, quantities, removed, added }, taken),
     });
+    // 刪掉的代號馬上給新款式用時，圖直接蓋過去就好
+    for (const code of removed) if (!images[code]) tx.delete(doc(db, 'plans', id, 'images', code));
     for (const [code, dataUrl] of Object.entries(images)) tx.set(doc(db, 'plans', id, 'images', code), { dataUrl });
   });
 }

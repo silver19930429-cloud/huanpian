@@ -274,13 +274,14 @@ export async function setClosed(id, closed) {
   save(db);
 }
 
-/** 主揪修改計畫內容；quantities、images 只要給有改的款式 */
-export async function updatePlanInfo(id, { title, category, description, accepts, rejects, styleNames, quantities, images = {} }) {
+/** 主揪修改計畫內容；quantities、images 只要給有改的款式；removed、added 是刪除和新增的款式 */
+export async function updatePlanInfo(id, { title, category, description, accepts, rejects, styleNames, quantities, removed = [], added = [], images = {} }) {
   const u = me();
   const db = load();
   const p = db.plans[id];
   if (p?.hostUid !== u.uid) throw new Error('只有主揪可以改');
-  const styles = editStyles(p.styles, { names: styleNames, quantities }, Object.keys(p.slots));
+  const styles = editStyles(p.styles, { names: styleNames, quantities, removed, added }, Object.keys(p.slots));
+  removed.forEach((code) => { delete p.images[code]; });
   Object.assign(p, { title, category: planCategory({ category }), description, accepts, rejects, styles, images: { ...p.images, ...images } });
   save(db);
 }

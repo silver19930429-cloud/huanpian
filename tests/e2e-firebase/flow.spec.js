@@ -95,6 +95,24 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   await page.getByRole('button', { name: '儲存' }).click();
   await expect(page.locator('.hp-remain')).toHaveText('剩 1 / 1 張');
   await expect(page.locator('.hp-plan-head .hp-cat--card')).toHaveText('卡片');
+  // 新增 B、C 兩款（圖和款式真的寫進 Firestore）
+  await page.getByRole('button', { name: '編輯計畫內容' }).click();
+  for (const code of ['B', 'C']) {
+    await page.getByRole('button', { name: '＋ 再加一款' }).click();
+    await page.getByLabel(`選 ${code} 款的圖`).setInputFiles(IMG2);
+    await expect(page.getByAltText(`${code} 款新的圖`)).toBeVisible();
+    await page.getByLabel(`${code} 款數量`).fill('1');
+  }
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.locator('.hp-postcard img')).toHaveCount(3);
+  // 刪掉中間的 B
+  await page.getByRole('button', { name: '編輯計畫內容' }).click();
+  await page.locator('.hp-rules .hp-style').nth(1).getByRole('button', { name: '刪除這款' }).click();
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.locator('.hp-postcard strong')).toHaveText(['A 款', 'C 款']);
+  await page.reload();
+  await expect(page.locator('.hp-postcard strong')).toHaveText(['A 款', 'C 款']);
+  await expect(page.locator('.hp-postcard img')).toHaveCount(2);
 
   // 片友
   await page.getByRole('link', { name: `host_${run}` }).click();
@@ -115,8 +133,9 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
 
   await page.goto(planUrl);
   await page.getByLabel(/A 款/).check();
+  await page.getByLabel(/C 款/).check(); // B 刪掉後，C 款一樣要報得了名
   await page.getByRole('button', { name: '確認報名' }).click();
-  await expect(page.getByRole('heading', { name: '你已報名：A1' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '你已報名：A1、C1' })).toBeVisible();
   await expect(page.getByText('台北市主揪路 1 號')).toBeVisible();
   // 通知：主揪收到報名通知
   const signupNotice = await expectNotice((n) => n.title === `amy_${run} 報名了「模擬器換片」`);

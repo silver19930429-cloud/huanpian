@@ -170,9 +170,8 @@ describe('計畫內的地址只給配對雙方', () => {
 });
 
 describe('計畫', () => {
-  it('主揪能截止，不能少掉款式', async () => {
+  it('主揪能截止', async () => {
     await assertSucceeds(updateDoc(doc(verified('host'), 'plans', P), { closed: true }));
-    await assertFails(updateDoc(doc(verified('host'), 'plans', P), { styles: [{ code: 'A', quantity: 99 }] }));
   });
   it('主揪可以改名稱、說明、想收到、婉拒和款式名稱', async () => {
     await assertSucceeds(updateDoc(doc(verified('host'), 'plans', P), {
@@ -180,16 +179,30 @@ describe('計畫', () => {
       styles: [{ code: 'A', name: '聖誕樹', quantity: 2 }, { code: 'B', name: '', quantity: 1 }],
     }));
   });
-  it('改款式時可以改數量（1～99），不能改代號或款數', async () => {
+  it('改款式時可以改數量（1～99），不能多塞欄位', async () => {
     const host = verified('host');
     await assertSucceeds(updateDoc(doc(host, 'plans', P), { styles: [{ code: 'A', name: 'x', quantity: 3 }, { code: 'B', quantity: 1 }] }));
     for (const quantity of [0, 100, 1.5, '3']) {
       await assertFails(updateDoc(doc(host, 'plans', P), { styles: [{ code: 'A', quantity }, { code: 'B', quantity: 1 }] }));
     }
-    await assertFails(updateDoc(doc(host, 'plans', P), { styles: [{ code: 'C', quantity: 2 }, { code: 'B', quantity: 1 }] }));
-    await assertFails(updateDoc(doc(host, 'plans', P), { styles: [{ code: 'A', quantity: 2 }] }));
-    await assertFails(updateDoc(doc(host, 'plans', P), { styles: [{ code: 'A', quantity: 2 }, { code: 'B', quantity: 1 }, { code: 'C', quantity: 1 }] }));
     await assertFails(updateDoc(doc(host, 'plans', P), { styles: [{ code: 'A', quantity: 2, extra: 1 }, { code: 'B', quantity: 1 }] }));
+  });
+  it('主揪可以新增、刪除款式（1～6 款），代號不能重複或亂排；別人不行', async () => {
+    const ref = (uid) => doc(verified(uid), 'plans', P);
+    const styles = (...codes) => ({ styles: codes.map((code) => ({ code, name: '', quantity: 1 })) });
+    await assertSucceeds(updateDoc(ref('host'), styles('A', 'B', 'C', 'D', 'E', 'F')));
+    await assertSucceeds(updateDoc(ref('host'), styles('A', 'C')));
+    for (const bad of [[], ['A', 'B', 'C', 'D', 'E', 'F', 'G'], ['A', 'A'], ['B', 'A'], ['A', 'b'], ['A', 'AB']]) {
+      await assertFails(updateDoc(ref('host'), styles(...bad)));
+    }
+    await assertFails(updateDoc(ref('amy'), styles('A')));
+  });
+  it('主揪可以加新款式的圖、刪掉款式的圖，別人不行', async () => {
+    const img = (uid) => doc(verified(uid), 'plans', P, 'images', 'C');
+    await assertFails(setDoc(img('amy'), { dataUrl: 'data:' }));
+    await assertSucceeds(setDoc(img('host'), { dataUrl: 'data:' }));
+    await assertFails(deleteDoc(img('amy')));
+    await assertSucceeds(deleteDoc(img('host')));
   });
   it('不能改寄出期限，名稱不能空白', async () => {
     await assertFails(updateDoc(doc(verified('host'), 'plans', P), { sendBy: '2099-01-01' }));
