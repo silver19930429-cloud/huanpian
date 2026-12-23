@@ -1,5 +1,5 @@
 // 第 2 階段：寄出／收到回報（我要寄的、我要收的）與照片。
-import { h, field, toast, fmtDate, todayStr, compressImage, askConfirm } from '../ui.js';
+import { h, field, toast, onlyByButton, fmtDate, todayStr, compressImage, askConfirm } from '../ui.js';
 import { myCards, planProgress, cardId, STATUS_LABEL } from '../logic/slots.js';
 import { dueDate, delayCount, canDelay, canMarkLost, MAX_DELAYS } from '../logic/deadlines.js';
 import { notify } from '../notify.js';
@@ -111,8 +111,7 @@ function sendBlock(ctx, plan, { toSend, sent }, delays) {
     sync();
     box.append(h('form', {
       class: 'hp-form',
-      onsubmit: async (e) => {
-        e.preventDefault();
+      onsubmit: onlyByButton(submit, async () => {
         const items = checks.filter((x) => x.cb.checked).map((x) => ({ slot: x.c.slot, dir: x.c.dir }));
         if (!items.length) return;
         if (!photo.read()) return toast('請先選一張寄出的照片', 'error');
@@ -123,7 +122,7 @@ function sendBlock(ctx, plan, { toSend, sent }, delays) {
           notify('sent', plan.id, { cards: items.map((it) => cardId(it.slot, it.dir)) });
           ctx.rerender();
         } catch (err) { toast(err.message, 'error'); submit.disabled = false; }
-      },
+      }),
     },
       checks.length > 1 ? h('label', { class: 'hp-check hp-check--all' }, all, '全選') : null,
       h('div', { class: 'hp-checklist' }, checks.map((x) => x.el)),
@@ -207,8 +206,7 @@ function receiveForm(ctx, plan, c) {
   const submit = h('button', { type: 'submit', class: 'hp-btn hp-btn--primary hp-btn--block' }, '確認收到');
   return h('form', {
     class: 'hp-form',
-    onsubmit: async (e) => {
-      e.preventDefault();
+    onsubmit: onlyByButton(submit, async () => {
       submit.disabled = true;
       try {
         await ctx.store.markReceived(plan.id, { slot: c.slot, dir: c.dir }, { date: date.value || todayStr(), photo: photo.read(), message: msg.value.trim() });
@@ -216,6 +214,6 @@ function receiveForm(ctx, plan, c) {
         notify('received', plan.id, { card: c.id });
         ctx.rerender();
       } catch (err) { toast(err.message, 'error'); submit.disabled = false; }
-    },
+    }),
   }, field('收到日期', date), photo.el, field('留言', msg), submit);
 }
