@@ -15,37 +15,75 @@ export function renderLogin(main, ctx, params) {
     location.replace(u.toString());
   }
 
-  let mode = 'login';
+  let mode = 'login'; // login 登入／signup 註冊／reset 忘記密碼
+  let cooldown = 0; // 重設信寄出後要等幾秒才能再寄
   const email = h('input', { type: 'email', autocomplete: 'email', required: true, placeholder: 'you@example.com' });
   const pw = h('input', { type: 'password', autocomplete: 'current-password', required: true, minLength: 6 });
-  const submit = h('button', { type: 'submit', class: `hp-btn${isWebview ? ' hp-btn--primary' : ''} hp-btn--block` }, '登入');
-  const switcher = h('button', { type: 'button', class: 'hp-linkbtn' }, '註冊');
-  const title = h('h2', {}, '用 Email 登入');
+  const pwField = field('密碼', pw, '至少 6 個字');
+  const submit = h('button', { type: 'submit', class: `hp-btn${isWebview ? ' hp-btn--primary' : ''} hp-btn--block` });
+  const forgot = h('button', { type: 'button', class: 'hp-linkbtn' }, '忘記密碼？');
+  const switcher = h('button', { type: 'button', class: 'hp-linkbtn' });
+  const title = h('h2', {});
+  const resetHint = h('p', { class: 'hp-field__hint' }, '平常用 Google 登入的話，不用重設密碼。');
+  const sent = h('p', { class: 'hp-note', role: 'status', hidden: true });
 
-  switcher.onclick = () => {
-    mode = mode === 'login' ? 'signup' : 'login';
-    title.textContent = mode === 'login' ? '用 Email 登入' : '用 Email 註冊';
-    submit.textContent = mode === 'login' ? '登入' : '註冊';
-    switcher.textContent = mode === 'login' ? '註冊' : '登入';
-    pw.autocomplete = mode === 'login' ? 'current-password' : 'new-password';
+  const TEXT = {
+    login: { title: '用 Email 登入', submit: '登入', switcher: '註冊' },
+    signup: { title: '用 Email 註冊', submit: '註冊', switcher: '登入' },
+    reset: { title: '忘記密碼', submit: '寄重設密碼信', switcher: '回到登入' },
   };
+  const paintSubmit = () => {
+    const wait = mode === 'reset' && cooldown > 0;
+    submit.disabled = wait;
+    submit.textContent = wait ? `再寄一次（${cooldown} 秒）` : TEXT[mode].submit;
+  };
+  const tick = () => {
+    paintSubmit();
+    if (cooldown > 0) setTimeout(() => { cooldown--; tick(); }, 1000);
+  };
+  const setMode = (m) => {
+    mode = m;
+    const reset = m === 'reset';
+    title.textContent = TEXT[m].title;
+    switcher.textContent = TEXT[m].switcher;
+    pw.autocomplete = m === 'signup' ? 'new-password' : 'current-password';
+    pw.disabled = reset; // 藏起來的密碼欄不要擋住送出
+    pwField.hidden = reset;
+    forgot.hidden = m !== 'login';
+    resetHint.hidden = !reset;
+    sent.hidden = true;
+    paintSubmit();
+  };
+  switcher.onclick = () => setMode(mode === 'login' ? 'signup' : 'login');
+  forgot.onclick = () => { setMode('reset'); email.focus(); };
+  setMode('login');
 
   const form = h('form', {
     class: 'hp-form',
     onsubmit: async (e) => {
       e.preventDefault();
+      if (submit.disabled) return;
       submit.disabled = true;
+      const address = email.value.trim();
       try {
-        if (mode === 'login') await ctx.store.signInEmail(email.value.trim(), pw.value);
-        else await ctx.store.signUpEmail(email.value.trim(), pw.value);
+        if (mode === 'reset') {
+          await ctx.store.sendPasswordReset(address);
+          // 不說這個 email 有沒有註冊過，免得被拿來查誰有帳號
+          sent.textContent = `如果 ${address} 註冊過，很快會收到重設密碼的信。找不到的話看一下垃圾郵件。`;
+          sent.hidden = false;
+          cooldown = 60; tick();
+          return;
+        }
+        if (mode === 'login') await ctx.store.signInEmail(address, pw.value);
+        else await ctx.store.signUpEmail(address, pw.value);
         ctx.go(next);
       } catch (err) {
         toast(err.message, 'error');
       } finally {
-        submit.disabled = false;
+        paintSubmit();
       }
     },
-  }, title, field('Email', email), field('密碼', pw, '至少 6 個字'), submit, switcher);
+  }, title, field('Email', email), pwField, resetHint, submit, sent, forgot, switcher);
 
   const google = h('button', {
     class: 'hp-btn hp-btn--primary hp-btn--block', type: 'button',

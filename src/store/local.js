@@ -53,6 +53,8 @@ export async function signInEmail(email, pw) {
   if ((pw || '').length < 6) throw new Error('密碼至少 6 個字');
   login(email);
 }
+/** 展示模式不會真的寄信 */
+export async function sendPasswordReset() {}
 export async function resendVerification() {}
 export async function reloadUser() { return currentUser(); }
 export async function signOut() { const db = load(); db.session = null; save(db); emit(); }
