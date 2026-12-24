@@ -140,16 +140,21 @@ async function notifyFeedback(uid, body, deps) {
   const mark = deps.db.doc(`feedbackNotified/${id}`);
   try { await mark.create({ at: deps.now() }); } catch { return { results: ['duplicate'] }; }
   const who = (await deps.db.doc(`profiles/${uid}`).get()).data()?.handle || '片友';
-  const admins = await deps.db.collection('admins').get();
-  const results = [];
   try {
-    for (const a of admins.docs) {
-      await deliverNotice(deps, a.id, 'feedback', feedbackNotice({ who, text: fb.text }));
-      results.push('sent');
-    }
+    return { results: await tellAdmins(deps, { who, text: fb.text }) };
   } catch (err) {
     await mark.delete().catch(() => {});
     throw err;
   }
-  return { results };
+}
+
+/** 把一則意見回饋通知所有站長 */
+export async function tellAdmins(deps, { who, text }) {
+  const admins = await deps.db.collection('admins').get();
+  const results = [];
+  for (const a of admins.docs) {
+    await deliverNotice(deps, a.id, 'feedback', feedbackNotice({ who, text }));
+    results.push('sent');
+  }
+  return results;
 }

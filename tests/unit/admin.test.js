@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { checkFeedback, checkNews, feedbackNotice, newsNotice } from '../../src/logic/admin.js';
 import { handleBroadcast } from '../../api/_lib/broadcast.js';
 import { handleNotify } from '../../api/_lib/notify.js';
+import { handleGuestFeedback } from '../../api/_lib/feedback.js';
 import { fakeDb } from './fakeDb.js';
 
 const SUB = (id) => ({ endpoint: `https://push.example.com/${id}`, keys: { p256dh: 'k', auth: 'a' } });
@@ -94,6 +95,30 @@ describe('意見回饋通知站長', () => {
   it('不能用別人的回饋叫伺服器通知', async () => {
     await expect(handleNotify('bob', { type: 'feedback', feedback: 'f1' }, deps)).rejects.toThrow('not-yours');
     await expect(handleNotify('bob', { type: 'feedback', feedback: 'nope' }, deps)).rejects.toThrow('no-feedback');
+  });
+  it('沒登入的人也能送：存成訪客並通知站長', async () => {
+    await handleGuestFeedback({ text: ' 找不到報名按鈕 ', page: '/p/x', uid: 'amy', done: true }, deps);
+    const saved = [...db.store].filter(([k]) => /^feedback\/n/.test(k)).map(([, v]) => v);
+    expect(saved).toEqual([{ uid: null, text: '找不到報名按鈕', page: '/p/x', at: 1000 }]); // 不能冒用別人、不能塞別的欄位
+    expect(db.notices('eden')).toEqual([expect.objectContaining({ title: '沒登入的訪客 送來一則意見回饋', body: '找不到報名按鈕' })]);
+  });
+  it('沒登入的內容一樣要檢查，也不能是奇怪的格式', async () => {
+    for (const body of [null, {}, { text: '  ' }, { text: 'x'.repeat(1001) }, { text: { a: 1 } }]) {
+      await expect(handleGuestFeedback(body, deps)).rejects.toMatchObject({ status: 400 });
+    }
+    expect(db.notices('eden')).toHaveLength(0);
+  });
+  it('沒登入的一天最多 50 則，隔天重新算', async () => {
+    for (let i = 0; i < 50; i += 1) await handleGuestFeedback({ text: `第 ${i}` }, deps);
+    await expect(handleGuestFeedback({ text: '第 51' }, deps)).rejects.toMatchObject({ status: 429 });
+    expect(db.notices('eden')).toHaveLength(50);
+    await handleGuestFeedback({ text: '隔天' }, { ...deps, now: () => 1000 + 86400_000 });
+    expect(db.notices('eden')).toHaveLength(51);
+  });
+  it('通知站長失敗時，回饋還是有存到', async () => {
+    const broken = { ...deps, db: { ...db, collection: (p) => { if (p === 'admins') throw new Error('down'); return db.collection(p); } } };
+    await handleGuestFeedback({ text: '還在' }, broken);
+    expect([...db.store.values()]).toContainEqual(expect.objectContaining({ uid: null, text: '還在' }));
   });
   it('一般通知不能冒用公告類型', async () => {
     await expect(handleNotify('eden', { type: 'news', planId: 'p1' }, deps)).rejects.toThrow('bad-type');

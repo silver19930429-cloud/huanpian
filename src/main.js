@@ -139,6 +139,7 @@ async function route() {
   const needLogin = (next) => ctx.go(`/login?next=${encodeURIComponent(next)}`);
   try {
     if (path === '/login') return renderLogin(main, ctx, params);
+    if (path === '/feedback') return renderFeedback(main, ctx, params); // 沒登入、還沒驗證 email 也能送
     if (user && !user.emailVerified) return renderVerify(main, ctx);
 
     const albumMatch = /^\/p\/([\w-]+)\/album$/.exec(path);
@@ -157,7 +158,6 @@ async function route() {
       return needLogin(path);
     }
     if (path === '/notices') return await renderNotices(main, ctx);
-    if (path === '/feedback') return renderFeedback(main, ctx, params);
     if (path === '/admin') return await renderAdmin(main, ctx);
     if (path === '/me') return await renderProfile(main, ctx, params);
     if (path === '/new') return await renderNewPlan(main, ctx);

@@ -22,6 +22,7 @@ export function fakeDb(data) {
     get: async () => ({ updateTime: updateTime(p), exists: store.has(p), data: () => store.get(p), createTime: createTime(p) }),
     create: async (v) => { if (store.has(p)) throw new Error('exists'); store.set(p, v); },
     delete: async () => { store.delete(p); created.delete(p); },
+    set: async (v) => { store.set(p, v); },
     update: async (v) => { if (!store.has(p)) throw new Error('missing'); store.set(p, { ...store.get(p), ...v }); },
     id: p.split('/').pop(),
   });
@@ -33,6 +34,12 @@ export function fakeDb(data) {
       get: async () => ({ docs: children(p).map(([k, v]) => ({ id: k.split('/').pop(), data: () => v, ref: docRef(k) })) }),
       add: async (v) => { n += 1; store.set(`${p}/n${n}`, v); return docRef(`${p}/n${n}`); },
     }),
+    runTransaction: async (fn) => {
+      const writes = [];
+      const out = await fn({ get: (ref) => ref.get(), set: (ref, v) => { writes.push(() => ref.set(v)); } });
+      for (const w of writes) await w();
+      return out;
+    },
     /** 某人收到的站內通知（依寫入順序） */
     notices: (uid) => children(`users/${uid}/notices`).map(([, v]) => v),
   };
