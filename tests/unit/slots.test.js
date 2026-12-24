@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   styleCode, parseSlotId, remainingByStyle, totalRemaining, lowestFreeNumber,
-  signupState, validateHandle, compareSlotIds, buildOverview, planCategory, filterByCategory, myTodo,
+  signupState, validateHandle, compareSlotIds, buildOverview, planCategory, filterByCategory, myTodo, addressNeeded,
 } from '../../src/logic/slots.js';
 import { pttPostText } from '../../src/logic/pttText.js';
 
@@ -353,5 +353,26 @@ describe('我的計畫待辦摘要', () => {
   it('全部收到就是完成、沒有待辦', () => {
     const cards = Object.fromEntries(['A1', 'A2', 'B1'].flatMap((s) => ['h2m', 'm2h'].map((d) => [`${s}-${d}`, { status: 'received' }])));
     expect(myTodo(plan, entries, cards, 'a')).toMatchObject({ done: true, hasTodo: false });
+  });
+});
+
+describe('刪除收件資料：這個計畫還用不用得到我的地址', () => {
+  const plan = { hostUid: 'h', styles: [{ code: 'A', quantity: 2 }], closed: true };
+  const entries = [{ uid: 'm', picks: ['A1'] }];
+  const got = { status: 'received' };
+  it('片友：主揪寄的片收到了就用不到', () => {
+    expect(addressNeeded(plan, entries, {}, 'm')).toBe(true);
+    expect(addressNeeded(plan, entries, { 'A1-h2m': { status: 'sent' } }, 'm')).toBe(true);
+    expect(addressNeeded(plan, entries, { 'A1-h2m': { status: 'sent', lost: true } }, 'm')).toBe(false);
+    expect(addressNeeded(plan, entries, { 'A1-h2m': got }, 'm')).toBe(false); // 自己還沒寄出也沒關係
+  });
+  it('主揪：截止報名而且全部收到才用不到', () => {
+    expect(addressNeeded(plan, entries, { 'A1-h2m': got }, 'h')).toBe(true);
+    expect(addressNeeded(plan, entries, { 'A1-m2h': got }, 'h')).toBe(false);
+    expect(addressNeeded({ ...plan, closed: false }, entries, { 'A1-m2h': got }, 'h')).toBe(true);
+    expect(addressNeeded(plan, [], {}, 'h')).toBe(false);
+  });
+  it('贈片的主揪不用收片', () => {
+    expect(addressNeeded({ ...plan, kind: 'gift', closed: false }, entries, {}, 'h')).toBe(false);
   });
 });

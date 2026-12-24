@@ -355,6 +355,23 @@ test('Firebase：代寫片從開團、寄空白片、收到、寄回到完成', 
   await page.reload();
   await receive(page);
   await expect(page.locator('.hp-plan-head .hp-badge')).toHaveText('已完成');
+
+  // 都收到了：雙方刪除收件資料，計畫裡的那一份也真的刪掉（通過正式權限規則）
+  const planAddresses = async () => {
+    const res = await fetch(`http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents/plans/${url.split('/p/')[1]}/addresses`, { headers: { Authorization: 'Bearer owner' } });
+    return ((await res.json()).documents || []).length;
+  };
+  expect(await planAddresses()).toBe(2);
+  for (const p of [page, amy]) {
+    await p.goto('/#/me');
+    await p.getByRole('button', { name: '刪除收件資料' }).click();
+    await expect(p.getByRole('dialog')).toContainText(`也會一起刪掉：「代寫${run}」`);
+    await p.getByRole('dialog').getByRole('button', { name: '刪除' }).click();
+    await expect(p.getByText('已刪除收件資料')).toBeVisible();
+    await p.reload();
+    await expect(p.getByLabel('地址', { exact: true })).toHaveValue('');
+  }
+  expect(await planAddresses()).toBe(0);
   await ctx.close();
 });
 

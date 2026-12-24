@@ -1,6 +1,6 @@
 // 展示模式：所有資料存在這台瀏覽器的 localStorage，不連任何伺服器。
 // 用途：預覽網址、自動測試、還沒設定 Firebase 前先試玩。
-import { lowestFreeNumber, signupState, cardId, canCancel, editStyles, planCategory, isGift, cardDirs, waitsForBlank } from '../logic/slots.js';
+import { lowestFreeNumber, signupState, cardId, canCancel, editStyles, planCategory, isGift, cardDirs, waitsForBlank, addressNeeded } from '../logic/slots.js';
 import { checkSendBy, checkBackDays, stillSending } from '../logic/deadlines.js';
 import { todayTaipei } from '../logic/date.js';
 import { buildNotice } from '../logic/notice.js';
@@ -92,6 +92,22 @@ export async function savePrivate(data) {
   const db = load();
   db.privates[me().uid] = { ...(db.privates[me().uid] || {}), ...data };
   save(db);
+}
+/** 我的地址還留在哪些計畫裡：[{ id, title, needed }]，needed＝還有片要寄給我，先不能刪 */
+export async function listAddressCopies() {
+  const { uid } = me();
+  return Object.values(load().plans).filter((p) => p.addresses[uid])
+    .map((p) => ({ id: p.id, title: p.title, needed: addressNeeded(p, Object.values(p.entries), p.cards || {}, uid) }));
+}
+/** 刪除預設收件資料，和已經用不到的計畫裡的那一份。回傳還留著的計畫 */
+export async function deleteAddress() {
+  const { uid } = me();
+  const copies = await listAddressCopies();
+  const db = load();
+  if (db.privates[uid]) delete db.privates[uid].address;
+  copies.filter((c) => !c.needed).forEach((c) => { delete db.plans[c.id].addresses[uid]; });
+  save(db);
+  return copies.filter((c) => c.needed);
 }
 
 /** 展示模式沒有伺服器：不推播，站內通知直接寫在本機 */
@@ -275,7 +291,13 @@ export async function setClosed(id, closed) {
   const u = me();
   const db = load();
   if (db.plans[id]?.hostUid !== u.uid) throw new Error('只有主揪可以改');
-  db.plans[id].closed = closed;
+  const p = db.plans[id];
+  if (!closed && !isGift(p) && !p.addresses[u.uid]) { // 刪除過收件資料：重新開放前要補回來
+    const address = db.privates[u.uid]?.address;
+    if (!address?.line) throw new Error('收件資料已經刪除，請先到「個人資料」填寫，再開放報名');
+    p.addresses[u.uid] = address;
+  }
+  p.closed = closed;
   save(db);
 }
 

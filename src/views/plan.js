@@ -1,5 +1,5 @@
 import { h, field, toast, onlyByButton, fmtDate, askConfirm, todayStr, compressImage } from '../ui.js';
-import {
+import { myCards,
   remainingByStyle, signupState, myTodo, planCategory, CATEGORY_NOUN, CATEGORY_EN, buildOverview, canCancel, cardId, planDone, planProgress, highestTaken, nextStyleCodes, MAX_QUANTITY, MAX_STYLES, albumItems, isPublicPlan, isBlind, planKind, isWrite, isGift, cardDirs, backDays,
 } from '../logic/slots.js';
 import { displayStatus, DISPLAY_LABEL, dueDate, checkSendBy, stillSending } from '../logic/deadlines.js';
@@ -352,7 +352,8 @@ async function joinedBox(box, ctx, plan, entry, cards) {
       ? `主揪 ${plan.hostHandle} 會在 ${fmtDate(plan.sendBy)} 前寄 ${entry.picks.length} 張空白片給你。收到後先按「收到了」，再於 ${backDays(plan)} 天內寫好寄回。`
       : isGift(plan) ? `主揪 ${plan.hostHandle} 會在 ${fmtDate(plan.sendBy)} 前寄 ${entry.picks.length} 張給你，不用回寄。收到後按「收到了」就可以。`
       : `請在 ${fmtDate(plan.sendBy)} 前寄 ${entry.picks.length} 張${planKind(plan) === 'same' ? '同一款' : ''}給主揪 ${plan.hostHandle}。`),
-    hostAddr ? addressCard('主揪的收件資料', hostAddr) : '', // 原生 append(null) 會印出「null」
+    hostAddr ? addressCard('主揪的收件資料', hostAddr)
+      : !isGift(plan) && myCards(plan, [entry], cards, entry.uid).toSend.length ? h('p', {}, '主揪的收件資料已刪除，寄出前請先聯絡主揪。') : '', // 原生 append(null) 會印出「null」
     !canCancel(entry, cards) ? h('p', { class: 'hp-muted' }, '已經開始寄收，不能自己取消報名；有狀況請聯絡主揪。') : h('button', {
       type: 'button', class: 'hp-btn hp-btn--small hp-btn--danger-line hp-cancel',
       onclick: async () => {
@@ -510,7 +511,7 @@ function overviewTable(ctx, plan, entries, cards, delays, canSee, isHost, profil
             e.currentTarget.remove();
             try {
               const a = await ctx.store.getAddress(plan.id, r.uid);
-              addrSlot.replaceChildren(a ? addressCard(`${r.handle} 的收件資料`, a) : h('p', {}, '沒有地址'));
+              addrSlot.replaceChildren(a ? addressCard(`${r.handle} 的收件資料`, a) : h('p', {}, '這位片友已刪除收件資料'));
             } catch (err) { toast(err.message, 'error'); }
           },
         }, '看地址'),
