@@ -1,10 +1,10 @@
-import { h, fmtDate } from '../ui.js';
+import { h } from '../ui.js';
 import {
   filterByKind, PLAN_KINDS, openPublicPlans, closedPublicPlans, signupState, isBlind, isPublicPlan, filterByCategory, planCategory, CATEGORIES, CATEGORY_NOUN, CATEGORY_LABEL, KIND_LABEL,
 } from '../logic/slots.js';
 import { categoryTag, categoryFilter } from './category.js';
 import { kindTag, kindFilter } from './kind.js';
-import { blindPostcard } from './blind.js';
+import { publicCard, thumbPic, thumbWait } from './publicCard.js';
 
 /** 進行中超過這個數量就改成跑馬燈 */
 const MARQUEE_MIN = 3;
@@ -13,7 +13,7 @@ const MARQUEE_MIN = 3;
  * 公開計畫（沒登入也能看），分三區：
  * 公開中：還能報名，點進去報名。
  * 進行中：報名已滿或截止，不能點，只看預覽圖（右下角小標「報名已滿」）。
- * 已完成：全部收到了，蓋完成日期郵戳，同樣不能點。
+ * 已完成：全部收到了，蓋完成日期郵戳，同樣不能點。一個都沒有時不顯示這區。
  */
 export async function renderExplore(main, ctx, params = new URLSearchParams()) {
   const plans = await ctx.store.listPublic();
@@ -61,17 +61,7 @@ export async function renderExplore(main, ctx, params = new URLSearchParams()) {
   let play = cat === 'postcard' && PLAN_KINDS.includes(params.get('play')) ? params.get('play') : 'all';
 
   // 公開中：左邊一張款式縮圖（盲片顯示預設圖），右邊是名稱與資訊
-  const card = (p) => h('a', { class: `hp-plan-card hp-plan-card--thumb${p.hostUid === uid ? ' hp-plan-card--host' : ''}`, href: `#/p/${p.id}` },
-    h('div', { class: 'hp-plan-card__thumb' }, coverSlot(p, h('span', { class: 'hp-plan-card__wait' }), () => (covers[p.id]
-      ? h('img', { src: covers[p.id], alt: '', decoding: 'async' })
-      : isBlind(p) ? blindPostcard() : h('span', { class: 'hp-plan-card__noimg' }, CATEGORY_NOUN[planCategory(p)])))),
-    h('div', { class: 'hp-plan-card__body' },
-      h('span', { class: 'hp-plan-card__tags' }, categoryTag(p), kindTag(p), p.hostUid === uid ? h('span', { class: 'hp-tag' }, '你開的') : null),
-      h('strong', {}, p.title),
-      h('span', { class: 'hp-muted' }, `主揪 ${p.hostHandle} · 還剩 ${p.remaining} 張`),
-      h('span', { class: 'hp-muted' },
-        p.signupCloseDate ? `報名到 ${fmtDate(p.signupCloseDate)}` : '額滿為止', ` · ${fmtDate(p.sendBy)} 前寄出`)),
-  );
+  const card = (p) => publicCard(p, coverSlot(p, thumbWait(p), () => thumbPic(p, covers[p.id])), uid);
 
   // 只有預覽圖、名稱、主揪，不能點進去看收寄細節
   const pic = (p) => coverSlot(p, h('div', { class: 'hp-mini__img' }), () => (covers[p.id]
@@ -127,12 +117,11 @@ export async function renderExplore(main, ctx, params = new URLSearchParams()) {
         h('h2', {}, '進行中'),
         h('p', { class: 'hp-muted' }, '報名已滿，大家正在寄片。'),
         ongoingBody(o)),
-      h('section', { class: 'hp-card' },
+      // 還沒有完成的計畫就整區不顯示，免得看起來冷清
+      ...(d.length ? [h('section', { class: 'hp-card' },
         h('h2', {}, '已完成'),
         h('p', { class: 'hp-muted' }, '每張片都收到了。'),
-        d.length
-          ? h('div', { class: 'hp-mini-grid' }, d.map((p) => mini(p, 'done')))
-          : h('p', { class: 'hp-empty' }, `還沒有完成的${catName()}計畫。`)),
+        h('div', { class: 'hp-mini-grid' }, d.map((p) => mini(p, 'done'))))] : []),
     );
     watchCovers();
   };

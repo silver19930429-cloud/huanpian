@@ -193,6 +193,7 @@ legend { font-weight: 700; margin-bottom: var(--space-1); }
 .hp-letter::after { content: ''; position: absolute; right: 0; bottom: 0; width: 36px; height: 36px; background: var(--peach); clip-path: polygon(0 0, 0 100%, 100% 0); }
 .hp-hero > * { position: relative; }
 .hp-hero h1 { max-width: 12em; }
+.hp-hero h1, .hp-hero p { text-wrap: balance; } /* 不要最後一行只剩一兩個字 */
 .hp-steps { list-style: none; padding: 0; margin: var(--space-4) 0 var(--space-5); display: grid; gap: var(--space-3); counter-reset: hp-step; }
 .hp-steps li { display: flex; align-items: center; gap: var(--space-3); counter-increment: hp-step; }
 .hp-steps li::before { content: counter(hp-step); }
@@ -202,6 +203,7 @@ legend { font-weight: 700; margin-bottom: var(--space-1); }
   background: var(--coral); color: #fff; font: 600 1.1rem/1 var(--font-display);
   box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .35);
 }
+.hp-open-now__more { margin: var(--space-3) 0 0; }
 .hp-plan-list { display: grid; gap: var(--space-2); }
 .hp-plan-card {
   display: grid; gap: 2px; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-left: 6px solid var(--sage);
@@ -444,11 +446,12 @@ h1, h2, strong, .hp-id, .hp-logo, .hp-style__code, .hp-steps li::before, .hp-sea
 .hp-kind-filter__btn[aria-pressed="true"] { background: var(--leaf); border-color: var(--leaf); color: var(--paper); font-weight: 700; }
 .hp-kind-filter__n { margin-left: 5px; font-size: .75rem; }
 /* 公開中的計畫卡：左邊款式縮圖 */
-.hp-plan-card--thumb { grid-template-columns: 80px 1fr; gap: var(--space-3); align-items: center; }
+.hp-plan-card--thumb { grid-template-columns: 80px 1fr; gap: var(--space-3); padding: var(--space-3); align-items: center; }
 .hp-plan-card__body { display: grid; gap: 2px; min-width: 0; }
+.hp-plan-card__body .hp-muted { font-size: .9rem; }
 .hp-plan-card__thumb { width: 80px; aspect-ratio: 3 / 2; border-radius: var(--radius-paper); border: 3px solid #fff; box-shadow: var(--shadow-card); background: var(--peach); overflow: hidden; display: grid; place-items: center; }
 .hp-plan-card__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.hp-plan-card__wait { width: 100%; height: 100%; } /* 圖還沒到：要有大小，才偵測得到捲到了沒 */
+.hp-plan-card__wait { width: 100%; height: 100%; display: grid; place-items: center; } /* 圖還沒到：要有大小，才偵測得到捲到了沒 */
 .hp-plan-card__thumb .hp-blind { width: 100%; height: 100%; aspect-ratio: auto; gap: 0; }
 .hp-plan-card__thumb .hp-blind__seal { width: 24px; height: 24px; font-size: .9rem; }
 .hp-plan-card__thumb .hp-blind__label { display: none; }
