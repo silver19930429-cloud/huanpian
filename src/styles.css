@@ -448,6 +448,7 @@ h1, h2, strong, .hp-id, .hp-logo, .hp-style__code, .hp-steps li::before, .hp-sea
 .hp-plan-card__body { display: grid; gap: 2px; min-width: 0; }
 .hp-plan-card__thumb { width: 80px; aspect-ratio: 3 / 2; border-radius: var(--radius-paper); border: 3px solid #fff; box-shadow: var(--shadow-card); background: var(--peach); overflow: hidden; display: grid; place-items: center; }
 .hp-plan-card__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hp-plan-card__wait { width: 100%; height: 100%; } /* 圖還沒到：要有大小，才偵測得到捲到了沒 */
 .hp-plan-card__thumb .hp-blind { width: 100%; height: 100%; aspect-ratio: auto; gap: 0; }
 .hp-plan-card__thumb .hp-blind__seal { width: 24px; height: 24px; font-size: .9rem; }
 .hp-plan-card__thumb .hp-blind__label { display: none; }

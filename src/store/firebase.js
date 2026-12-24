@@ -2,7 +2,8 @@
 // 資料結構與權限說明見 firestore.rules。
 import { initializeApp } from 'firebase/app';
 import {
-  getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect,
+  getAuth, initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence,
+  browserPopupRedirectResolver, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect,
   getRedirectResult, createUserWithEmailAndPassword, signInWithEmailAndPassword,
   sendEmailVerification, signOut as fbSignOut,
 } from 'firebase/auth';
@@ -21,16 +22,33 @@ import { lowestFreeNumber, signupState, parseSlotId, cardId, canCancel, editStyl
 export * from './draft.js'; // 開新計畫的草稿（只存這台裝置）
 
 const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
+const isMobile = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+/** 記住「正要跳去 Google 登入」，跳回來時才知道要處理登入結果 */
+const REDIRECT_KEY = 'hp-google-redirect';
+const markRedirect = () => { try { sessionStorage.setItem(REDIRECT_KEY, '1'); } catch { /* 不能存就算了 */ } };
+const takeRedirect = () => {
+  try {
+    const pending = sessionStorage.getItem(REDIRECT_KEY) === '1';
+    sessionStorage.removeItem(REDIRECT_KEY);
+    return pending;
+  } catch { return true; } // 不確定時照 Firebase 預設的做法
+};
+/**
+ * getAuth() 在手機上每次打開都會先載入 Google 登入用的隱藏頁面，載完才告訴我們有沒有登入，整個網站都在等它。
+ * 只有剛從 Google 登入跳回來時才需要，其他時候跳過。電腦是開小視窗登入，照舊。
+ */
+const auth = isMobile() && !takeRedirect()
+  ? initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence] })
+  : getAuth(app);
 const db = getFirestore(app);
 if (import.meta.env.VITE_USE_EMULATOR === '1') {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
   connectFirestoreEmulator(db, '127.0.0.1', 8080);
 }
-getRedirectResult(auth).catch(() => {}); // 手機 Google 登入跳轉回來
+getRedirectResult(auth, browserPopupRedirectResolver).catch(() => {}); // 手機 Google 登入跳轉回來
 
 export const isDemo = false;
-const isMobile = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 const toMs = (v) => (v?.toMillis ? v.toMillis() : v || 0);
 
 const wrapUser = (u) => u && { uid: u.uid, email: u.email, emailVerified: u.emailVerified };
@@ -63,9 +81,11 @@ const friendly = (e) => new Error(AUTH_MSG[e?.code] || e?.message || '發生錯�
 export async function signInGoogle() {
   const provider = new GoogleAuthProvider();
   try {
-    if (isMobile()) await signInWithRedirect(auth, provider);
-    else await signInWithPopup(auth, provider);
-  } catch (e) { throw friendly(e); }
+    if (isMobile()) {
+      markRedirect();
+      await signInWithRedirect(auth, provider, browserPopupRedirectResolver);
+    } else await signInWithPopup(auth, provider);
+  } catch (e) { takeRedirect(); throw friendly(e); }
 }
 export async function signUpEmail(email, pw) {
   try {
@@ -252,16 +272,43 @@ export async function getPlan(id) {
   const d = s.data();
   return { ...d, id, createdAt: toMs(d.createdAt) };
 }
-export async function getPlanImages(id) {
+/**
+ * 款式圖很大（一張最多 600KB），讀過的先記在記憶體，換頁或按完按鈕重畫時不用再下載。
+ * 只留 5 分鐘、最多 40 張；重新整理就清空。自己改圖或刪計畫時馬上忘掉。
+ */
+const IMG_MS = 5 * 60_000;
+const IMG_MAX = 40;
+const imgCache = new Map(); // '計畫id/款式' → { at, dataUrl }
+const cachedImg = (id, code) => {
+  const hit = imgCache.get(`${id}/${code}`);
+  return hit && Date.now() - hit.at < IMG_MS ? hit.dataUrl : null;
+};
+function keepImg(id, code, dataUrl) {
+  imgCache.delete(`${id}/${code}`);
+  imgCache.set(`${id}/${code}`, { at: Date.now(), dataUrl });
+  if (imgCache.size > IMG_MAX) imgCache.delete(imgCache.keys().next().value);
+}
+function forgetImgs(id) {
+  for (const key of [...imgCache.keys()]) if (key.startsWith(`${id}/`)) imgCache.delete(key);
+}
+
+/** 整個計畫的款式圖；codes 是目前有的款式，全部都記得就不用再讀 */
+export async function getPlanImages(id, codes = []) {
+  const known = codes.map((code) => [code, cachedImg(id, code)]);
+  if (known.length && known.every(([, url]) => url)) return Object.fromEntries(known);
   const s = await getDocs(collection(db, 'plans', id, 'images'));
   const out = {};
-  s.forEach((d) => { out[d.id] = d.data().dataUrl; });
+  s.forEach((d) => { out[d.id] = d.data().dataUrl; keepImg(id, d.id, out[d.id]); });
   return out;
 }
 /** 一張款式圖（公開計畫頁的預覽圖用）；沒有就是 null */
 export async function getPlanCover(id, code) {
+  const known = cachedImg(id, code);
+  if (known) return known;
   const s = await getDoc(doc(db, 'plans', id, 'images', code));
-  return s.exists() ? s.data().dataUrl : null;
+  if (!s.exists()) return null;
+  keepImg(id, code, s.data().dataUrl);
+  return s.data().dataUrl;
 }
 export async function listSlots(id) {
   const s = await getDocs(collection(db, 'plans', id, 'slots'));
@@ -383,6 +430,7 @@ export async function updatePlanInfo(id, { title, category, description, accepts
     for (const code of removed) if (!images[code]) tx.delete(doc(db, 'plans', id, 'images', code));
     for (const [code, dataUrl] of Object.entries(images)) tx.set(doc(db, 'plans', id, 'images', code), { dataUrl });
   });
+  forgetImgs(id);
 }
 
 /** 主揪刪除整個計畫（報名、地址、收寄紀錄、照片一起刪，不能復原） */
@@ -412,6 +460,7 @@ export async function deletePlan(id) {
       await remove((await getDocs(sub(name))).docs.map((d) => d.ref));
     }
     await remove(plan.styles.map((s) => doc(db, 'plans', id, 'images', s.code)));
+    forgetImgs(id);
     await deleteDoc(doc(db, 'plans', id)); // 計畫本身最後刪：中途斷線的話，主揪還能再按一次
   } catch { throw new Error('沒有刪完，請檢查網路後再按一次刪除'); }
 }
@@ -433,9 +482,11 @@ export async function listHosting(uid) {
 }
 export async function listJoined(uid) {
   const s = await getDocs(query(collection(db, 'users', uid, 'joined'), orderBy('joinedAt', 'desc')));
-  const plans = await Promise.all(s.docs.map((d) => getPlan(d.id)));
   // 被主揪移除或已刪除的計畫不顯示
-  const checks = await Promise.all(plans.map((p) => p && getDoc(doc(db, 'plans', p.id, 'entries', uid))));
+  const [plans, checks] = await Promise.all([
+    Promise.all(s.docs.map((d) => getPlan(d.id))),
+    Promise.all(s.docs.map((d) => getDoc(doc(db, 'plans', d.id, 'entries', uid)))),
+  ]);
   return plans.filter((p, i) => p && checks[i]?.exists());
 }
 

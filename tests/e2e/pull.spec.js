@@ -3,6 +3,12 @@ import { test, expect } from '@playwright/test';
 
 const SHOTS = process.env.SHOTS_DIR;
 
+/** 打開網站，等畫面出來（下拉功能這時才掛上去） */
+async function open(page, path = '/') {
+  await page.goto(`/?demo=1#${path}`);
+  await expect(page.locator('.hp-main > *').first()).toBeVisible();
+}
+
 /** 在頁面頂端用手指往下拉 dy px（不放開） */
 async function drag(page, dy) {
   await page.evaluate((dy) => {
@@ -21,7 +27,7 @@ test.describe('從主畫面打開', () => {
   });
 
   test('拉不夠：放開就收回，不會重新整理', async ({ page }) => {
-    await page.goto('/?demo=1#/');
+    await open(page);
     await page.evaluate(() => { window.__notReloaded = true; });
     await drag(page, 80);
     await expect(page.locator('.hp-ptr')).toHaveAttribute('data-state', 'pull');
@@ -33,7 +39,7 @@ test.describe('從主畫面打開', () => {
   });
 
   test('拉夠了放開 → 重新整理', async ({ page }) => {
-    await page.goto('/?demo=1#/explore');
+    await open(page, '/explore');
     await page.evaluate(() => { window.__notReloaded = true; });
     await drag(page, 160);
     await expect(page.locator('.hp-ptr')).toHaveText('放開重新整理');
@@ -46,7 +52,7 @@ test.describe('從主畫面打開', () => {
   });
 
   test('畫面往下捲了就不會觸發', async ({ page }) => {
-    await page.goto('/?demo=1#/');
+    await open(page);
     await page.evaluate(() => window.scrollTo(0, 200));
     await drag(page, 160);
     await expect(page.locator('.hp-ptr')).not.toHaveAttribute('data-state', /pull|ready/);

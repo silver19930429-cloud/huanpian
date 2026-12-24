@@ -29,16 +29,42 @@ export async function renderExplore(main, ctx, params = new URLSearchParams()) {
   const extra = await Promise.all(closed.map((p) => Promise.all([ctx.store.listEntries(p.id), ctx.store.listCards(p.id)])));
   const dataByPlan = Object.fromEntries(closed.map((p, i) => [p.id, { slots: slotsByPlan[p.id], entries: extra[i][0], cards: extra[i][1] }]));
   const { ongoing, done } = closedPublicPlans(plans, dataByPlan);
-  const covers = Object.fromEntries(await Promise.all([...list, ...ongoing, ...done].map(async (p) =>
-    [p.id, isBlind(p) || !p.styles?.[0] ? null : await ctx.store.getPlanCover(p.id, p.styles[0].code).catch(() => null)])));
+  // 預覽圖很大：文字先出來，快捲到的計畫才去拿圖。covers 記住拿過的（null ＝ 沒有圖），篩選重畫時直接用
+  const covers = {};
+  for (const p of [...list, ...ongoing, ...done]) if (isBlind(p) || !p.styles?.[0]) covers[p.id] = null;
+  const loading = {};
+  const loadCover = (p) => (loading[p.id] ||= ctx.store.getPlanCover(p.id, p.styles[0].code).catch(() => null)
+    .then((url) => { covers[p.id] = url; }));
+  let waiting = []; // 這次畫面上還沒有圖的框：{ el, p, fill }
+  let watcher = null;
+  /** make() 依 covers 畫出圖或替代圖；還沒拿到時先放空框 empty，拿到再換掉 */
+  const coverSlot = (p, empty, make) => {
+    if (p.id in covers) return make();
+    waiting.push({ el: empty, p, fill: () => empty.replaceWith(make()) });
+    return empty;
+  };
+  const watchCovers = () => {
+    watcher?.disconnect();
+    const byTarget = new Map();
+    for (const w of waiting) {
+      const target = w.el.closest('.hp-marquee') || w.el; // 跑馬燈會一直動，整排一起拿
+      byTarget.set(target, [...(byTarget.get(target) || []), w]);
+    }
+    waiting = [];
+    watcher = new IntersectionObserver((seen, self) => seen.filter((x) => x.isIntersecting).forEach(({ target }) => {
+      self.unobserve(target);
+      byTarget.get(target).forEach((w) => loadCover(w.p).then(w.fill));
+    }), { rootMargin: '400px' });
+    for (const target of byTarget.keys()) watcher.observe(target);
+  };
   let cat = CATEGORIES.includes(params.get('cat')) ? params.get('cat') : 'all';
   let play = cat === 'postcard' && PLAN_KINDS.includes(params.get('play')) ? params.get('play') : 'all';
 
   // 公開中：左邊一張款式縮圖（盲片顯示預設圖），右邊是名稱與資訊
   const card = (p) => h('a', { class: `hp-plan-card hp-plan-card--thumb${p.hostUid === uid ? ' hp-plan-card--host' : ''}`, href: `#/p/${p.id}` },
-    h('div', { class: 'hp-plan-card__thumb' }, covers[p.id]
-      ? h('img', { src: covers[p.id], alt: '', loading: 'lazy' })
-      : isBlind(p) ? blindPostcard() : h('span', { class: 'hp-plan-card__noimg' }, CATEGORY_NOUN[planCategory(p)])),
+    h('div', { class: 'hp-plan-card__thumb' }, coverSlot(p, h('span', { class: 'hp-plan-card__wait' }), () => (covers[p.id]
+      ? h('img', { src: covers[p.id], alt: '', decoding: 'async' })
+      : isBlind(p) ? blindPostcard() : h('span', { class: 'hp-plan-card__noimg' }, CATEGORY_NOUN[planCategory(p)])))),
     h('div', { class: 'hp-plan-card__body' },
       h('span', { class: 'hp-plan-card__tags' }, categoryTag(p), kindTag(p), p.hostUid === uid ? h('span', { class: 'hp-tag' }, '你開的') : null),
       h('strong', {}, p.title),
@@ -48,9 +74,9 @@ export async function renderExplore(main, ctx, params = new URLSearchParams()) {
   );
 
   // 只有預覽圖、名稱、主揪，不能點進去看收寄細節
-  const pic = (p) => covers[p.id]
-    ? h('img', { class: 'hp-mini__img', src: covers[p.id], alt: '', loading: 'lazy' })
-    : h('div', { class: 'hp-mini__img hp-mini__img--blank' }, isBlind(p) ? '盲片交換' : CATEGORY_NOUN[planCategory(p)]);
+  const pic = (p) => coverSlot(p, h('div', { class: 'hp-mini__img' }), () => (covers[p.id]
+    ? h('img', { class: 'hp-mini__img', src: covers[p.id], alt: '', decoding: 'async' })
+    : h('div', { class: 'hp-mini__img hp-mini__img--blank' }, isBlind(p) ? '盲片交換' : CATEGORY_NOUN[planCategory(p)])));
   const mini = (p, kind, hidden) => h('div', { class: `hp-mini hp-mini--${kind}`, 'aria-hidden': hidden ? 'true' : null },
     h('div', { class: 'hp-mini__pic' }, pic(p),
       kind === 'done'
@@ -108,6 +134,7 @@ export async function renderExplore(main, ctx, params = new URLSearchParams()) {
           ? h('div', { class: 'hp-mini-grid' }, d.map((p) => mini(p, 'done')))
           : h('p', { class: 'hp-empty' }, `還沒有完成的${catName()}計畫。`)),
     );
+    watchCovers();
   };
   draw();
 

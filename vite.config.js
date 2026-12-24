@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import { fileURLToPath } from 'node:url';
 
 /** 測試用：在開發伺服器上也提供 /api/notify、/api/broadcast（正式環境由 Vercel 跑 api/ 資料夾）。PUSH_DRY_RUN 時推播只寫進檔案 */
@@ -32,10 +32,45 @@ const versionFile = {
   },
 };
 
+/** 字體只留 woff2：能跑這個網站的瀏覽器都支援，不用再帶舊格式 woff */
+const woff2Only = {
+  name: 'hp-woff2-only',
+  enforce: 'pre',
+  transform(code, id) {
+    if (/@fontsource\/.*\.css$/.test(id)) return code.replace(/,\s*url\([^)]*\.woff\)\s*format\('woff'\)/g, '');
+  },
+};
+
+/** 正式模式：先跟 Google 的主機連好線，並提早下載 Firebase 程式，不用等主程式跑起來才開始 */
+const earlyFirebase = (on) => ({
+  name: 'hp-early-firebase',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler(html, { bundle }) {
+      if (!on) return html;
+      const chunk = Object.values(bundle).find((c) => c.type === 'chunk' && c.facadeModuleId?.endsWith('/src/store/firebase.js'));
+      if (!chunk) throw new Error('hp-early-firebase：找不到 Firebase 的程式檔');
+      const link = (attrs) => ({ tag: 'link', attrs: { ...attrs, crossorigin: true }, injectTo: 'head' });
+      return [
+        link({ rel: 'preconnect', href: 'https://firestore.googleapis.com' }),
+        link({ rel: 'preconnect', href: 'https://identitytoolkit.googleapis.com' }),
+        link({ rel: 'modulepreload', href: `/${chunk.fileName}` }),
+      ];
+    },
+  },
+});
+
 export default defineConfig(({ mode }) => ({
-  plugins: [devApi, versionFile],
+  plugins: [devApi, versionFile, woff2Only,
+    earlyFirebase(mode !== 'preview' && !!loadEnv(mode, process.cwd(), 'VITE_').VITE_FIREBASE_API_KEY)],
   define: { __HP_BUILD__: JSON.stringify(BUILD_ID) },
-  build: { target: 'es2022', chunkSizeWarningLimit: 700 },
+  build: {
+    target: 'es2022',
+    chunkSizeWarningLimit: 700,
+    // 小字體檔不要塞進 CSS，用到才下載
+    assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),
+  },
   // 預覽版（npm run build:preview）：相對路徑、字體改從 Google Fonts 載入，固定展示模式
   ...(mode === 'preview' && {
     base: './',
