@@ -26,26 +26,48 @@ async function seed(page, open) {
   await page.goto('/?demo=1#/');
 }
 
-test('沒登入的首頁：最多列 3 個能報名的計畫，點進去就是計畫頁', async ({ page }) => {
+test('沒登入的首頁：能報名的計畫橫向輪播，點進去就是計畫頁', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await seed(page, 4);
+  await seed(page, 12);
   const box = page.locator('.hp-open-now');
-  await expect(box.locator('.hp-plan-card')).toHaveCount(3);
-  await expect(box.locator('.hp-plan-card img')).toHaveCount(3);
+  const track = box.locator('.hp-carousel');
+  await expect(box.locator('.hp-product')).toHaveCount(10);
+  await expect(box.locator('.hp-product img')).toHaveCount(10);
   for (const t of ['額滿的團', '截止的團', '私人的團', '載入中']) await expect(box).not.toContainText(t);
-  await expect(box.getByRole('link', { name: '看全部 4 個' })).toBeVisible();
-  await expect(page.getByText('地址只有配對到的雙方看得到。')).toBeVisible();
+  await expect(box.getByRole('link', { name: '看全部 12 個' })).toBeVisible();
+  await expect(page.locator('.hp-hero__note')).toHaveText('※地址只有寄件雙方看得到，若有隱私需求建議改使用郵政信箱');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await box.locator('.hp-plan-card').first().click();
+
+  // 看得到時會自己往前
+  const left = () => track.evaluate((el) => el.scrollLeft);
+  await track.scrollIntoViewIfNeeded();
+  await expect.poll(left, { timeout: 10_000 }).toBeGreaterThan(50);
+  // 按過箭頭後不再自動動；在開頭往回按會到最後面
+  await box.getByRole('button', { name: '下一個' }).click();
+  await page.waitForTimeout(1000);
+  const stopped = await left();
+  await page.waitForTimeout(4500);
+  expect(await left()).toBe(stopped);
+  await track.evaluate((el) => el.scrollTo({ left: 0, behavior: 'instant' }));
+  await box.getByRole('button', { name: '上一個' }).click();
+  await expect(box.locator('.hp-product').last()).toBeInViewport({ ratio: 0.9 });
+
+  await box.locator('.hp-product').last().click();
   await expect(page.locator('.hp-plan-head')).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('沒登入的首頁：計畫放得下時不輪播、沒有箭頭', async ({ page }) => {
+  await seed(page, 2);
+  await expect(page.locator('.hp-product')).toHaveCount(2);
+  await expect(page.locator('.hp-carousel__arrows')).toBeHidden();
 });
 
 test('沒登入的首頁：主按鈕直接看公開計畫，開團才要登入；沒有計畫時有空狀態', async ({ page }) => {
   await seed(page, 0);
   await expect(page.locator('.hp-open-now')).toContainText('現在沒有能報名的計畫');
-  await page.getByRole('link', { name: '看看現在能換什麼' }).click();
+  await page.getByRole('link', { name: '看進行中的公開計畫' }).click();
   await expect(page.getByRole('heading', { name: '公開計畫', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: '已完成' })).toHaveCount(0); // 沒有完成的就不顯示這區
   await page.goto('/?demo=1#/');

@@ -193,6 +193,7 @@ legend { font-weight: 700; margin-bottom: var(--space-1); }
 .hp-letter::after { content: ''; position: absolute; right: 0; bottom: 0; width: 36px; height: 36px; background: var(--peach); clip-path: polygon(0 0, 0 100%, 100% 0); }
 .hp-hero > * { position: relative; }
 .hp-hero h1 { max-width: 12.5em; }
+.hp-hero__note { font-size: .85rem; }
 .hp-phrase { white-space: nowrap; } /* 標題只在詞組之間換行 */
 .hp-hero h1, .hp-hero p { text-wrap: balance; } /* 不要最後一行只剩一兩個字 */
 .hp-steps { list-style: none; padding: 0; margin: var(--space-4) 0 var(--space-5); display: grid; gap: var(--space-3); counter-reset: hp-step; }
@@ -204,6 +205,22 @@ legend { font-weight: 700; margin-bottom: var(--space-1); }
   background: var(--coral); color: #fff; font: 600 1.1rem/1 var(--font-display);
   box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .35);
 }
+/* 首頁「現在能換的」：橫向輪播的商品卡，手機一次 2 張、電腦 4 張 */
+.hp-open-now__head { display: flex; align-items: center; justify-content: space-between; min-height: 40px; margin-bottom: var(--space-3); }
+.hp-open-now__head h2 { margin: 0; }
+.hp-carousel { --hp-per: 2; position: relative; display: flex; gap: var(--space-3); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: var(--space-2); }
+.hp-carousel::-webkit-scrollbar { display: none; }
+.hp-carousel > * { flex: 0 0 calc((100% - (var(--hp-per) - 1) * var(--space-3)) / var(--hp-per)); min-width: 0; scroll-snap-align: start; }
+@media (min-width: 768px) { .hp-carousel { --hp-per: 4; } }
+.hp-carousel__arrows { display: flex; gap: var(--space-2); }
+.hp-carousel__arrows[hidden] { display: none; }
+.hp-carousel__arrow { width: 40px; height: 40px; padding: 0 0 4px; border: 1px solid var(--line); border-radius: 50%; background: #fff; color: var(--leaf); font-size: 1.5rem; line-height: 1; cursor: pointer; }
+.hp-product { display: flex; flex-direction: column; gap: 4px; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-paper); background: #fff; color: var(--ink); text-decoration: none; }
+.hp-product strong { font: 600 1.05rem/1.3 var(--font-display); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.hp-product .hp-product__pic { width: 100%; border: 0; box-shadow: none; margin-bottom: var(--space-1); }
+.hp-product .hp-blind__seal { width: 36px; height: 36px; font-size: 1.2rem; }
+.hp-product__left { margin-top: auto; color: var(--leaf); font-weight: 700; font-size: .9rem; }
+.hp-product .hp-muted { font-size: .85rem; }
 .hp-open-now__more { margin: var(--space-3) 0 0; }
 .hp-plan-list { display: grid; gap: var(--space-2); }
 .hp-plan-card {
@@ -374,7 +391,6 @@ a.hp-social:hover { text-decoration: underline; }
 .hp-notice__go { position: absolute; right: var(--space-3); top: 50%; transform: translateY(-50%); font-size: 1.5rem; line-height: 1; color: var(--ink-muted); }
 .hp-legend { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0 0 var(--space-3); }
 .hp-legend .hp-status { font-size: .75rem; }
-.hp-a2h-quiet { border: 0; background: none; color: var(--leaf); text-decoration: underline; padding: 0; }
 .hp-notice--new a { border-left: 4px solid var(--leaf); }
 .hp-notice__title { font-weight: 700; }
 .hp-notice__body { white-space: pre-line; line-height: 1.7; overflow-wrap: anywhere; }

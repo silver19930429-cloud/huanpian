@@ -19,14 +19,14 @@ export function renderLogin(main, ctx, params) {
   const email = h('input', { type: 'email', autocomplete: 'email', required: true, placeholder: 'you@example.com' });
   const pw = h('input', { type: 'password', autocomplete: 'current-password', required: true, minLength: 6 });
   const submit = h('button', { type: 'submit', class: `hp-btn${isWebview ? ' hp-btn--primary' : ''} hp-btn--block` }, '登入');
-  const switcher = h('button', { type: 'button', class: 'hp-linkbtn' }, '還沒有帳號？註冊');
+  const switcher = h('button', { type: 'button', class: 'hp-linkbtn' }, '註冊');
   const title = h('h2', {}, '用 Email 登入');
 
   switcher.onclick = () => {
     mode = mode === 'login' ? 'signup' : 'login';
     title.textContent = mode === 'login' ? '用 Email 登入' : '用 Email 註冊';
     submit.textContent = mode === 'login' ? '登入' : '註冊';
-    switcher.textContent = mode === 'login' ? '還沒有帳號？註冊' : '已經有帳號？登入';
+    switcher.textContent = mode === 'login' ? '註冊' : '登入';
     pw.autocomplete = mode === 'login' ? 'current-password' : 'new-password';
   };
 
@@ -57,7 +57,7 @@ export function renderLogin(main, ctx, params) {
   main.append(
     h('section', { class: 'hp-card hp-auth' },
       h('h1', {}, '登入幻片'),
-      h('p', { class: 'hp-muted' }, '登入後就能開團、報名。地址只有配對到的雙方看得到。'),
+      h('p', { class: 'hp-muted' }, '登入後就能開團、報名。地址只有寄件雙方看得到。'),
       isWebview
         ? h('p', { class: 'hp-note' }, '你正在 App 內建的瀏覽器裡，Google 登入可能無法使用。請按右上角「⋯」選「用瀏覽器開啟」，或改用下面的 Email 登入。')
         : google,

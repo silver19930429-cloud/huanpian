@@ -4,7 +4,8 @@ import { dueDate } from '../logic/deadlines.js';
 import { a2hButton, a2hInstalled } from '../a2h.js';
 import { categoryTag } from './category.js';
 import { kindTag } from './kind.js';
-import { publicCard, thumbPic, thumbWait } from './publicCard.js';
+import { productCard, thumbPic, thumbWait } from './publicCard.js';
+import { carousel } from './carousel.js';
 
 export async function renderHome(main, ctx) {
   if (!ctx.user) {
@@ -16,9 +17,9 @@ export async function renderHome(main, ctx) {
         h('p', { class: 'hp-script' }, 'Hello from Huanpian'),
         h('h1', {}, ['寫信、卡片、', '明信片交換，', '不用再翻留言'].map((t) => h('span', { class: 'hp-phrase' }, t))),
         h('div', { class: 'hp-row' },
-          h('a', { class: 'hp-btn hp-btn--primary', href: '#/explore' }, '看看現在能換什麼'),
+          h('a', { class: 'hp-btn hp-btn--primary', href: '#/explore' }, '看進行中的公開計畫'),
           h('a', { class: 'hp-btn', href: '#/login?next=%2Fnew' }, '我要開團')),
-        h('p', {}, '地址只有配對到的雙方看得到。'),
+        h('p', { class: 'hp-muted hp-hero__note' }, ['※地址只有寄件雙方看得到，', '若有隱私需求建議改使用郵政信箱'].map((t) => h('span', { class: 'hp-phrase' }, t))),
       ),
       plans,
       h('section', { class: 'hp-card' },
@@ -29,7 +30,7 @@ export async function renderHome(main, ctx) {
           h('li', {}, '配對到的雙方互看地址，寄出'),
           h('li', {}, '寄出、收到都勾一下，拍照回報'),
         ),
-        a2hButton('hp-a2h-quiet')),
+        a2hButton('hp-btn--small')),
     );
     fillOpenNow(plans, ctx); // 文字先出現，計畫讀到再補上
     return;
@@ -92,8 +93,8 @@ function todoLine(t) {
   return h('span', { class: 'hp-plan-card__status' }, ...parts);
 }
 
-/** 沒登入的首頁最多先給看幾個計畫 */
-const OPEN_NOW_MAX = 3;
+/** 沒登入的首頁最多輪播幾個計畫，其他的到公開計畫頁看 */
+const OPEN_NOW_MAX = 10;
 
 /** 首頁「現在能換的」：最新幾個還能報名的公開計畫。讀不到就整區拿掉，不擋首頁 */
 async function fillOpenNow(box, ctx) {
@@ -107,15 +108,24 @@ async function fillOpenNow(box, ctx) {
       box.append(h('p', { class: 'hp-empty' }, '現在沒有能報名的計畫，你可以開第一個。'));
       return;
     }
-    box.append(h('div', { class: 'hp-plan-list' }, open.slice(0, OPEN_NOW_MAX).map((p) => {
-      if (isBlind(p) || !p.styles?.[0]) return publicCard(p, thumbPic(p, null));
-      const wait = thumbWait(p);
-      ctx.store.getPlanCover(p.id, p.styles[0].code).catch(() => null).then((url) => wait.replaceWith(thumbPic(p, url)));
-      return publicCard(p, wait);
-    })));
+    const shown = open.slice(0, OPEN_NOW_MAX);
+    const waits = shown.map((p) => (isBlind(p) || !p.styles?.[0] ? thumbPic(p, null) : thumbWait(p)));
+    const { track, arrows } = carousel(shown.map((p, i) => productCard(p, waits[i])), '現在能換的計畫');
+    box.firstChild.replaceWith(h('div', { class: 'hp-open-now__head' }, box.firstChild.cloneNode(true), arrows));
+    box.append(track);
+    loadCovers(shown, waits, ctx);
     if (open.length > OPEN_NOW_MAX) box.append(h('p', { class: 'hp-open-now__more' }, h('a', { href: '#/explore' }, `看全部 ${open.length} 個`)));
   } catch (e) {
     console.warn('open plans', e?.message);
     box.remove();
+  }
+}
+
+/** 圖一張一張拿，前面看得到的先出現 */
+async function loadCovers(plans, waits, ctx) {
+  for (const [i, p] of plans.entries()) {
+    if (!waits[i].classList.contains('hp-plan-card__wait')) continue;
+    if (!waits[i].isConnected) return; // 已經離開首頁
+    waits[i].replaceWith(thumbPic(p, await ctx.store.getPlanCover(p.id, p.styles[0].code).catch(() => null)));
   }
 }

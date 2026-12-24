@@ -14,7 +14,7 @@ export const thumbPic = (p, url) => (url
   ? h('img', { src: url, alt: '', decoding: 'async' })
   : isBlind(p) ? blindPostcard() : noun(p));
 
-/** 還能報名的公開計畫卡（公開計畫頁和沒登入的首頁共用）：左邊縮圖，右邊名稱與資訊 */
+/** 還能報名的公開計畫卡（公開計畫頁用）：左邊縮圖，右邊名稱與資訊 */
 export const publicCard = (p, thumb, uid) => h('a', { class: `hp-plan-card hp-plan-card--thumb${uid && p.hostUid === uid ? ' hp-plan-card--host' : ''}`, href: `#/p/${p.id}` },
   h('div', { class: 'hp-plan-card__thumb' }, thumb),
   h('div', { class: 'hp-plan-card__body' },
@@ -23,4 +23,13 @@ export const publicCard = (p, thumb, uid) => h('a', { class: `hp-plan-card hp-pl
     h('span', { class: 'hp-muted' }, `主揪 ${p.hostHandle} · 還剩 ${p.remaining} 張`),
     h('span', { class: 'hp-muted' },
       p.signupCloseDate ? `報名到 ${fmtDate(p.signupCloseDate)}` : '額滿為止', ` · ${fmtDate(p.sendBy)} 前寄出`)),
+);
+
+/** 首頁輪播用的直式卡（像購物網站的商品卡）：上面大圖，下面名稱、剩餘張數 */
+export const productCard = (p, thumb) => h('a', { class: 'hp-product', href: `#/p/${p.id}` },
+  h('div', { class: 'hp-plan-card__thumb hp-product__pic' }, thumb),
+  h('span', { class: 'hp-plan-card__tags' }, categoryTag(p), kindTag(p)),
+  h('strong', {}, p.title),
+  h('span', { class: 'hp-product__left' }, `還剩 ${p.remaining} 張`),
+  h('span', { class: 'hp-muted' }, `${fmtDate(p.sendBy)} 前寄出`),
 );

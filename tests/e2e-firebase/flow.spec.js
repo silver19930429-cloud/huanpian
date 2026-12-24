@@ -39,7 +39,7 @@ async function expectNotice(match) {
 }
 
 async function register(page, email, handle, addressLine) {
-  await page.getByRole('button', { name: '還沒有帳號？註冊' }).click();
+  await page.getByRole('button', { name: '註冊' }).click();
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('密碼').fill('secret123');
   await page.locator('form').getByRole('button', { name: '註冊' }).click();
@@ -121,7 +121,7 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   await page.getByRole('button', { name: '登出' }).click();
   await expect(page.getByRole('heading', { name: '寫信、卡片、明信片交換，不用再翻留言' })).toBeVisible();
   // 沒登入也能在公開計畫頁看到（新計畫預設公開）
-  await page.locator('.hp-hero').getByRole('link', { name: '看看現在能換什麼' }).click();
+  await page.locator('.hp-hero').getByRole('link', { name: '看進行中的公開計畫' }).click();
   await expect(page.locator('.hp-plan-card', { hasText: '模擬器換片' })).toBeVisible();
   await page.goto(`/#/login?next=${encodeURIComponent('/p/' + planUrl.split('/p/')[1])}`);
   await register(page, `amy-${run}@example.com`, `amy_${run}`, '新北市片友街 2 號');
@@ -245,7 +245,7 @@ test('Firebase：在別的分頁點驗證連結後，重新整理就能用（不
   page.on('pageerror', (e) => errors.push(e.message));
   const run = Date.now().toString(36);
   await page.goto('/#/login?next=%2Fme');
-  await page.getByRole('button', { name: '還沒有帳號？註冊' }).click();
+  await page.getByRole('button', { name: '註冊' }).click();
   await page.getByLabel('Email').fill(`late-${run}@example.com`);
   await page.getByLabel('密碼').fill('secret123');
   await page.locator('form').getByRole('button', { name: '註冊' }).click();
