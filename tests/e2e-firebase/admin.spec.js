@@ -58,6 +58,23 @@ test('Firebase：意見回饋、站長頁、全站公告', async ({ browser }) =
   await amy.getByLabel('你的意見').fill(`模擬器測試回饋 ${run}`);
   await amy.getByRole('button', { name: '送出' }).click();
   await expect(amy.getByRole('heading', { name: '謝謝你！' })).toBeVisible();
+  // 沒登入的訪客也能送（由伺服器代寫）
+  const visitor = await open();
+  await visitor.goto('/#/feedback');
+  await visitor.getByLabel('你的意見').fill(`訪客回饋 ${run}`);
+  await visitor.getByRole('button', { name: '送出' }).click();
+  await expect(visitor.getByRole('heading', { name: '謝謝你！' })).toBeVisible();
+  // 註冊了但還沒驗證 email 的人也能送
+  await visitor.goto('/#/login');
+  await visitor.getByRole('button', { name: '註冊' }).click();
+  await visitor.getByLabel('Email').fill(`new-${run}@example.com`);
+  await visitor.getByLabel('密碼').fill('secret123');
+  await visitor.locator('form').getByRole('button', { name: '註冊' }).click();
+  await expect(visitor.getByRole('heading', { name: '請驗證你的 Email' })).toBeVisible();
+  await visitor.locator('.hp-footer').getByRole('link', { name: '意見回饋' }).click();
+  await visitor.getByLabel('你的意見').fill(`沒收到驗證信 ${run}`);
+  await visitor.getByRole('button', { name: '送出' }).click();
+  await expect(visitor.getByRole('heading', { name: '謝謝你！' })).toBeVisible();
   // 一般人進站長頁看不到東西
   await amy.goto('/#/admin');
   await expect(amy.getByText('這一頁只有站長能看。')).toBeVisible();
@@ -67,10 +84,14 @@ test('Firebase：意見回饋、站長頁、全站公告', async ({ browser }) =
   await boss.locator('.hp-footer').getByRole('link', { name: '站長頁' }).click();
   const item = boss.locator('.hp-feedback').filter({ hasText: `模擬器測試回饋 ${run}` });
   await expect(item.getByText(`amy_${run}`)).toBeVisible();
+  for (const t of [`訪客回饋 ${run}`, `沒收到驗證信 ${run}`]) {
+    await expect(boss.locator('.hp-feedback').filter({ hasText: t }).getByText('沒登入的訪客')).toBeVisible();
+  }
   await item.getByRole('button', { name: '標記處理好' }).click();
   await expect(boss.locator('.hp-feedback').filter({ hasText: `模擬器測試回饋 ${run}` }).getByText('處理好了')).toBeVisible();
   await boss.goto('/#/notices');
   await expect(boss.getByText(`amy_${run} 送來一則意見回饋`)).toBeVisible();
+  await expect(boss.getByText('沒登入的訪客 送來一則意見回饋').first()).toBeVisible();
 
   // 發公告
   await boss.goto('/#/admin');

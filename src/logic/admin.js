@@ -1,6 +1,10 @@
 // 意見回饋與站長公告：檢查內容、組通知文字（前端、伺服器、展示模式共用）
 
 export const FEEDBACK_MAX = 1000;
+/** 沒登入的人送的意見回饋，全站一天最多幾則（擋洗版） */
+export const GUEST_FEEDBACK_DAILY = 50;
+/** 沒登入的人送的回饋，站長看到的名字 */
+export const GUEST_NAME = '沒登入的訪客';
 export const NEWS_TITLE_MAX = 40;
 export const NEWS_BODY_MAX = 500;
 

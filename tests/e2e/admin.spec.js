@@ -34,6 +34,17 @@ test('意見回饋、站長頁、全站公告', async ({ page }) => {
   await expect(sponsor).toHaveAttribute('target', '_blank');
   await shot(page, '23-home-footer');
 
+  // 沒登入也能送意見回饋，不會被帶去登入頁
+  await page.locator('.hp-footer').getByRole('link', { name: '意見回饋' }).click();
+  await page.getByLabel('你的意見').fill('找不到報名按鈕');
+  await expect(page.getByText('不用登入')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await shot(page, '20b-feedback-guest');
+  await page.getByRole('button', { name: '送出' }).click();
+  await expect(page.getByRole('heading', { name: '謝謝你！' })).toBeVisible();
+  await expect(page).toHaveURL(/#\/feedback/);
+  await shot(page, '20c-feedback-guest-done');
+
   // 站長先設定 ID
   await page.goto('/?demo=1#/login');
   await loginAs(page, 'admin@example.com');
@@ -69,13 +80,14 @@ test('意見回饋、站長頁、全站公告', async ({ page }) => {
   const item = page.locator('.hp-feedback').filter({ hasText: '希望 A 款' });
   await expect(item.getByText('amy', { exact: true })).toBeVisible();
   await expect(item.getByRole('link', { name: '個人資料' })).toBeVisible(); // 從哪一頁送的
-  await expect(page.getByText('共 1 則，1 則還沒處理。')).toBeVisible();
+  await expect(page.locator('.hp-feedback').filter({ hasText: '找不到報名按鈕' }).getByText('沒登入的訪客')).toBeVisible();
+  await expect(page.getByText('共 2 則，2 則還沒處理。')).toBeVisible();
   const newsForm = page.locator('form').filter({ has: page.getByRole('heading', { name: '發通知給所有人', exact: true }) });
   await newsForm.getByLabel('標題').fill('新功能：意見回饋');
   await newsForm.getByLabel('內容').fill('每頁最下面多了「意見回饋」，想到什麼都可以告訴我！');
   await shot(page, '21-admin');
   await item.getByRole('button', { name: '標記處理好' }).click();
-  await expect(page.getByText('共 1 則，0 則還沒處理。')).toBeVisible();
+  await expect(page.getByText('共 2 則，1 則還沒處理。')).toBeVisible();
 
   // 發公告（要先確認）
   await newsForm.getByLabel('標題').fill('新功能：意見回饋');

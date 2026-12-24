@@ -4,7 +4,7 @@ import { lowestFreeNumber, signupState, cardId, canCancel, editStyles, planCateg
 import { checkSendBy, checkBackDays, stillSending } from '../logic/deadlines.js';
 import { todayTaipei } from '../logic/date.js';
 import { buildNotice } from '../logic/notice.js';
-import { checkFeedback, checkNews, feedbackNotice, newsNotice } from '../logic/admin.js';
+import { checkFeedback, checkNews, feedbackNotice, newsNotice, GUEST_NAME, GUEST_FEEDBACK_DAILY } from '../logic/admin.js';
 import { checkChangelog } from '../logic/changelog.js';
 
 export * from './draft.js'; // 開新計畫的草稿
@@ -135,13 +135,18 @@ const DEMO_ADMIN = uidOf('admin@example.com');
 export async function isAdmin() { return currentUser()?.uid === DEMO_ADMIN; }
 function requireAdmin() { if (me().uid !== DEMO_ADMIN) throw new Error('只有站長可以用'); }
 
+/** 送意見回饋給站長，沒登入也可以（uid 是 null，全站一天有上限） */
 export async function sendFeedback(text, page = '') {
-  const u = me();
+  const u = currentUser();
   const db = load();
   const id = newId();
   const t = checkFeedback(text);
-  (db.feedback ||= []).unshift({ id, uid: u.uid, text: t, page: String(page).slice(0, 200), at: Date.now() });
-  addNotice(db, DEMO_ADMIN, 'feedback', feedbackNotice({ who: db.profiles[u.uid]?.handle || '片友', text: t }));
+  const today = todayTaipei();
+  if (!u && (db.feedback || []).filter((f) => !f.uid && todayTaipei(new Date(f.at)) === today).length >= GUEST_FEEDBACK_DAILY) {
+    throw new Error('今天的回饋已經滿了，請登入後再送');
+  }
+  (db.feedback ||= []).unshift({ id, uid: u?.uid || null, text: t, page: String(page).slice(0, 200), at: Date.now() });
+  addNotice(db, DEMO_ADMIN, 'feedback', feedbackNotice({ who: u ? db.profiles[u.uid]?.handle || '片友' : GUEST_NAME, text: t }));
   save(db);
   return id;
 }
