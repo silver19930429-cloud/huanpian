@@ -25,15 +25,19 @@ export function fakeDb(data) {
     set: async (v) => { store.set(p, v); },
     update: async (v) => { if (!store.has(p)) throw new Error('missing'); store.set(p, { ...store.get(p), ...v }); },
     id: p.split('/').pop(),
+    path: p,
   });
+  const snapOf = ([k, v]) => ({ id: k.split('/').pop(), data: () => v, ref: docRef(k) });
   const children = (prefix) => [...store].filter(([k]) => k.startsWith(prefix + '/') && !k.slice(prefix.length + 1).includes('/'));
   return {
     store,
     doc: docRef,
     collection: (p) => ({
-      get: async () => ({ docs: children(p).map(([k, v]) => ({ id: k.split('/').pop(), data: () => v, ref: docRef(k) })) }),
+      get: async () => ({ docs: children(p).map(snapOf) }),
+      where: (field, op, value) => ({ get: async () => ({ docs: children(p).filter(([, v]) => v[field] === value).map(snapOf) }) }),
       add: async (v) => { n += 1; store.set(`${p}/n${n}`, v); return docRef(`${p}/n${n}`); },
     }),
+    recursiveDelete: async (ref) => { for (const k of [...store.keys()]) if (k === ref.path || k.startsWith(`${ref.path}/`)) store.delete(k); },
     runTransaction: async (fn) => {
       const writes = [];
       const out = await fn({ get: (ref) => ref.get(), set: (ref, v) => { writes.push(() => ref.set(v)); } });

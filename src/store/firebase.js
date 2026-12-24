@@ -9,7 +9,7 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, setDoc, collection, query, where,
-  writeBatch, runTransaction, updateDoc, serverTimestamp, orderBy, deleteDoc, limit, addDoc,
+  writeBatch, runTransaction, updateDoc, serverTimestamp, orderBy, deleteDoc, limit, addDoc, deleteField,
 } from 'firebase/firestore';
 import { connectAuthEmulator } from 'firebase/auth';
 import { firebaseConfig } from '../config.js';
@@ -18,8 +18,9 @@ import { checkFeedback, checkNews } from '../logic/admin.js';
 import { checkSendBy, checkBackDays } from '../logic/deadlines.js';
 import { todayTaipei } from '../logic/date.js';
 import { checkChangelog } from '../logic/changelog.js';
-import { lowestFreeNumber, signupState, parseSlotId, cardId, canCancel, editStyles, planCategory, isWrite, isGift, cardDirs, waitsForBlank } from '../logic/slots.js';
+import { lowestFreeNumber, signupState, parseSlotId, cardId, canCancel, editStyles, planCategory, isWrite, isGift, cardDirs, waitsForBlank, addressNeeded } from '../logic/slots.js';
 
+import { clearDraft } from './draft.js';
 export * from './draft.js'; // 開新計畫的草稿（只存這台裝置）
 
 const app = initializeApp(firebaseConfig);
@@ -156,6 +157,46 @@ export async function getPrivate() {
 /** 只更新傳進來的欄位（例如存地址不會把通知設定洗掉） */
 export async function savePrivate(data) {
   await setDoc(doc(db, 'privates', me().uid), data, { merge: true });
+}
+/** 我的地址還留在哪些計畫裡：[{ id, title, needed }]，needed＝還有片要寄給我，先不能刪 */
+export async function listAddressCopies() {
+  const { uid } = me();
+  const plans = (await Promise.all([listHosting(uid), listJoined(uid)])).flat();
+  const rows = await Promise.all(plans.map(async (plan) => {
+    if (!(await getAddress(plan.id, uid))) return null;
+    const [entries, cards] = await Promise.all([listEntries(plan.id), listCards(plan.id)]);
+    return { id: plan.id, title: plan.title, needed: addressNeeded(plan, entries, cards, uid) };
+  }));
+  return rows.filter(Boolean);
+}
+/** 刪除預設收件資料，和已經用不到的計畫裡的那一份（一起成功或一起失敗）。回傳還留著的計畫 */
+export async function deleteAddress() {
+  const { uid } = me();
+  const copies = await listAddressCopies(); // 重新算一次，確認視窗開著的時候可能有變
+  const b = writeBatch(db);
+  b.set(doc(db, 'privates', uid), { address: deleteField() }, { merge: true });
+  copies.filter((c) => !c.needed).forEach((c) => b.delete(doc(db, 'plans', c.id, 'addresses', uid)));
+  await b.commit();
+  return copies.filter((c) => c.needed);
+}
+
+/**
+ * 刪除自己的帳號（由伺服器做，見 api/_lib/deleteAccount.js）。
+ * 還有交換沒完成就什麼都不刪，回傳那些計畫 [{ id, title }]；刪好了回傳空陣列，並且登出。
+ */
+export async function deleteAccount() {
+  const { uid } = me();
+  let res;
+  try {
+    res = await fetch('/api/delete-account', { method: 'POST', headers: { Authorization: `Bearer ${await idToken()}` } });
+  } catch { throw new Error('網路不穩，請稍後'); }
+  const out = await res.json().catch(() => ({}));
+  if (out.error === 'is-admin') throw new Error('站長的帳號不能在這裡刪除');
+  if (!res.ok) throw new Error('沒有刪完，請稍後再按一次');
+  if (!out.ok) return out.plans;
+  await clearDraft(uid);
+  await fbSignOut(auth);
+  return [];
 }
 
 /** 呼叫通知 API 用的登入證明 */
@@ -450,7 +491,16 @@ export async function getAddress(id, uid) {
 }
 
 export async function setClosed(id, closed) {
+  if (!closed) await restoreHostAddress(id);
   await updateDoc(doc(db, 'plans', id), { closed });
+}
+/** 重新開放報名前，主揪的地址要在（可能刪除過收件資料），不然片友不知道寄去哪 */
+async function restoreHostAddress(id) {
+  const { uid } = me();
+  if (isGift(await getPlan(id)) || await getAddress(id, uid)) return;
+  const priv = await getPrivate();
+  if (!priv?.address?.line) throw new Error('收件資料已經刪除，請先到「個人資料」填寫，再開放報名');
+  await setDoc(doc(db, 'plans', id, 'addresses', uid), { ...priv.address, note: '' });
 }
 /** 代寫片改寄回天數。自己一次寫入：和 10 款的款式一起改，會超過權限規則一次能算的量 */
 async function updateBackDays(id, backDays) {

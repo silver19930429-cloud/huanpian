@@ -1,13 +1,13 @@
 import { defineConfig, loadEnv } from 'vite';
 import { fileURLToPath } from 'node:url';
 
-/** 測試用：在開發伺服器上也提供 /api/notify、/api/broadcast、/api/feedback 和分享連結 /p/（正式環境由 Vercel 跑 api/ 資料夾）。PUSH_DRY_RUN 時推播只寫進檔案 */
+/** 測試用：在開發伺服器上也提供 /api/notify、/api/broadcast、/api/feedback、/api/delete-account 和分享連結 /p/（正式環境由 Vercel 跑 api/ 資料夾）。PUSH_DRY_RUN 時推播只寫進檔案 */
 const devApi = {
   name: 'hp-dev-api',
   configureServer(server) {
     if (process.env.HP_DEV_API !== '1') return;
     // 路徑要寫死，設定檔被打包後才找得到
-    const apis = { notify: () => import('./api/notify.js'), broadcast: () => import('./api/broadcast.js'), feedback: () => import('./api/feedback.js') };
+    const apis = { notify: () => import('./api/notify.js'), broadcast: () => import('./api/broadcast.js'), feedback: () => import('./api/feedback.js'), 'delete-account': () => import('./api/delete-account.js') };
     for (const name of Object.keys(apis)) {
       server.middlewares.use(`/api/${name}`, async (req, res) => {
         let raw = '';

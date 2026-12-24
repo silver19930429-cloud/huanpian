@@ -156,6 +156,34 @@ export function planDone(entries, cards, plan) {
   return p.total > 0 && p.received === p.total;
 }
 
+/**
+ * 某人的地址在這個計畫裡還用不用得到（刪除收件資料時，用得到的要先留著，不然對方寄不出來）。
+ * 還有片要寄給我、而且還沒收到（也沒標記可能遺失）就用得到；主揪在開放報名時也用得到。
+ */
+export function addressNeeded(plan, entries, cards, uid, now = new Date()) {
+  const isHost = uid === plan.hostUid;
+  const dir = isHost ? 'm2h' : 'h2m';
+  if (!cardDirs(plan).includes(dir)) return false; // 贈片的主揪不用收片
+  if (isHost && signupState(plan, entries.flatMap((e) => e.picks), now) === 'open') return true;
+  return entries.filter((e) => isHost || e.uid === uid)
+    .some((e) => e.picks.some((slot) => {
+      const c = cards[cardId(slot, dir)];
+      return c?.status !== 'received' && !c?.lost;
+    }));
+}
+
+/** 刪除帳號的人，在已完成的計畫裡顯示的名字 */
+export const ANON_HANDLE = '已離開的片友';
+
+/** 某人在這個計畫裡還有片沒寄或沒收到（標記可能遺失的不算）：這時候不能刪除帳號 */
+export function exchangeOpen(plan, entries, cards, uid) {
+  return entries.filter((e) => uid === plan.hostUid || e.uid === uid)
+    .some((e) => e.picks.some((slot) => cardDirs(plan).some((dir) => {
+      const c = cards[cardId(slot, dir)];
+      return c?.status !== 'received' && !c?.lost;
+    })));
+}
+
 /** 收片相簿：所有已收到的片（有照片或留言的），新的在前 */
 export function albumItems(entries, cards, plan) {
   const handle = Object.fromEntries(entries.map((e) => [e.uid, e.handle]));
