@@ -5,7 +5,7 @@ import {
   getAuth, initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence,
   browserPopupRedirectResolver, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect,
   getRedirectResult, createUserWithEmailAndPassword, signInWithEmailAndPassword,
-  sendEmailVerification, signOut as fbSignOut,
+  sendEmailVerification, sendPasswordResetEmail, signOut as fbSignOut,
 } from 'firebase/auth';
 import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, setDoc, collection, query, where,
@@ -42,6 +42,7 @@ const takeRedirect = () => {
 const auth = isMobile() && !takeRedirect()
   ? initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence] })
   : getAuth(app);
+auth.languageCode = 'zh-TW'; // 驗證信、重設密碼信和重設頁面用中文
 const db = getFirestore(app);
 if (import.meta.env.VITE_USE_EMULATOR === '1') {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
@@ -96,6 +97,20 @@ export async function signUpEmail(email, pw) {
 }
 export async function signInEmail(email, pw) {
   try { await signInWithEmailAndPassword(auth, email, pw); } catch (e) { throw friendly(e); }
+}
+/** 寄重設密碼信。沒註冊過的 email 也當作成功，不透露誰有帳號 */
+export async function sendPasswordReset(email) {
+  const send = (settings) => sendPasswordResetEmail(auth, email, settings);
+  try {
+    try {
+      await send({ url: `${location.origin}/#/login` }); // 改完密碼後可以按「繼續」回到登入頁
+    } catch (e) {
+      if (e?.code !== 'auth/unauthorized-continue-uri') throw e;
+      await send(); // 網址不在 Firebase 授權網域（例如預覽版）：信照寄，只是沒有「繼續」按鈕
+    }
+  } catch (e) {
+    if (e?.code !== 'auth/user-not-found') throw friendly(e);
+  }
 }
 export async function resendVerification() {
   if (auth.currentUser) await sendEmailVerification(auth.currentUser);
