@@ -1,7 +1,7 @@
 import { defineConfig, loadEnv } from 'vite';
 import { fileURLToPath } from 'node:url';
 
-/** 測試用：在開發伺服器上也提供 /api/notify、/api/broadcast（正式環境由 Vercel 跑 api/ 資料夾）。PUSH_DRY_RUN 時推播只寫進檔案 */
+/** 測試用：在開發伺服器上也提供 /api/notify、/api/broadcast 和分享連結 /p/（正式環境由 Vercel 跑 api/ 資料夾）。PUSH_DRY_RUN 時推播只寫進檔案 */
 const devApi = {
   name: 'hp-dev-api',
   configureServer(server) {
@@ -19,6 +19,15 @@ const devApi = {
         await handler(req, res);
       });
     }
+    // 分享連結：/p/代號 和預覽圖
+    const share = (load) => async (req, res) => {
+      const u = new URL(req.originalUrl, 'http://x');
+      req.query = { id: u.searchParams.get('id') || u.pathname.replace(/^\/p\//, '') };
+      const { default: handler } = await load();
+      await handler(req, res);
+    };
+    server.middlewares.use('/api/share-image', share(() => import('./api/share-image.js')));
+    server.middlewares.use('/p/', share(() => import('./api/share.js')));
   },
 };
 

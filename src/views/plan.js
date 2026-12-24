@@ -33,7 +33,8 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
   const myEntry = entries.find((e) => e.uid === uid);
   const state = planDone(entries, cards, plan) ? 'done' : signupState(plan, slots);
   const remain = remainingByStyle(plan.styles, slots);
-  const planUrl = `${location.origin}${location.pathname}#/p/${id}`;
+  // 分享用 /p/代號：貼到社群會顯示計畫名稱和圖片（api/share.js），點開轉到這一頁。展示模式沒有伺服器，用原本的網址
+  const planUrl = ctx.store.isDemo ? `${location.origin}${location.pathname}#/p/${id}` : `${location.origin}/p/${id}`;
 
   // ── 標題
   const head = h('section', { class: 'hp-plan-head' },

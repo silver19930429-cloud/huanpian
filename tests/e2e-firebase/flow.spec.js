@@ -73,6 +73,7 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   await expect(page.getByRole('heading', { name: '模擬器換片' })).toBeVisible();
   await expect(page.locator('.hp-postcard img')).toBeVisible();
   const planUrl = page.url();
+  await expect(page.locator('.hp-ptt')).toHaveValue(new RegExp(`:5198/p/${planUrl.split('/p/')[1]}`)); // 分享文字用有預覽的網址
   // 主揪事後補充說明、幫款式取名（真的寫進 Firestore，重新整理後還在）
   await page.getByRole('button', { name: '編輯計畫內容' }).click();
   await page.getByLabel('說明').fill('補充：請寫上你的城市');
