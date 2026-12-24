@@ -78,8 +78,7 @@ function header(path) {
         tab('#/notices', 'notices', '通知', { class: 'hp-nav__notices', children: [h('span', { class: 'hp-dot', hidden: true, 'aria-label': '有新通知' })] }),
         tab('#/me', 'me', profile ? profile.handle : '個人資料', { class: 'hp-nav__me', title: '個人資料' }),
       ]
-    : path === '/' ? [h('a', { href: '#/explore' }, '公開計畫')] // 首頁封面已經有「登入開始」
-      : [h('a', { href: '#/explore' }, '公開計畫'), path === '/login' ? null : h('a', { href: '#/login' }, '登入')];
+    : [h('a', { href: '#/explore' }, '公開計畫'), path === '/login' ? null : h('a', { href: '#/login' }, '登入')];
   return h('header', { class: 'hp-header' },
     h('a', { href: '#/', class: 'hp-logo' }, h('img', { class: 'hp-logo__img', src: logoUrl, alt: '', width: 44, height: 52 }), '幻片'),
     h('nav', { class: `hp-nav${user ? ' hp-nav--tabs' : ''}`, 'aria-label': '主選單' }, nav),

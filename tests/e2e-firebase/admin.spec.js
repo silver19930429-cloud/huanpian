@@ -25,7 +25,7 @@ async function makeAdmin(email) {
 
 async function register(page, email, handle) {
   await page.goto('/#/login?next=%2Fme');
-  await page.getByRole('button', { name: '還沒有帳號？註冊' }).click();
+  await page.getByRole('button', { name: '註冊' }).click();
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('密碼').fill('secret123');
   await page.locator('form').getByRole('button', { name: '註冊' }).click();

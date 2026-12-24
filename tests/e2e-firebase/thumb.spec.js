@@ -18,7 +18,7 @@ test('小縮圖：開團、換圖、換第一款、舊計畫補上', async ({ pa
   const run = Date.now().toString(36);
   const title = `縮圖${run}`;
   await page.goto('/#/login?next=%2Fme');
-  await page.getByRole('button', { name: '還沒有帳號？註冊' }).click();
+  await page.getByRole('button', { name: '註冊' }).click();
   await page.getByLabel('Email').fill(`thumb-${run}@example.com`);
   await page.getByLabel('密碼').fill('secret123');
   await page.locator('form').getByRole('button', { name: '註冊' }).click();

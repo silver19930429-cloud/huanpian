@@ -34,11 +34,11 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
 
   // 首頁（沒登入）
   await page.goto('/?demo=1#/');
-  await expect(page.getByRole('heading', { name: '明信片交換，不用再翻留言' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '寫信、卡片、明信片交換，不用再翻留言' })).toBeVisible();
   await shot(page, '01-home');
 
   // 主揪登入 → 設定 ID 與地址
-  await page.getByRole('link', { name: '登入開始' }).click();
+  await page.getByRole('link', { name: '登入', exact: true }).click();
   await shot(page, '02-login');
   await loginAs(page, 'host@example.com');
   await setup(page, 'hostie', '台北市中正區主揪路 1 號');
@@ -172,7 +172,7 @@ test('公開計畫頁：列出公開的計畫，私人的要有連結', async ({
 
   // 沒登入也看得到，沒有計畫時有說明
   await page.goto('/?demo=1#/');
-  await page.locator('.hp-hero').getByRole('link', { name: '看公開計畫' }).click();
+  await page.locator('.hp-hero').getByRole('link', { name: '看公開中的計畫' }).click();
   await expect(page.getByRole('heading', { name: '公開計畫' })).toBeVisible();
   await expect(page.getByText('現在沒有公開中的計畫。')).toBeVisible();
   await shot(page, '19-explore-empty');

@@ -1,27 +1,38 @@
 import { h, fmtDate, todayStr } from '../ui.js';
-import { myTodo } from '../logic/slots.js';
+import { myTodo, openPublicPlans, signupState, isBlind } from '../logic/slots.js';
 import { dueDate } from '../logic/deadlines.js';
 import { a2hButton, a2hInstalled } from '../a2h.js';
 import { categoryTag } from './category.js';
 import { kindTag } from './kind.js';
+import { productCard, thumbPic, thumbWait } from './publicCard.js';
+import { carousel } from './carousel.js';
 
 export async function renderHome(main, ctx) {
   if (!ctx.user) {
-    main.append(h('section', { class: 'hp-hero hp-letter' },
-      h('p', { class: 'hp-script' }, 'Hello from'),
-      h('h1', {}, '明信片交換，不用再翻留言'),
-      h('p', {}, '開團、報名、交換地址、寄出和收到回報，都在同一個地方。大家只看得到彼此的 ID。'),
-      h('ol', { class: 'hp-steps' },
-        h('li', {}, '主揪開團，把連結分享到社群'),
-        h('li', {}, '片友點連結報名，自動拿到編號'),
-        h('li', {}, '雙方看得到對方地址，寄出'),
-        h('li', {}, '寄出、收到都勾一下，拍照回報'),
+    const plans = h('section', { class: 'hp-card hp-open-now' },
+      h('h2', {}, '現在能換的'),
+      h('p', { class: 'hp-muted' }, '載入中…'));
+    main.append(
+      h('section', { class: 'hp-hero hp-letter' },
+        h('p', { class: 'hp-script' }, 'Hello from Huanpian'),
+        h('h1', {}, ['寫信、卡片、', '明信片交換，', '不用再翻留言'].map((t) => h('span', { class: 'hp-phrase' }, t))),
+        h('div', { class: 'hp-row' },
+          h('a', { class: 'hp-btn hp-btn--primary', href: '#/explore' }, '看公開中的計畫'),
+          h('a', { class: 'hp-btn', href: '#/login?next=%2Fnew' }, '我要開團')),
+        h('p', { class: 'hp-muted hp-hero__note' }, ['※地址只有寄件雙方看得到，', '若有隱私需求建議改使用郵政信箱'].map((t) => h('span', { class: 'hp-phrase' }, t))),
       ),
-      h('div', { class: 'hp-row' },
-        h('a', { class: 'hp-btn hp-btn--primary', href: '#/login' }, '登入開始'),
-        h('a', { class: 'hp-btn', href: '#/explore' }, '看公開計畫')),
-      h('div', { class: 'hp-row' }, a2hButton('hp-a2h-quiet')),
-    ));
+      plans,
+      h('section', { class: 'hp-card' },
+        h('h2', {}, '怎麼換'),
+        h('ol', { class: 'hp-steps' },
+          h('li', {}, '主揪開團，把連結分享到社群'),
+          h('li', {}, '片友點連結報名，自動拿到編號'),
+          h('li', {}, '配對到的雙方互看地址，寄出'),
+          h('li', {}, '寄出、收到都勾一下，拍照回報'),
+        ),
+        a2hButton('hp-btn--small')),
+    );
+    fillOpenNow(plans, ctx); // 文字先出現，計畫讀到再補上
     return;
   }
   if (!ctx.profile) { ctx.go('/me'); return; }
@@ -80,4 +91,41 @@ function todoLine(t) {
     return text ? h('span', { class: 'hp-plan-card__status hp-muted' }, text) : null;
   }
   return h('span', { class: 'hp-plan-card__status' }, ...parts);
+}
+
+/** 沒登入的首頁最多輪播幾個計畫，其他的到公開計畫頁看 */
+const OPEN_NOW_MAX = 10;
+
+/** 首頁「現在能換的」：最新幾個還能報名的公開計畫。讀不到就整區拿掉，不擋首頁 */
+async function fillOpenNow(box, ctx) {
+  try {
+    // 已截止的不用再讀名額
+    const plans = (await ctx.store.listPublic()).filter((p) => signupState(p, []) === 'open');
+    const slots = await Promise.all(plans.map((p) => ctx.store.listSlots(p.id)));
+    const open = openPublicPlans(plans, Object.fromEntries(plans.map((p, i) => [p.id, slots[i]])));
+    box.lastChild.remove(); // 載入中…
+    if (!open.length) {
+      box.append(h('p', { class: 'hp-empty' }, '現在沒有能報名的計畫，你可以開第一個。'));
+      return;
+    }
+    const shown = open.slice(0, OPEN_NOW_MAX);
+    const waits = shown.map((p) => (isBlind(p) || !p.styles?.[0] ? thumbPic(p, null) : thumbWait(p)));
+    const { track, arrows } = carousel(shown.map((p, i) => productCard(p, waits[i])), '現在能換的計畫');
+    box.firstChild.replaceWith(h('div', { class: 'hp-open-now__head' }, box.firstChild.cloneNode(true), arrows));
+    box.append(track);
+    loadCovers(shown, waits, ctx);
+    if (open.length > OPEN_NOW_MAX) box.append(h('p', { class: 'hp-open-now__more' }, h('a', { href: '#/explore' }, `看全部 ${open.length} 個`)));
+  } catch (e) {
+    console.warn('open plans', e?.message);
+    box.remove();
+  }
+}
+
+/** 圖一張一張拿，前面看得到的先出現 */
+async function loadCovers(plans, waits, ctx) {
+  for (const [i, p] of plans.entries()) {
+    if (!waits[i].classList.contains('hp-plan-card__wait')) continue;
+    if (!waits[i].isConnected) return; // 已經離開首頁
+    waits[i].replaceWith(thumbPic(p, await ctx.store.getPlanCover(p.id, p.styles[0].code).catch(() => null)));
+  }
 }
