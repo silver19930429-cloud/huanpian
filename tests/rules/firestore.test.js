@@ -257,6 +257,23 @@ describe('計畫', () => {
     await assertFails(setDoc(img('amy'), { dataUrl: 'data:3' }));
     await assertFails(deleteDoc(img('amy')));
   });
+  it('小縮圖（A-thumb）跟原圖同一套權限；10 款全部換圖再加小縮圖，一次寫得進去', async () => {
+    const thumb = (uid) => doc(verified(uid), 'plans', P, 'images', 'A-thumb');
+    await assertFails(setDoc(thumb('amy'), { dataUrl: 'data:1' }));
+    await assertSucceeds(setDoc(thumb('host'), { dataUrl: 'data:1' }));
+    await assertFails(deleteDoc(thumb('amy')));
+    const codes = [...'ABCDEFGHIJ'];
+    const styles = (name) => codes.map((code) => ({ code, name, quantity: 99 }));
+    const put = (db, id, plan, data) => {
+      const b = writeBatch(db);
+      if (plan === 'new') b.set(doc(db, 'plans', id), { title: 'x', hostUid: 'host', hostHandle: 'hostie', closed: false, visibility: 'public', styles: styles('一') });
+      else b.update(doc(db, 'plans', id), { title: 'y', description: 'd', accepts: 'a', rejects: 'r', category: 'card', sendBy: '2027-01-10', styles: styles('二') });
+      for (const code of [...codes, 'A-thumb']) b.set(doc(db, 'plans', id, 'images', code), { dataUrl: data });
+      return b.commit();
+    };
+    await assertSucceeds(put(verified('host'), 'p10', 'new', 'data:1'));
+    await assertSucceeds(put(verified('host'), 'p10', 'edit', 'data:2'));
+  });
   it('主揪可以刪掉整個計畫和底下的資料；片友不能刪計畫、圖和別人的照片', async () => {
     await signupBatch(verified('amy'), 'amy', 'amy', ['A1']).commit();
     await env.withSecurityRulesDisabled(async (c) => {

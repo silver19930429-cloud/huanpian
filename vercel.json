@@ -1,5 +1,8 @@
 {
   "crons": [{ "path": "/api/cron", "schedule": "0 1 * * *" }],
+  "headers": [
+    { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] }
+  ],
   "rewrites": [
     { "source": "/__/:path*", "destination": "https://huanpian.firebaseapp.com/__/:path*" }
   ]

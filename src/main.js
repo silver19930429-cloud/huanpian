@@ -1,8 +1,8 @@
-import './fonts.js';
+import './loadFonts.js';
 import './styles.css';
 import { store } from './store/index.js';
 import { h } from './ui.js';
-import logoUrl from './assets/logo.png';
+import logoUrl from './assets/logo.webp';
 import { renderHome } from './views/home.js';
 import { renderLogin, renderVerify } from './views/auth.js';
 import { renderProfile } from './views/profile.js';
@@ -35,7 +35,7 @@ export const ctx = {
   go(path) { location.hash = path; },
   async refreshProfile() { profile = user ? await store.getProfile(user.uid) : null; },
   rerender: () => route(),
-  refreshUnread: () => refreshUnread(),
+  refreshUnread: () => refreshUnread(true),
 };
 
 function parseHash() {
@@ -86,15 +86,27 @@ function header(path) {
   );
 }
 
-/** 標頭「通知」旁的紅點：有沒看過的通知才顯示 */
-async function refreshUnread() {
+const UNREAD_MS = 30_000;
+let unread = { uid: null, n: 0, at: 0 };
+function showUnread() {
   const dot = document.querySelector('.hp-nav__notices .hp-dot');
-  if (!dot || !user?.emailVerified) return;
+  if (!dot) return;
+  dot.hidden = !unread.n;
+  dot.setAttribute('aria-label', `${unread.n} 則新通知`);
+}
+/** 標頭「通知」旁的紅點：有沒看過的通知才顯示。換頁時 30 秒內不重查，先用上次的數字；force 是一定要重查 */
+async function refreshUnread(force = false) {
+  if (!user?.emailVerified) return;
+  const { uid } = user;
+  if (unread.uid === uid) {
+    showUnread();
+    if (!force && Date.now() - unread.at < UNREAD_MS) return;
+  }
   try {
     const list = await store.listNotices();
-    const n = list.filter((x) => !x.read).length;
-    dot.hidden = !n;
-    dot.setAttribute('aria-label', `${n} 則新通知`);
+    if (user?.uid !== uid) return; // 讀到一半換人登入了
+    unread = { uid, n: list.filter((x) => !x.read).length, at: Date.now() };
+    showUnread();
   } catch (e) { console.warn('notices', e?.message); } // 讀不到就不顯示
 }
 
@@ -161,8 +173,10 @@ async function route() {
 
 store.onAuth(async (u) => {
   user = u;
-  await ctx.refreshProfile().catch(() => { profile = null; });
-  admin = u?.emailVerified ? await store.isAdmin().catch(() => false) : false;
+  [, admin] = await Promise.all([
+    ctx.refreshProfile().catch(() => { profile = null; }),
+    u?.emailVerified ? store.isAdmin().catch(() => false) : false,
+  ]);
   authReady = true;
   route();
 });

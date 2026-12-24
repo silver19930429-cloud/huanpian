@@ -17,14 +17,16 @@ const STATE_LABEL = { open: '報名中', full: '額滿', closed: '已截止', do
 
 export async function renderPlan(main, ctx, id, params = new URLSearchParams()) {
   const { store } = ctx;
-  const plan = await store.getPlan(id);
+  const [plan, slots, entries, cards, delays] = await Promise.all([
+    store.getPlan(id), store.listSlots(id), store.listEntries(id), store.listCards(id), store.listDelays(id),
+  ]);
   if (!plan) {
     main.append(h('div', { class: 'hp-card hp-empty' }, '找不到這個計畫，可能已經被主揪刪除，或連結打錯了。'));
     return;
   }
-  const [images, slots, entries, cards, delays] = await Promise.all([
-    store.getPlanImages(id), store.listSlots(id), store.listEntries(id), store.listCards(id), store.listDelays(id),
-  ]);
+  // 圖片最大、最慢，而且和其他資料走同一條連線會塞車：等文字、按鈕、總表都好了（這個函式最後）才開始拿，拿到再放進框裡
+  let loadImages;
+  const images = new Promise((resolve) => { loadImages = resolve; });
   const profiles = await store.getProfiles([plan.hostUid, ...entries.map((e) => e.uid)]);
   const uid = ctx.user?.uid;
   const isHost = uid === plan.hostUid;
@@ -47,10 +49,16 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
   );
 
   // ── 款式
+  const styleImage = (s) => {
+    const ph = h('div', { class: 'hp-postcard__ph' });
+    images.then((all) => {
+      if (all[s.code]) ph.replaceWith(h('img', { src: all[s.code], alt: `${s.code} 款${CATEGORY_NOUN[planCategory(plan)]}`, decoding: 'async' }));
+    });
+    return ph;
+  };
   const gallery = h('section', { class: 'hp-gallery' },
     plan.styles.map((s) => h('figure', { class: 'hp-postcard' },
-      images[s.code] ? h('img', { src: images[s.code], alt: `${s.code} 款${CATEGORY_NOUN[planCategory(plan)]}`, loading: 'lazy' })
-        : isBlind(plan) ? blindPostcard() : h('div', { class: 'hp-postcard__ph' }),
+      isBlind(plan) ? blindPostcard() : styleImage(s),
       h('figcaption', {},
         h('strong', {}, `${s.code} 款`), s.name ? ` ${s.name}` : '',
         h('span', { class: 'hp-remain' }, `剩 ${remain[s.code]} / ${s.quantity} 張`),
@@ -88,6 +96,9 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
 
   // ── 總表
   main.append(overviewTable(ctx, plan, entries, cards, delays, isHost || !!myEntry, isHost, profiles));
+
+  loadImages(isBlind(plan) ? {}
+    : store.getPlanImages(id, plan.styles.map((s) => s.code), { mine: isHost }).catch((e) => { console.warn('images', e?.message); return {}; }));
 }
 
 /** 收片相簿入口（參加者） */
@@ -147,7 +158,7 @@ function planEditForm(ctx, plan, images, slots, hasEntries, waiting, onCancel) {
   const save = h('button', { type: 'submit', class: 'hp-btn hp-btn--primary' }, '儲存');
   const noun = CATEGORY_NOUN[planCategory(plan)];
   const list = h('div', { class: 'hp-styles' });
-  const current = plan.styles.map((s) => styleEditor(plan, s, { image: images[s.code], top: highestTaken(s.code, slots), save, onRemove: () => toggleRemove(s.code) }));
+  const current = plan.styles.map((s) => styleEditor(plan, s, { images, top: highestTaken(s.code, slots), save, onRemove: () => toggleRemove(s.code) }));
   let added = [];
   const kept = () => current.filter((s) => !s.removed);
   const count = () => kept().length + added.length;
@@ -233,9 +244,13 @@ function planEditForm(ctx, plan, images, slots, hasEntries, waiting, onCancel) {
  * 最少只能改到已經發出去的最大號碼 top；有人報名（top > 0）就不能刪。
  * 原有的款式按刪除後先收成一行、可以復原，按「儲存」才真的刪；新增的款式直接拿掉。
  */
-function styleEditor(plan, s, { image, top = 0, isNew = false, save, onRemove }) {
+function styleEditor(plan, s, { images, top = 0, isNew = false, save, onRemove }) {
   const out = { newImage: null, removed: false };
-  const preview = h('div', { class: `hp-style__img${isNew ? ' hp-style__img--empty' : ''}` }, image ? h('img', { src: image }) : isNew ? '尚未選圖' : null);
+  const preview = h('div', { class: `hp-style__img${isNew ? ' hp-style__img--empty' : ''}` }, isNew ? '尚未選圖' : null);
+  // 目前的圖可能還在下載；到的時候如果已經選了新的圖，就不要蓋掉
+  images?.then((all) => {
+    if (all[s.code] && !out.newImage) preview.replaceChildren(h('img', { src: all[s.code], alt: `${s.code} 款目前的圖` }));
+  });
   const file = h('input', {
     type: 'file', accept: 'image/*',
     onchange: async () => {
