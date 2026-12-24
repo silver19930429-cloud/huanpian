@@ -169,7 +169,40 @@ export async function renderProfile(main, ctx, params) {
     addrForm,
     notify,
     h('button', { class: 'hp-linkbtn', onclick: async () => { await ctx.store.signOut(); ctx.go('/'); } }, '登出'),
+    next ? null : deleteAccountBox(ctx),
   ].filter(Boolean)); // 原生 append(null) 會在畫面上印出「null」
+}
+
+/** 刪除帳號：平常收起來；要打「刪除」兩個字才能按 */
+function deleteAccountBox(ctx) {
+  const WORD = '刪除';
+  const word = h('input', { autocomplete: 'off', maxLength: 10 });
+  const btn = h('button', { class: 'hp-btn hp-btn--danger', type: 'button', disabled: true }, '永久刪除帳號');
+  const blocked = h('div', { role: 'status' });
+  word.addEventListener('input', () => { btn.disabled = word.value.trim() !== WORD; });
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    blocked.replaceChildren();
+    try {
+      const plans = await ctx.store.deleteAccount();
+      if (!plans.length) { toast('帳號已刪除，謝謝你來過'); ctx.go('/'); return; }
+      blocked.replaceChildren(
+        h('p', {}, '這些計畫還有片沒寄完或沒收到，完成後才能刪除帳號。還沒開始寄的可以先取消報名：'),
+        h('ul', {}, plans.map((p) => h('li', {}, h('a', { href: `#/p/${p.id}` }, p.title)))),
+      );
+    } catch (e) { toast(e.message, 'error'); }
+    btn.disabled = false;
+  });
+  return h('details', { class: 'hp-details hp-delete-account' },
+    h('summary', {}, '刪除帳號'),
+    h('div', { class: 'hp-card hp-form' },
+      h('p', {}, '會刪掉你的登入帳號、Email、ID、收件資料、社群帳號和通知，不能復原。'),
+      h('p', {}, '已完成的計畫會留給對方，你的名字改成「已離開的片友」。你傳過的照片和留言也會留著。'),
+      h('p', {}, '你開的計畫會截止報名；沒有人參加的會整個刪掉。'),
+      field('輸入「刪除」確認', word),
+      btn,
+      blocked,
+    ));
 }
 
 const PUSH_TEXT = {

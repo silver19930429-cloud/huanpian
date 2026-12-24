@@ -91,3 +91,57 @@ test('刪除收件資料：交換中的先留著，用不到的一起刪；重�
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('刪除帳號：交換沒完成會擋下來；刪掉後名字改匿名，不能再用原本的資料', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await setup(page, 'hostie');
+  await page.goto('/?demo=1#/new');
+  await page.getByLabel('計畫名稱').fill('告別換片');
+  await page.getByLabel(/盲片交換/).check();
+  await page.getByRole('button', { name: '送出計畫' }).click();
+  await expect(page.getByRole('heading', { name: '告別換片' })).toBeVisible();
+  const url = page.url();
+  await page.getByRole('button', { name: '換一個身分' }).click();
+  await setup(page, 'amy');
+  await page.goto(url);
+  await page.getByLabel(/A 款/).check();
+  await page.getByRole('button', { name: '確認報名' }).click();
+  await expect(page.getByRole('heading', { name: '你已報名：A1' })).toBeVisible();
+
+  const box = page.locator('.hp-delete-account');
+  const go = page.getByRole('button', { name: '永久刪除帳號' });
+  await page.goto('/?demo=1#/me');
+  await box.locator('summary').click();
+  await expect(go).toBeDisabled(); // 沒打「刪除」不能按
+  await page.getByLabel('輸入「刪除」確認').fill('刪除');
+  await go.scrollIntoViewIfNeeded();
+  await shot(box, '刪除帳號');
+  await go.click();
+  await expect(box.getByRole('link', { name: '告別換片' })).toBeVisible();
+  await expect(box).toContainText('完成後才能刪除帳號');
+  await shot(box, '刪除帳號-還有交換');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  // 雙方都收到了
+  await page.evaluate(() => {
+    const db = JSON.parse(localStorage.getItem('hp-demo-db'));
+    const p = Object.values(db.plans)[0];
+    const [amy] = Object.keys(p.entries);
+    const card = (dir, from, to) => ({ slot: 'A1', dir, from, to, status: 'received', sentAt: '2026-01-01', receivedAt: '2026-01-05', message: '' });
+    p.cards = { 'A1-h2m': card('h2m', p.hostUid, amy), 'A1-m2h': card('m2h', amy, p.hostUid) };
+    localStorage.setItem('hp-demo-db', JSON.stringify(db));
+  });
+  await go.click();
+  await expect(page.getByText('帳號已刪除')).toBeVisible();
+  await expect(page.locator('.hp-hero')).toBeVisible(); // 已經登出，回到入口頁
+  await page.goto(url);
+  await expect(page.locator('.hp-overview__row')).toContainText('已離開的片友');
+  await expect(page.locator('.hp-overview__row')).not.toContainText('amy');
+  await page.locator('.hp-overview').scrollIntoViewIfNeeded();
+  await shot(page.locator('.hp-overview'), '刪除帳號-對方看到');
+
+  // 同一個 Email 再登入就是全新的帳號，ID 也可以再用
+  await setup(page, 'amy');
+  expect(errors).toEqual([]);
+});

@@ -20,6 +20,7 @@ import { todayTaipei } from '../logic/date.js';
 import { checkChangelog } from '../logic/changelog.js';
 import { lowestFreeNumber, signupState, parseSlotId, cardId, canCancel, editStyles, planCategory, isWrite, isGift, cardDirs, waitsForBlank, addressNeeded } from '../logic/slots.js';
 
+import { clearDraft } from './draft.js';
 export * from './draft.js'; // 開新計畫的草稿（只存這台裝置）
 
 const app = initializeApp(firebaseConfig);
@@ -177,6 +178,25 @@ export async function deleteAddress() {
   copies.filter((c) => !c.needed).forEach((c) => b.delete(doc(db, 'plans', c.id, 'addresses', uid)));
   await b.commit();
   return copies.filter((c) => c.needed);
+}
+
+/**
+ * 刪除自己的帳號（由伺服器做，見 api/_lib/deleteAccount.js）。
+ * 還有交換沒完成就什麼都不刪，回傳那些計畫 [{ id, title }]；刪好了回傳空陣列，並且登出。
+ */
+export async function deleteAccount() {
+  const { uid } = me();
+  let res;
+  try {
+    res = await fetch('/api/delete-account', { method: 'POST', headers: { Authorization: `Bearer ${await idToken()}` } });
+  } catch { throw new Error('網路不穩，請稍後'); }
+  const out = await res.json().catch(() => ({}));
+  if (out.error === 'is-admin') throw new Error('站長的帳號不能在這裡刪除');
+  if (!res.ok) throw new Error('沒有刪完，請稍後再按一次');
+  if (!out.ok) return out.plans;
+  await clearDraft(uid);
+  await fbSignOut(auth);
+  return [];
 }
 
 /** 呼叫通知 API 用的登入證明 */

@@ -372,6 +372,23 @@ test('Firebase：代寫片從開團、寄空白片、收到、寄回到完成', 
     await expect(p.getByLabel('地址', { exact: true })).toHaveValue('');
   }
   expect(await planAddresses()).toBe(0);
+
+  // 片友刪除帳號：登入帳號和個人資料真的不見，計畫裡的名字改成匿名
+  const doc = async (path) => (await fetch(`http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents/${path}`, { headers: { Authorization: 'Bearer owner' } })).status;
+  expect(await doc(`handles/wa_${run}`)).toBe(200);
+  await amy.locator('.hp-delete-account summary').click();
+  await amy.getByLabel('輸入「刪除」確認').fill('刪除');
+  await amy.getByRole('button', { name: '永久刪除帳號' }).click();
+  await expect(amy.getByText('帳號已刪除')).toBeVisible();
+  expect(await doc(`handles/wa_${run}`)).toBe(404);
+  await amy.goto('/#/login');
+  await amy.getByLabel('Email').fill(`wa-${run}@example.com`);
+  await amy.getByLabel('密碼').fill('secret123');
+  await amy.locator('form').getByRole('button', { name: '登入' }).click();
+  await expect(amy.getByText('email 或密碼不對')).toBeVisible();
+  await page.goto(url);
+  await expect(page.locator('.hp-overview__row')).toContainText('已離開的片友');
+  expect((await readNotices()).filter((n) => `${n.title}${n.body}`.includes(`wa_${run}`))).toEqual([]);
   await ctx.close();
 });
 

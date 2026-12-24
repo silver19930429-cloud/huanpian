@@ -172,6 +172,18 @@ export function addressNeeded(plan, entries, cards, uid, now = new Date()) {
     }));
 }
 
+/** 刪除帳號的人，在已完成的計畫裡顯示的名字 */
+export const ANON_HANDLE = '已離開的片友';
+
+/** 某人在這個計畫裡還有片沒寄或沒收到（標記可能遺失的不算）：這時候不能刪除帳號 */
+export function exchangeOpen(plan, entries, cards, uid) {
+  return entries.filter((e) => uid === plan.hostUid || e.uid === uid)
+    .some((e) => e.picks.some((slot) => cardDirs(plan).some((dir) => {
+      const c = cards[cardId(slot, dir)];
+      return c?.status !== 'received' && !c?.lost;
+    })));
+}
+
 /** 收片相簿：所有已收到的片（有照片或留言的），新的在前 */
 export function albumItems(entries, cards, plan) {
   const handle = Object.fromEntries(entries.map((e) => [e.uid, e.handle]));

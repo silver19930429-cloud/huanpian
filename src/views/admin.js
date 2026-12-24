@@ -1,4 +1,5 @@
 // 站長頁：寫更新紀錄、發公告給所有使用者、看意見回饋。只有站長（Firestore 的 admins/{uid}）進得來。
+import { ANON_HANDLE } from '../logic/slots.js';
 import { h, field, toast, onlyByButton, askConfirm, todayStr } from '../ui.js';
 import { NEWS_TITLE_MAX, NEWS_BODY_MAX, GUEST_NAME } from '../logic/admin.js';
 import { mergeChangelog, checkChangelog, changelogNews, CHANGELOG_TITLE_MAX, CHANGELOG_ITEMS_MAX } from '../logic/changelog.js';
@@ -134,7 +135,7 @@ function feedbackSection(ctx, list, people) {
     });
     return h('li', { class: `hp-feedback${f.done ? ' hp-feedback--done' : ''}` },
       h('div', { class: 'hp-feedback__meta' },
-        h('strong', {}, f.uid ? people[f.uid]?.handle || '（還沒設定 ID）' : GUEST_NAME),
+        h('strong', {}, f.uid ? people[f.uid]?.handle || '（還沒設定 ID）' : f.left ? ANON_HANDLE : GUEST_NAME),
         h('span', { class: 'hp-muted' }, when(f.at), f.page ? ' · 從 ' : '', f.page ? h('a', { href: `#${f.page}` }, pageName(f.page)) : null),
       ),
       h('p', { class: 'hp-pre hp-feedback__text' }, f.text),
