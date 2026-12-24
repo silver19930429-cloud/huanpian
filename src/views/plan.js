@@ -98,7 +98,7 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
   main.append(overviewTable(ctx, plan, entries, cards, delays, isHost || !!myEntry, isHost, profiles));
 
   loadImages(isBlind(plan) ? {}
-    : store.getPlanImages(id, plan.styles.map((s) => s.code)).catch((e) => { console.warn('images', e?.message); return {}; }));
+    : store.getPlanImages(id, plan.styles.map((s) => s.code), { mine: isHost }).catch((e) => { console.warn('images', e?.message); return {}; }));
 }
 
 /** 收片相簿入口（參加者） */

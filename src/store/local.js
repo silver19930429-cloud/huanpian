@@ -208,6 +208,7 @@ const strip = (p) => {
 };
 export async function getPlan(id) { return strip(load().plans[id]); }
 export async function getPlanImages(id) { return load().plans[id]?.images || {}; }
+/** 圖就在這台裝置上，不用另存小縮圖（正式模式才有） */
 export async function getPlanCover(id, code) { return load().plans[id]?.images?.[code] || null; }
 export async function listSlots(id) { return Object.keys(load().plans[id]?.slots || {}); }
 export async function listEntries(id) { return Object.values(load().plans[id]?.entries || {}); }

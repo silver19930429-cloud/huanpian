@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { connectAuthEmulator } from 'firebase/auth';
 import { firebaseConfig } from '../config.js';
+import { makeThumb } from '../thumb.js';
 import { checkFeedback, checkNews } from '../logic/admin.js';
 import { checkSendBy, checkBackDays } from '../logic/deadlines.js';
 import { todayTaipei } from '../logic/date.js';
@@ -248,6 +249,8 @@ export async function createPlan(plan, images) {
     const priv = await getPrivate();
     if (!priv?.address?.line) throw new Error('請先填寫收件地址');
     const ref = doc(collection(db, 'plans'));
+    const cover = plan.styles[0].code;
+    const thumb = await thumbOf(images[cover]);
     await runTransaction(db, async (tx) => {
       if ((await tx.get(ref)).exists()) return; // 上一次其實寫成功了，只是沒收到回應
       tx.set(ref, {
@@ -256,6 +259,7 @@ export async function createPlan(plan, images) {
       for (const [code, dataUrl] of Object.entries(images)) {
         tx.set(doc(db, 'plans', ref.id, 'images', code), { dataUrl });
       }
+      if (thumb) tx.set(thumbRef(ref.id, cover), { dataUrl: thumb });
       // 贈片不用回寄，不放主揪地址
       if (!isGift(plan)) tx.set(doc(db, 'plans', ref.id, 'addresses', u.uid), { ...priv.address, note: '' });
     });
@@ -276,6 +280,23 @@ export async function getPlan(id) {
  * 款式圖很大（一張最多 600KB），讀過的先記在記憶體，換頁或按完按鈕重畫時不用再下載。
  * 只留 5 分鐘、最多 40 張；重新整理就清空。自己改圖或刪計畫時馬上忘掉。
  */
+/**
+ * 公開計畫列表用的小縮圖：只有第一款有，跟原圖放在一起，代號多加 -thumb（例如 A-thumb）。
+ * 舊計畫沒有，先用原圖；主揪自己打開時補上（只有主揪能寫）。
+ */
+const thumbId = (code) => `${code}-thumb`;
+const thumbRef = (id, code) => doc(db, 'plans', id, 'images', thumbId(code));
+const thumbOf = (dataUrl) => (dataUrl ? makeThumb(dataUrl).catch(() => null) : null);
+async function fillThumb(id, code, dataUrl) {
+  try {
+    const thumb = await thumbOf(dataUrl);
+    if (!thumb) return;
+    await runTransaction(db, async (tx) => {
+      if (!(await tx.get(thumbRef(id, code))).exists()) tx.set(thumbRef(id, code), { dataUrl: thumb }); // 剛換過圖就會有新的，不要蓋掉
+    });
+  } catch (e) { console.warn('thumb', e?.message); } // 補不成就下次再補
+}
+
 const IMG_MS = 5 * 60_000;
 const IMG_MAX = 40;
 const imgCache = new Map(); // '計畫id/款式' → { at, dataUrl }
@@ -292,22 +313,34 @@ function forgetImgs(id) {
   for (const key of [...imgCache.keys()]) if (key.startsWith(`${id}/`)) imgCache.delete(key);
 }
 
-/** 整個計畫的款式圖；codes 是目前有的款式，全部都記得就不用再讀 */
-export async function getPlanImages(id, codes = []) {
+/** 整個計畫的款式圖；codes 是目前有的款式，全部都記得就不用再讀；mine 是自己開的，沒有小縮圖就順便補 */
+export async function getPlanImages(id, codes = [], { mine = false } = {}) {
   const known = codes.map((code) => [code, cachedImg(id, code)]);
   if (known.length && known.every(([, url]) => url)) return Object.fromEntries(known);
   const s = await getDocs(collection(db, 'plans', id, 'images'));
   const out = {};
-  s.forEach((d) => { out[d.id] = d.data().dataUrl; keepImg(id, d.id, out[d.id]); });
+  let hasThumb = false;
+  s.forEach((d) => {
+    keepImg(id, d.id, d.data().dataUrl);
+    if (codes.length && d.id === thumbId(codes[0])) hasThumb = true;
+    if (!d.id.endsWith('-thumb')) out[d.id] = d.data().dataUrl;
+  });
+  if (mine && !hasThumb && out[codes[0]]) fillThumb(id, codes[0], out[codes[0]]); // 背景補，不用等
   return out;
 }
-/** 一張款式圖（公開計畫頁的預覽圖用）；沒有就是 null */
-export async function getPlanCover(id, code) {
-  const known = cachedImg(id, code);
+/** 公開計畫頁的預覽圖：先拿小縮圖，沒有才拿原圖；都沒有就是 null。mine 是自己開的，沒有小縮圖就順便補 */
+export async function getPlanCover(id, code, { mine = false } = {}) {
+  const known = cachedImg(id, thumbId(code)) || cachedImg(id, code);
   if (known) return known;
+  const t = await getDoc(thumbRef(id, code));
+  if (t.exists()) {
+    keepImg(id, thumbId(code), t.data().dataUrl);
+    return t.data().dataUrl;
+  }
   const s = await getDoc(doc(db, 'plans', id, 'images', code));
   if (!s.exists()) return null;
   keepImg(id, code, s.data().dataUrl);
+  if (mine) fillThumb(id, code, s.data().dataUrl); // 背景補，不用等
   return s.data().dataUrl;
 }
 export async function listSlots(id) {
@@ -410,6 +443,8 @@ async function updateBackDays(id, backDays) {
 export async function updatePlanInfo(id, { title, category, description, accepts, rejects, prompt, styleNames, quantities = {}, removed = [], added = [], images = {}, sendBy, backDays }) {
   const ref = doc(db, 'plans', id);
   if (backDays) await updateBackDays(id, backDays);
+  const thumbs = {}; // 先縮好，交易裡才知道哪一款排第一
+  for (const [code, dataUrl] of Object.entries(images)) thumbs[code] = await thumbOf(dataUrl);
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists()) throw new Error('找不到這個計畫');
@@ -422,13 +457,19 @@ export async function updatePlanInfo(id, { title, category, description, accepts
     });
     const found = await Promise.all(dropped.map((sid) => tx.get(doc(db, 'plans', id, 'slots', sid))));
     const taken = dropped.filter((_, i) => found[i].exists());
+    const next = editStyles(styles, { names: styleNames, quantities, removed, added }, taken);
     tx.update(ref, {
       title, category: planCategory({ category }), description, accepts, rejects, ...(sendBy ? { sendBy } : {}), ...(prompt === undefined ? {} : { prompt }),
-      styles: editStyles(styles, { names: styleNames, quantities, removed, added }, taken),
+      styles: next,
     });
     // 刪掉的代號馬上給新款式用時，圖直接蓋過去就好
     for (const code of removed) if (!images[code]) tx.delete(doc(db, 'plans', id, 'images', code));
     for (const [code, dataUrl] of Object.entries(images)) tx.set(doc(db, 'plans', id, 'images', code), { dataUrl });
+    // 小縮圖跟著第一款走：第一款換圖就換；第一款被刪掉就刪舊的（新的第一款沒換圖時先用原圖，主揪打開計畫頁會補）
+    const [was, now] = [styles[0].code, next[0].code];
+    if (thumbs[now]) tx.set(thumbRef(id, now), { dataUrl: thumbs[now] });
+    else if (images[now]) tx.delete(thumbRef(id, now));
+    if (was !== now) tx.delete(thumbRef(id, was));
   });
   forgetImgs(id);
 }
@@ -459,7 +500,7 @@ export async function deletePlan(id) {
     for (const name of ['cards', 'delays', 'slots', 'entries', 'addresses']) {
       await remove((await getDocs(sub(name))).docs.map((d) => d.ref));
     }
-    await remove(plan.styles.map((s) => doc(db, 'plans', id, 'images', s.code)));
+    await remove(plan.styles.flatMap((s) => [doc(db, 'plans', id, 'images', s.code), thumbRef(id, s.code)]));
     forgetImgs(id);
     await deleteDoc(doc(db, 'plans', id)); // 計畫本身最後刪：中途斷線的話，主揪還能再按一次
   } catch { throw new Error('沒有刪完，請檢查網路後再按一次刪除'); }

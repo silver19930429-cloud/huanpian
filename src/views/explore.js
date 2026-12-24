@@ -33,7 +33,7 @@ export async function renderExplore(main, ctx, params = new URLSearchParams()) {
   const covers = {};
   for (const p of [...list, ...ongoing, ...done]) if (isBlind(p) || !p.styles?.[0]) covers[p.id] = null;
   const loading = {};
-  const loadCover = (p) => (loading[p.id] ||= ctx.store.getPlanCover(p.id, p.styles[0].code).catch(() => null)
+  const loadCover = (p) => (loading[p.id] ||= ctx.store.getPlanCover(p.id, p.styles[0].code, { mine: p.hostUid === uid }).catch(() => null)
     .then((url) => { covers[p.id] = url; }));
   let waiting = []; // 這次畫面上還沒有圖的框：{ el, p, fill }
   let watcher = null;
