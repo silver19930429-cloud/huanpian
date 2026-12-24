@@ -17,7 +17,7 @@ export async function renderHome(main, ctx) {
         h('p', { class: 'hp-script' }, 'Hello from Huanpian'),
         h('h1', {}, ['寫信、卡片、', '明信片交換，', '不用再翻留言'].map((t) => h('span', { class: 'hp-phrase' }, t))),
         h('div', { class: 'hp-row' },
-          h('a', { class: 'hp-btn hp-btn--primary', href: '#/explore' }, '看進行中的公開計畫'),
+          h('a', { class: 'hp-btn hp-btn--primary', href: '#/explore' }, '看公開中的計畫'),
           h('a', { class: 'hp-btn', href: '#/login?next=%2Fnew' }, '我要開團')),
         h('p', { class: 'hp-muted hp-hero__note' }, ['※地址只有寄件雙方看得到，', '若有隱私需求建議改使用郵政信箱'].map((t) => h('span', { class: 'hp-phrase' }, t))),
       ),

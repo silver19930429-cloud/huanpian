@@ -121,7 +121,7 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   await page.getByRole('button', { name: '登出' }).click();
   await expect(page.getByRole('heading', { name: '寫信、卡片、明信片交換，不用再翻留言' })).toBeVisible();
   // 沒登入也能在公開計畫頁看到（新計畫預設公開）
-  await page.locator('.hp-hero').getByRole('link', { name: '看進行中的公開計畫' }).click();
+  await page.locator('.hp-hero').getByRole('link', { name: '看公開中的計畫' }).click();
   await expect(page.locator('.hp-plan-card', { hasText: '模擬器換片' })).toBeVisible();
   await page.goto(`/#/login?next=${encodeURIComponent('/p/' + planUrl.split('/p/')[1])}`);
   await register(page, `amy-${run}@example.com`, `amy_${run}`, '新北市片友街 2 號');

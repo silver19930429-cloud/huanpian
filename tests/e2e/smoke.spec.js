@@ -172,7 +172,7 @@ test('公開計畫頁：列出公開的計畫，私人的要有連結', async ({
 
   // 沒登入也看得到，沒有計畫時有說明
   await page.goto('/?demo=1#/');
-  await page.locator('.hp-hero').getByRole('link', { name: '看進行中的公開計畫' }).click();
+  await page.locator('.hp-hero').getByRole('link', { name: '看公開中的計畫' }).click();
   await expect(page.getByRole('heading', { name: '公開計畫' })).toBeVisible();
   await expect(page.getByText('現在沒有公開中的計畫。')).toBeVisible();
   await shot(page, '19-explore-empty');

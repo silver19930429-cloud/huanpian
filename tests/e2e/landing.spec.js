@@ -67,7 +67,7 @@ test('沒登入的首頁：計畫放得下時不輪播、沒有箭頭', async ({
 test('沒登入的首頁：主按鈕直接看公開計畫，開團才要登入；沒有計畫時有空狀態', async ({ page }) => {
   await seed(page, 0);
   await expect(page.locator('.hp-open-now')).toContainText('現在沒有能報名的計畫');
-  await page.getByRole('link', { name: '看進行中的公開計畫' }).click();
+  await page.getByRole('link', { name: '看公開中的計畫' }).click();
   await expect(page.getByRole('heading', { name: '公開計畫', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: '已完成' })).toHaveCount(0); // 沒有完成的就不顯示這區
   await page.goto('/?demo=1#/');
