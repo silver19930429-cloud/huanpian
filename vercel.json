@@ -4,6 +4,7 @@
     { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] }
   ],
   "rewrites": [
+    { "source": "/p/:id", "destination": "/api/share?id=:id" },
     { "source": "/__/:path*", "destination": "https://huanpian.firebaseapp.com/__/:path*" }
   ]
 }
