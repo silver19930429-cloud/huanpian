@@ -186,12 +186,26 @@ export async function isAdmin() {
   if (!auth.currentUser) return false;
   try { return (await getDoc(doc(db, 'admins', auth.currentUser.uid))).exists(); } catch { return false; }
 }
-/** 送意見回饋給站長，回傳這則的 id（之後用來通知站長） */
+/**
+ * 送意見回饋給站長，回傳這則的 id（之後用來通知站長）。
+ * 沒登入或還沒驗證 email 的人由伺服器代寫並直接通知站長，回傳 null。
+ */
 export async function sendFeedback(text, page = '') {
-  const ref = await addDoc(collection(db, 'feedback'), {
-    uid: me().uid, text: checkFeedback(text), page: String(page).slice(0, 200), at: Date.now(),
-  });
+  const data = { text: checkFeedback(text), page: String(page).slice(0, 200) };
+  if (!auth.currentUser?.emailVerified) {
+    await sendGuestFeedback(data);
+    return null;
+  }
+  const ref = await addDoc(collection(db, 'feedback'), { uid: me().uid, ...data, at: Date.now() });
   return ref.id;
+}
+async function sendGuestFeedback(data) {
+  let res;
+  try {
+    res = await fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  } catch { throw new Error('網路不穩，請稍後'); }
+  if (res.status === 429) throw new Error('今天的回饋已經滿了，請登入後再送');
+  if (!res.ok) throw new Error('送不出去，請稍後再試');
 }
 /** 站長看意見回饋：新的在上，最多 100 則 */
 export async function listFeedback() {
