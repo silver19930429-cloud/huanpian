@@ -34,7 +34,7 @@ test('主揪開團、片友報名、互看地址、總表', async ({ page }) => 
 
   // 首頁（沒登入）
   await page.goto('/?demo=1#/');
-  await expect(page.getByRole('heading', { name: '明信片交換，不用再翻留言' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '寫信、卡片、明信片交換，不用再翻留言' })).toBeVisible();
   await shot(page, '01-home');
 
   // 主揪登入 → 設定 ID 與地址

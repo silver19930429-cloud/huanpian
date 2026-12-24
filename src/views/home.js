@@ -14,8 +14,7 @@ export async function renderHome(main, ctx) {
     main.append(
       h('section', { class: 'hp-hero hp-letter' },
         h('p', { class: 'hp-script' }, 'Hello from Huanpian'),
-        h('h1', {}, '明信片交換，不用再翻留言'),
-        h('p', {}, '開團、報名、寄出、回報，一個連結搞定。'),
+        h('h1', {}, ['寫信、卡片、', '明信片交換，', '不用再翻留言'].map((t) => h('span', { class: 'hp-phrase' }, t))),
         h('div', { class: 'hp-row' },
           h('a', { class: 'hp-btn hp-btn--primary', href: '#/explore' }, '看看現在能換什麼'),
           h('a', { class: 'hp-btn', href: '#/login?next=%2Fnew' }, '我要開團')),

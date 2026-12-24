@@ -192,7 +192,8 @@ legend { font-weight: 700; margin-bottom: var(--space-1); }
 .hp-letter::before { content: ''; position: absolute; top: 0; bottom: 0; left: 18px; border-left: 2px solid var(--peach); }
 .hp-letter::after { content: ''; position: absolute; right: 0; bottom: 0; width: 36px; height: 36px; background: var(--peach); clip-path: polygon(0 0, 0 100%, 100% 0); }
 .hp-hero > * { position: relative; }
-.hp-hero h1 { max-width: 12em; }
+.hp-hero h1 { max-width: 12.5em; }
+.hp-phrase { white-space: nowrap; } /* 標題只在詞組之間換行 */
 .hp-hero h1, .hp-hero p { text-wrap: balance; } /* 不要最後一行只剩一兩個字 */
 .hp-steps { list-style: none; padding: 0; margin: var(--space-4) 0 var(--space-5); display: grid; gap: var(--space-3); counter-reset: hp-step; }
 .hp-steps li { display: flex; align-items: center; gap: var(--space-3); counter-increment: hp-step; }

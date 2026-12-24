@@ -119,7 +119,7 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   // 片友
   await page.getByRole('link', { name: `host_${run}` }).click();
   await page.getByRole('button', { name: '登出' }).click();
-  await expect(page.getByRole('heading', { name: '明信片交換，不用再翻留言' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '寫信、卡片、明信片交換，不用再翻留言' })).toBeVisible();
   // 沒登入也能在公開計畫頁看到（新計畫預設公開）
   await page.locator('.hp-hero').getByRole('link', { name: '看看現在能換什麼' }).click();
   await expect(page.locator('.hp-plan-card', { hasText: '模擬器換片' })).toBeVisible();
@@ -183,7 +183,7 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   // 主揪：回報收到（留言）、回報寄出；看得到片友的寄出照片
   await page.getByRole('link', { name: `amy_${run}` }).click();
   await page.getByRole('button', { name: '登出' }).click();
-  await expect(page.getByRole('heading', { name: '明信片交換，不用再翻留言' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '寫信、卡片、明信片交換，不用再翻留言' })).toBeVisible();
   await page.goto(`/#/login?next=${encodeURIComponent('/p/' + planUrl.split('/p/')[1])}`);
   await page.getByLabel('Email').fill(`host-${run}@example.com`);
   await page.getByLabel('密碼').fill('secret123');
