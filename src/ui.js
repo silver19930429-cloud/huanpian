@@ -18,16 +18,23 @@ export function h(tag, props = {}, ...children) {
 }
 
 let toastTimer;
-export function toast(msg, kind = 'info') {
+/** action：{ label, run }，提示右邊多一顆按鈕（例如「復原」），留久一點讓人來得及按 */
+export function toast(msg, kind = 'info', action = null) {
   let el = document.getElementById('hp-toast');
   if (!el) {
     el = h('div', { id: 'hp-toast', role: 'status', 'aria-live': 'polite' });
     document.body.append(el);
   }
-  el.textContent = msg;
-  el.className = `hp-toast hp-toast--${kind} is-shown`;
+  el.replaceChildren(msg);
+  if (action) {
+    el.append(h('button', {
+      type: 'button', class: 'hp-toast__btn',
+      onclick: () => { el.classList.remove('is-shown'); action.run(); },
+    }, action.label));
+  }
+  el.className = `hp-toast hp-toast--${kind}${action ? ' hp-toast--action' : ''} is-shown`;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('is-shown'), 3200);
+  toastTimer = setTimeout(() => el.classList.remove('is-shown'), action ? 7000 : 3200);
 }
 
 /**

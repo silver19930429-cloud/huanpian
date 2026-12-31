@@ -49,6 +49,9 @@ export function photoButton(ctx, planId, photoId, label = '看照片') {
   return h('span', { class: 'hp-photo-slot' }, btn, slot);
 }
 
+/** 某一張片在「我的收寄」裡的那一列；重畫後用它留在原位 */
+const cardAt = (id) => `[data-card="${id}"]`;
+
 /** 我的收寄：主揪與片友都看得到自己的待辦 */
 export function myCardsPanel(ctx, plan, entries, cards, delays = {}, { recv = [] } = {}) {
   const uid = ctx.user?.uid;
@@ -91,7 +94,7 @@ function sendBlock(ctx, plan, { toSend, locked, sent }, delays, cards) {
       const cb = h('input', { type: 'checkbox', value: c.id, onchange: () => sync() });
       const due = dueDate(plan, delays, c.id, cards);
       const overdue = today > due;
-      return { c, cb, el: h('div', { class: 'hp-sendrow' },
+      return { c, cb, el: h('div', { class: 'hp-sendrow', dataset: { card: c.id } },
         h('label', { class: 'hp-check' }, cb,
           h('span', {}, h('strong', {}, c.slot), ` ${peerText(c)}`),
           c.raincoat ? h('span', { class: 'hp-tag' }, '雨衣') : null),
@@ -102,7 +105,7 @@ function sendBlock(ctx, plan, { toSend, locked, sent }, delays, cards) {
             onclick: async () => {
               const left = MAX_DELAYS - delayCount(delays, c.id) - 1;
               if (!(await askConfirm(`${c.slot} 的寄出期限延後 2 週？延期後還可以再延 ${left} 次。`, '延期'))) return;
-              try { await ctx.store.extendDue(plan.id, { slot: c.slot, dir: c.dir }); toast('已延期 2 週'); ctx.rerender(); }
+              try { await ctx.store.extendDue(plan.id, { slot: c.slot, dir: c.dir }); toast('已延期 2 週'); ctx.rerender({ at: cardAt(c.id) }); }
               catch (err) { toast(err.message, 'error'); }
             },
           }, '延期 2 週') : h('span', { class: 'hp-muted' }, '已延期 2 次'),
@@ -133,7 +136,7 @@ function sendBlock(ctx, plan, { toSend, locked, sent }, delays, cards) {
           await ctx.store.markSent(plan.id, items, { date: date.value || todayStr(), photo: photo.read() });
           toast(`已回報寄出 ${items.length} 張`);
           notify('sent', plan.id, { cards: items.map((it) => cardId(it.slot, it.dir)) });
-          ctx.rerender();
+          ctx.rerender({ at: cardAt(cardId(items[0].slot, items[0].dir)) });
         } catch (err) { toast(err.message, 'error'); done(); sync(); }
       }),
     },
@@ -146,7 +149,7 @@ function sendBlock(ctx, plan, { toSend, locked, sent }, delays, cards) {
     ));
   }
   if (sent.length) {
-    box.append(h('ul', { class: 'hp-donelist' }, sent.map((c) => h('li', {},
+    box.append(h('ul', { class: 'hp-donelist' }, sent.map((c) => h('li', { dataset: { card: c.id } },
       h('span', {}, h('strong', {}, c.slot), ` ${peerText(c)}`),
       h('span', { class: `hp-status hp-status--${c.status}` }, `${STATUS_LABEL[c.status]} ${fmtDate(c.status === 'received' ? c.card.receivedAt : c.card.sentAt)}`),
       c.card?.lost ? h('span', { class: 'hp-status hp-status--lost' }, '可能遺失') : null,
@@ -155,7 +158,7 @@ function sendBlock(ctx, plan, { toSend, locked, sent }, delays, cards) {
         type: 'button', class: 'hp-btn hp-btn--small',
         onclick: async () => {
           if (!(await askConfirm(c.card?.lost ? `把 ${c.slot} 改回「待寄出」，重新寄一張？` : `撤回 ${c.slot} 的寄出回報？`, c.card?.lost ? '重寄' : '撤回'))) return;
-          try { await ctx.store.undoSent(plan.id, c.id); toast('已撤回'); ctx.rerender(); } catch (err) { toast(err.message, 'error'); }
+          try { await ctx.store.undoSent(plan.id, c.id); toast('已撤回'); ctx.rerender({ at: cardAt(c.id) }); } catch (err) { toast(err.message, 'error'); }
         },
       }, c.card?.lost ? '重寄一張' : '撤回') : null,
     ))));
@@ -182,7 +185,7 @@ function receiveBlock(ctx, plan, { toReceive, received }, recv = []) {
           setTimeout(() => formSlot.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100); // 等畫面放上去再捲
         }
       }
-      return h('li', { class: focus ? 'hp-donelist__focus' : null },
+      return h('li', { class: focus ? 'hp-donelist__focus' : null, dataset: { card: c.id } },
         h('span', {}, h('strong', {}, c.slot), ` ${peerText(c)}`),
         h('span', { class: `hp-status hp-status--${c.status}` }, c.status === 'sent' ? `對方 ${fmtDate(c.card.sentAt)} 寄出` : '對方還沒寄'),
         c.card?.lost ? h('span', { class: 'hp-status hp-status--lost' }, '可能遺失') : null,
@@ -190,7 +193,7 @@ function receiveBlock(ctx, plan, { toReceive, received }, recv = []) {
     })));
   }
   if (received.length) {
-    box.append(h('ul', { class: 'hp-donelist' }, received.map((c) => h('li', {},
+    box.append(h('ul', { class: 'hp-donelist' }, received.map((c) => h('li', { dataset: { card: c.id } },
       h('span', {}, h('strong', {}, c.slot), ` ${peerText(c)}`),
       h('span', { class: 'hp-status hp-status--received' }, `已收到 ${fmtDate(c.card.receivedAt)}`),
       photoButton(ctx, plan.id, c.card.receivedPhotoId),
@@ -206,7 +209,7 @@ function lostButton(ctx, plan, c) {
     type: 'button', class: 'hp-btn hp-btn--small',
     onclick: async () => {
       if (!(await askConfirm(`${c.slot} 寄出超過一個月還沒收到，標記成「可能遺失」？之後收到還是可以按「收到了」。`, '標記'))) return;
-      try { await ctx.store.markLost(plan.id, c.id, todayStr()); toast('已標記可能遺失'); ctx.rerender(); }
+      try { await ctx.store.markLost(plan.id, c.id, todayStr()); toast('已標記可能遺失'); ctx.rerender({ at: cardAt(c.id) }); }
       catch (err) { toast(err.message, 'error'); }
     },
   }, '標記可能遺失');
@@ -225,7 +228,7 @@ function receiveForm(ctx, plan, c) {
         await ctx.store.markReceived(plan.id, { slot: c.slot, dir: c.dir }, { date: date.value || todayStr(), photo: photo.read(), message: msg.value.trim() });
         toast(`${c.slot} 已回報收到`);
         notify('received', plan.id, { card: c.id });
-        ctx.rerender();
+        ctx.rerender({ at: cardAt(c.id) });
       } catch (err) { toast(err.message, 'error'); done(); }
     }),
   }, field('收到日期', date), photo.el, field('留言', msg), submit);
