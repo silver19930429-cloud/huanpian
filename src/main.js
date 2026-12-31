@@ -1,7 +1,7 @@
 import './loadFonts.js';
 import './styles.css';
 import { store } from './store/index.js';
-import { h } from './ui.js';
+import { h, toast } from './ui.js';
 import logoUrl from './assets/logo.webp';
 import { renderHome } from './views/home.js';
 import { renderLogin, renderVerify } from './views/auth.js';
@@ -38,6 +38,7 @@ export const ctx = {
   rerender: ({ at } = {}) => (at ? refreshInPlace(at) : route()),
   refreshUnread: () => refreshUnread(true),
   setTab,
+  setShare,
 };
 
 function parseHash() {
@@ -52,12 +53,13 @@ const NAV_ICON = {
   mine: 'M5 4h14v16l-7-4-7 4z',
   new: 'M12 5v14 M5 12h14',
   notices: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4z M10 20h4',
+  share: 'M12 15V3 M7 8l5-5 5 5 M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7',
   me: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21a8 8 0 0 1 16 0',
 };
-function navIcon(name) {
+function navIcon(name, cls = 'hp-nav__ic') {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('class', 'hp-nav__ic');
+  svg.setAttribute('class', cls);
   svg.setAttribute('aria-hidden', 'true');
   const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   path.setAttribute('d', NAV_ICON[name]);
@@ -82,7 +84,7 @@ function header(path) {
       ]
     : [h('a', { href: '#/explore' }, '公開計畫'), path === '/login' ? null : h('a', { href: '#/login' }, '登入')];
   return h('header', { class: 'hp-header' },
-    h('a', { href: '#/', class: 'hp-logo' }, h('img', { class: 'hp-logo__img', src: logoUrl, alt: '', width: 44, height: 52 }), '幻片'),
+    h('a', { href: '#/', class: 'hp-logo' }, h('img', { class: 'hp-logo__img', src: logoUrl, alt: '', width: 32, height: 38 }), '幻片'),
     h('nav', { class: `hp-nav${user ? ' hp-nav--tabs' : ''}`, 'aria-label': '主選單' }, nav),
   );
 }
@@ -93,6 +95,22 @@ function setTab(href) {
     if (a.getAttribute('href') === href) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
+}
+
+/** 頁首右邊的「分享」：計畫頁讀到資料後才放上去，換頁時頁首重畫就不見了。link 是 null 就拿掉 */
+function setShare(path, link) {
+  if (parseHash().path !== path) return; // 讀到一半已經換頁
+  const header = document.querySelector('.hp-header');
+  header.querySelector('.hp-share')?.remove();
+  if (!link) return;
+  header.append(h('button', { type: 'button', class: 'hp-share', onclick: () => shareLink(link) }, navIcon('share', 'hp-share__ic'), '分享'));
+}
+/** 手機跳出系統的分享選單；沒有的瀏覽器改成複製連結 */
+async function shareLink(link) {
+  if (typeof navigator.share === 'function') {
+    try { await navigator.share(link); return; } catch (e) { if (e?.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(link.url); toast('已複製連結'); } catch { toast('沒辦法複製，請從網址列複製', 'error'); }
 }
 
 const UNREAD_MS = 30_000;
