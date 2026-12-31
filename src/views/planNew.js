@@ -1,4 +1,4 @@
-import { h, field, toast, onlyByButton, compressImage, todayStr, fmtDate, askConfirm } from '../ui.js';
+import { h, field, toast, sending, onlyByButton, compressImage, todayStr, fmtDate, askConfirm } from '../ui.js';
 import { styleCode, planKind, CATEGORY_NOUN, MAX_STYLES } from '../logic/slots.js';
 import { categoryPicker } from './category.js';
 import { blindPostcard } from './blind.js';
@@ -207,10 +207,7 @@ function renderForm(main, ctx, uid, draft) {
     onsubmit: onlyByButton(submit, async () => {
       if (!blind() && styles.some((s) => !s.dataUrl)) return toast(`每一款都要放一張${noun()}圖`, 'error');
       if (closeDate.value && closeDate.value > sendBy.value) return toast('報名截止日要在寄出期限之前', 'error');
-      const label = submit.textContent;
-      submit.disabled = true;
-      submit.textContent = '建立中…';
-      const slow = setTimeout(() => { submit.textContent = '網路比較慢，還在試…'; }, 5000);
+      const done = sending(submit, '建立中…');
       try {
         const images = {};
         const plan = {
@@ -239,9 +236,8 @@ function renderForm(main, ctx, uid, draft) {
         if (form.isConnected) ctx.go(`/p/${id}`); // 等的時候已經去看別頁，就不要硬拉走
       } catch (err) {
         toast(err.message, 'error');
-        submit.disabled = false;
-        submit.textContent = label;
-      } finally { clearTimeout(slow); }
+        done();
+      }
     }),
   },
     h('section', { class: 'hp-card' },

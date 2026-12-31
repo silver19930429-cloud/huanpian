@@ -1,5 +1,5 @@
 // 第 2 階段：寄出／收到回報（我要寄的、我要收的）與照片。
-import { h, field, toast, onlyByButton, fmtDate, todayStr, compressImage, askConfirm } from '../ui.js';
+import { h, field, toast, sending, onlyByButton, fmtDate, todayStr, compressImage, askConfirm } from '../ui.js';
 import { myCards, planProgress, cardId, cardDirs, isWrite, backDays, STATUS_LABEL } from '../logic/slots.js';
 import { dueDate, delayCount, canDelay, canMarkLost, MAX_DELAYS } from '../logic/deadlines.js';
 import { notify } from '../notify.js';
@@ -113,6 +113,7 @@ function sendBlock(ctx, plan, { toSend, locked, sent }, delays, cards) {
     const photo = photoPicker('附一張寄出的照片（必填，勾選的片共用一張）', () => sync());
     const submit = h('button', { type: 'submit', class: 'hp-btn hp-btn--primary hp-btn--block', disabled: true }, '回報寄出');
     function sync() {
+      if (submit.dataset.sending) return; // 傳送中改勾選，不要讓按鈕又能按
       const n = checks.filter((x) => x.cb.checked).length;
       all.checked = n === checks.length;
       submit.disabled = n === 0 || !photo.read();
@@ -127,13 +128,13 @@ function sendBlock(ctx, plan, { toSend, locked, sent }, delays, cards) {
         const items = checks.filter((x) => x.cb.checked).map((x) => ({ slot: x.c.slot, dir: x.c.dir }));
         if (!items.length) return;
         if (!photo.read()) return toast('請先選一張寄出的照片', 'error');
-        submit.disabled = true;
+        const done = sending(submit);
         try {
           await ctx.store.markSent(plan.id, items, { date: date.value || todayStr(), photo: photo.read() });
           toast(`已回報寄出 ${items.length} 張`);
           notify('sent', plan.id, { cards: items.map((it) => cardId(it.slot, it.dir)) });
           ctx.rerender();
-        } catch (err) { toast(err.message, 'error'); submit.disabled = false; }
+        } catch (err) { toast(err.message, 'error'); done(); sync(); }
       }),
     },
       checks.length > 1 ? h('label', { class: 'hp-check hp-check--all' }, all, '全選') : null,
@@ -219,13 +220,13 @@ function receiveForm(ctx, plan, c) {
   return h('form', {
     class: 'hp-form',
     onsubmit: onlyByButton(submit, async () => {
-      submit.disabled = true;
+      const done = sending(submit);
       try {
         await ctx.store.markReceived(plan.id, { slot: c.slot, dir: c.dir }, { date: date.value || todayStr(), photo: photo.read(), message: msg.value.trim() });
         toast(`${c.slot} 已回報收到`);
         notify('received', plan.id, { card: c.id });
         ctx.rerender();
-      } catch (err) { toast(err.message, 'error'); submit.disabled = false; }
+      } catch (err) { toast(err.message, 'error'); done(); }
     }),
   }, field('收到日期', date), photo.el, field('留言', msg), submit);
 }

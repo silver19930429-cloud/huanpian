@@ -1,4 +1,4 @@
-import { h, field, toast, onlyByButton, fmtDate, askConfirm, todayStr, compressImage } from '../ui.js';
+import { h, field, toast, sending, onlyByButton, fmtDate, askConfirm, todayStr, compressImage } from '../ui.js';
 import { myCards,
   remainingByStyle, signupState, myTodo, planCategory, CATEGORY_NOUN, CATEGORY_EN, buildOverview, canCancel, cardId, planDone, planProgress, highestTaken, nextStyleCodes, MAX_QUANTITY, MAX_STYLES, albumItems, isPublicPlan, isBlind, planKind, isWrite, isGift, cardDirs, backDays,
 } from '../logic/slots.js';
@@ -195,7 +195,7 @@ function planEditForm(ctx, plan, images, slots, hasEntries, waiting, onCancel) {
       if (!isBlind(plan) && added.some((s) => !s.newImage)) return toast(`新增的款式要放一張${noun}圖`, 'error');
       const moved = sendBy.value !== plan.sendBy;
       try { checkSendBy(plan, sendBy.value, todayStr()); } catch (err) { return toast(err.message, 'error'); }
-      save.disabled = true;
+      const done = sending(save, '儲存中…');
       try {
         await ctx.store.updatePlanInfo(plan.id, {
           title: title.value.trim(),
@@ -217,7 +217,7 @@ function planEditForm(ctx, plan, images, slots, hasEntries, waiting, onCancel) {
         if (told) toast(moved && waiting ? '已更新，也通知片友了' : '已更新計畫內容');
         else toast('已更新，但通知沒送出去，請跟片友說一聲', 'error');
         ctx.rerender();
-      } catch (err) { toast(err.message, 'error'); save.disabled = false; }
+      } catch (err) { toast(err.message, 'error'); done(); }
     }),
   },
     h('h2', {}, '編輯計畫內容'),
@@ -319,7 +319,7 @@ async function signupForm(box, ctx, plan, remain) {
     onsubmit: onlyByButton(submit, async () => {
       const styles = picks.filter((p) => p.cb.checked).map((p) => p.cb.value);
       if (!styles.length) return toast('請至少勾一款', 'error');
-      submit.disabled = true;
+      const done = sending(submit);
       try {
         const got = await ctx.store.signup(plan.id, {
           styles, raincoat: plan.allowRaincoat && raincoat.checked, address: addr.read(), note: note.value.trim(),
@@ -327,7 +327,7 @@ async function signupForm(box, ctx, plan, remain) {
         toast(`報名成功！你的編號是 ${got.join('、')}`);
         notify('signup', plan.id);
         ctx.rerender();
-      } catch (err) { toast(err.message, 'error'); submit.disabled = false; }
+      } catch (err) { toast(err.message, 'error'); done(); }
     }),
   },
     h('h2', {}, '報名'),

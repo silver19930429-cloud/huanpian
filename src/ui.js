@@ -30,6 +30,24 @@ export function toast(msg, kind = 'info') {
   toastTimer = setTimeout(() => el.classList.remove('is-shown'), 3200);
 }
 
+/**
+ * 送出中：按鈕不能再按，文字換成「傳送中…」，超過 5 秒改說網路比較慢。
+ * 回傳 done()：失敗時呼叫，把按鈕變回原樣。
+ */
+export function sending(btn, label = '傳送中…') {
+  const before = btn.textContent;
+  btn.disabled = true;
+  btn.dataset.sending = '1';
+  btn.textContent = label;
+  const slow = setTimeout(() => { btn.textContent = '網路比較慢，還在試…'; }, 5000);
+  return () => {
+    clearTimeout(slow);
+    delete btn.dataset.sending;
+    btn.disabled = false;
+    btn.textContent = before;
+  };
+}
+
 export { fmtDate } from './logic/date.js';
 
 export function todayStr(offsetDays = 0) {
