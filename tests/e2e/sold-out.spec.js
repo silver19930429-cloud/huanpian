@@ -1,4 +1,4 @@
-// 計畫頁：換完（送完）的款式要一眼看得出來，也不能再勾
+// 計畫頁：額滿的款式要一眼看得出來，也不能再勾
 import { test, expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
@@ -35,7 +35,7 @@ async function setup(page, handle) {
 async function newPlan(page, kind) {
   await page.goto('/?demo=1#/new');
   await page.getByLabel('計畫名稱').fill('澎湖明信片');
-  if (kind) await page.locator('.hp-kind').filter({ hasText: kind }).click();
+  await page.locator('.hp-kind').filter({ hasText: kind }).click();
   for (let i = 1; i < 3; i += 1) await page.getByRole('button', { name: '＋ 再加一款' }).click();
   for (let i = 0; i < 3; i += 1) await page.locator('input[type=file]').nth(i).setInputFiles(IMG);
   await expect(page.locator('.hp-style__img img')).toHaveCount(3);
@@ -46,8 +46,8 @@ async function newPlan(page, kind) {
   return page.url();
 }
 
-for (const [kind, word] of [[null, '換完了'], ['贈片', '送完了']]) {
-  test(`${word}的款式：圖片變淡、貼標籤，報名表沒有勾選框`, async ({ page }) => {
+for (const [kind, word] of [['指定款式', '已額滿'], ['贈片', '已額滿']]) {
+  test(`${kind}${word}的款式：圖片變淡、貼標籤，報名表沒有勾選框`, async ({ page }) => {
     await setup(page, 'hostie');
     const url = await newPlan(page, kind);
     await setup(page, 'penpal');
@@ -69,8 +69,8 @@ for (const [kind, word] of [[null, '換完了'], ['贈片', '送完了']]) {
     await expect(form.locator('.hp-check--gone')).toHaveText(`B 款 七美${word}`);
     await expect(form.getByRole('checkbox')).toHaveCount(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await shot(page.locator('.hp-gallery'), page, `${word}-款式圖`);
-    await shot(page.locator('.hp-action'), page, `${word}-報名表`);
+    await shot(page.locator('.hp-gallery'), page, `${kind}-${word}-款式圖`);
+    await shot(page.locator('.hp-action'), page, `${kind}-${word}-報名表`);
 
     // 其他款照樣可以報名
     await page.getByLabel(/^A 款/).check();

@@ -263,7 +263,7 @@ legend { font-weight: 700; margin-bottom: var(--space-1); }
 .hp-postcard figcaption { display: grid; padding-top: var(--space-3); font-size: .9rem; }
 .hp-postcard figcaption strong { font: 600 1.15rem/1.2 var(--font-display); }
 .hp-remain { color: var(--ink-muted); font-size: .85rem; }
-/* 換完了的款式：標籤貼在圖片右上角；還在報名時圖片變淡 */
+/* 額滿的款式：標籤貼在圖片右上角；還在報名時圖片變淡 */
 .hp-postcard--gone { position: relative; }
 .hp-badge--gone { background: var(--line); color: var(--ink); white-space: nowrap; }
 .hp-postcard--gone .hp-badge--gone { position: absolute; top: var(--space-3); right: var(--space-3); }

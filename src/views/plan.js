@@ -68,7 +68,7 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
         h('strong', {}, `${s.code} 款`), s.name ? ` ${s.name}` : '',
         h('span', { class: 'hp-remain' }, remain[s.code] > 0 ? `剩 ${remain[s.code]} / ${s.quantity} 張` : `共 ${s.quantity} 張`),
       ),
-      remain[s.code] > 0 ? null : goneBadge(plan),
+      remain[s.code] > 0 ? null : goneBadge(),
     )),
   );
 
@@ -318,8 +318,8 @@ function styleEditor(plan, s, { images, top = 0, isNew = false, save, onRemove }
   return out;
 }
 
-/** 這一款沒有了：「換完了」或「送完了」的小標籤 */
-const goneBadge = (plan) => h('span', { class: 'hp-badge hp-badge--gone' }, `${isGift(plan) ? '送' : '換'}完了`);
+/** 這一款沒有了的小標籤 */
+const goneBadge = () => h('span', { class: 'hp-badge hp-badge--gone' }, '已額滿');
 
 async function signupForm(box, ctx, plan, remain) {
   const priv = await requireSetup(ctx, `/p/${plan.id}`);
@@ -330,7 +330,7 @@ async function signupForm(box, ctx, plan, remain) {
     const cb = h('input', { type: 'checkbox', value: s.code, checked: only });
     const name = `${s.code} 款${s.name ? ` ${s.name}` : ''}`;
     // 沒有了的款式不放勾選框，才不會看起來還能選
-    if (!(remain[s.code] > 0)) return { cb, el: h('div', { class: 'hp-check hp-check--gone' }, h('span', {}, name), goneBadge(plan)) };
+    if (!(remain[s.code] > 0)) return { cb, el: h('div', { class: 'hp-check hp-check--gone' }, h('span', {}, name), goneBadge()) };
     return { cb, el: h('label', { class: 'hp-check' }, cb, name, h('span', { class: 'hp-muted' }, `（剩 ${remain[s.code]} 張）`)) };
   });
   const addr = addressInputs(priv.address);
