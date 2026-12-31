@@ -95,11 +95,25 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
     );
   } else await signupForm(action, ctx, plan, remain);
 
+  if (!isHost && !myEntry && state === 'open') main.append(signupBar(action));
+
   // ── 總表
   main.append(overviewTable(ctx, plan, entries, cards, delays, isHost || !!myEntry, isHost, profiles));
 
   loadImages(isBlind(plan) ? {}
     : store.getPlanImages(id, plan.styles.map((s) => s.code), { mine: isHost }).catch((e) => { console.warn('images', e?.message); return {}; }));
+}
+
+/** 固定在畫面下方的「我要報名」：報名表單還在下面、看不到時才出現，按了捲過去 */
+function signupBar(action) {
+  const bar = h('div', { class: 'hp-signup-bar', hidden: true },
+    h('button', {
+      type: 'button', class: 'hp-btn hp-btn--primary hp-btn--block',
+      onclick: () => action.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }),
+    }, '我要報名'));
+  // 下緣多留 120px：表單露出一點點還不算看得到
+  new IntersectionObserver(([x]) => { bar.hidden = x.isIntersecting || x.boundingClientRect.top < 0; }, { rootMargin: '0px 0px -120px 0px' }).observe(action);
+  return bar;
 }
 
 /** 收片相簿入口（參加者） */
