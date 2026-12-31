@@ -62,12 +62,13 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
     return ph;
   };
   const gallery = h('section', { class: 'hp-gallery' },
-    plan.styles.map((s) => h('figure', { class: 'hp-postcard' },
+    plan.styles.map((s) => h('figure', { class: `hp-postcard${remain[s.code] > 0 ? '' : ' hp-postcard--gone'}${remain[s.code] > 0 || state !== 'open' ? '' : ' hp-postcard--dim'}` },
       isBlind(plan) ? blindPostcard() : styleImage(s),
       h('figcaption', {},
         h('strong', {}, `${s.code} 款`), s.name ? ` ${s.name}` : '',
-        h('span', { class: 'hp-remain' }, `剩 ${remain[s.code]} / ${s.quantity} 張`),
+        h('span', { class: 'hp-remain' }, remain[s.code] > 0 ? `剩 ${remain[s.code]} / ${s.quantity} 張` : `共 ${s.quantity} 張`),
       ),
+      remain[s.code] > 0 ? null : goneBadge(plan),
     )),
   );
 
@@ -317,15 +318,20 @@ function styleEditor(plan, s, { images, top = 0, isNew = false, save, onRemove }
   return out;
 }
 
+/** 這一款沒有了：「換完了」或「送完了」的小標籤 */
+const goneBadge = (plan) => h('span', { class: 'hp-badge hp-badge--gone' }, `${isGift(plan) ? '送' : '換'}完了`);
+
 async function signupForm(box, ctx, plan, remain) {
   const priv = await requireSetup(ctx, `/p/${plan.id}`);
   if (!priv) return;
   const picks = plan.styles.map((s) => {
     // 只有一款可以換時直接幫忙勾好
     const only = plan.styles.filter((x) => remain[x.code] > 0).length === 1 && remain[s.code] > 0;
-    const cb = h('input', { type: 'checkbox', value: s.code, disabled: remain[s.code] === 0, checked: only });
-    return { cb, el: h('label', { class: 'hp-check' }, cb, `${s.code} 款${s.name ? ` ${s.name}` : ''}`,
-      h('span', { class: 'hp-muted' }, remain[s.code] === 0 ? `（${isGift(plan) ? '送' : '換'}完了）` : `（剩 ${remain[s.code]} 張）`)) };
+    const cb = h('input', { type: 'checkbox', value: s.code, checked: only });
+    const name = `${s.code} 款${s.name ? ` ${s.name}` : ''}`;
+    // 沒有了的款式不放勾選框，才不會看起來還能選
+    if (!(remain[s.code] > 0)) return { cb, el: h('div', { class: 'hp-check hp-check--gone' }, h('span', {}, name), goneBadge(plan)) };
+    return { cb, el: h('label', { class: 'hp-check' }, cb, name, h('span', { class: 'hp-muted' }, `（剩 ${remain[s.code]} 張）`)) };
   });
   const addr = addressInputs(priv.address);
   const raincoat = h('input', { type: 'checkbox', checked: !!priv.raincoat });
