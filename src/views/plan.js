@@ -216,7 +216,7 @@ function planEditForm(ctx, plan, images, slots, hasEntries, waiting, onCancel) {
         const told = !moved || await notify('sendby', plan.id) || !waiting;
         if (told) toast(moved && waiting ? '已更新，也通知片友了' : '已更新計畫內容');
         else toast('已更新，但通知沒送出去，請跟片友說一聲', 'error');
-        ctx.rerender();
+        ctx.rerender({ at: '.hp-rules' });
       } catch (err) { toast(err.message, 'error'); save.disabled = false; }
     }),
   },
@@ -399,7 +399,7 @@ async function hostTools(box, ctx, plan, planUrl, report, entries, cards) {
       h('button', {
         class: 'hp-btn',
         onclick: async () => {
-          try { await ctx.store.setClosed(plan.id, !plan.closed); ctx.rerender(); } catch (err) { toast(err.message, 'error'); }
+          try { await ctx.store.setClosed(plan.id, !plan.closed); ctx.rerender({ at: '.hp-action' }); } catch (err) { toast(err.message, 'error'); }
         },
       }, plan.closed ? '重新開放報名' : '提早截止報名'),
     ),
@@ -410,7 +410,7 @@ async function hostTools(box, ctx, plan, planUrl, report, entries, cards) {
       h('button', {
         class: 'hp-btn',
         onclick: async () => {
-          try { await ctx.store.setVisibility(plan.id, isPublicPlan(plan) ? 'private' : 'public'); ctx.rerender(); } catch (err) { toast(err.message, 'error'); }
+          try { await ctx.store.setVisibility(plan.id, isPublicPlan(plan) ? 'private' : 'public'); ctx.rerender({ at: '.hp-action' }); } catch (err) { toast(err.message, 'error'); }
         },
       }, isPublicPlan(plan) ? '改成私人' : '改成公開'),
     ),
@@ -480,7 +480,7 @@ function dirHeads(uid, plan, r) {
 function overviewTable(ctx, plan, entries, cards, delays, canSee, isHost, profiles) {
   const today = todayStr();
   const rows = buildOverview(entries, cards);
-  const section = h('section', { class: 'hp-card' }, h('h2', {}, `收寄總表（${rows.length} 人）`));
+  const section = h('section', { class: 'hp-card hp-overview-card' }, h('h2', {}, `收寄總表（${rows.length} 人）`));
   if (!rows.length) {
     section.append(h('p', { class: 'hp-empty' }, isHost
       ? '還沒有人報名。把上面的文字分享到 PTT 或你的社群，片友就會來囉！'
@@ -523,7 +523,7 @@ function overviewTable(ctx, plan, entries, cards, delays, canSee, isHost, profil
               type: 'button', class: 'hp-btn hp-btn--small hp-btn--danger-line',
               onclick: async () => {
                 if (!(await askConfirm(`確定要移除 ${r.handle} 的報名嗎？這位片友的寄收紀錄也會一起刪掉。`, '移除'))) return;
-                try { await ctx.store.cancelSignup(plan.id, r.uid); toast('已移除'); ctx.rerender(); }
+                try { await ctx.store.cancelSignup(plan.id, r.uid); toast('已移除'); ctx.rerender({ at: '.hp-overview-card' }); }
                 catch (err) { toast(err.message, 'error'); }
               },
             }, '移除報名'))),
