@@ -567,6 +567,17 @@ h1, h2, strong, .hp-id, .hp-logo, .hp-style__code, .hp-steps li::before, .hp-sea
 }
 .hp-update .hp-btn { flex: none; }
 
+/* 計畫頁：固定在畫面下方的「我要報名」 */
+.hp-signup-bar { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 15; width: min(360px, calc(100% - 32px)); }
+.hp-signup-bar[hidden] { display: none; }
+.hp-signup-bar .hp-btn { min-height: 48px; box-shadow: var(--shadow-card); }
+.hp-action { scroll-margin-top: 88px; } /* 別被固定的標頭蓋住 */
+body:has(.hp-signup-bar:not([hidden])) :is(.hp-toast, .hp-update) { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 600px) {
+  #app:has(.hp-nav--tabs) .hp-signup-bar { bottom: calc(69px + env(safe-area-inset-bottom, 0px)); }
+  body:has(.hp-nav--tabs):has(.hp-signup-bar:not([hidden])) :is(.hp-toast, .hp-update) { bottom: calc(129px + env(safe-area-inset-bottom, 0px)); }
+}
+
 /* 下拉重新整理（只在從主畫面打開時出現）：頂端往下滑出的小紙條 */
 .hp-ptr {
   position: fixed; left: 50%; top: 0; z-index: 95; pointer-events: none;
