@@ -103,6 +103,7 @@ input, textarea, select, button { font: inherit; color: inherit; }
   body:has(.hp-nav--tabs) .hp-toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
   body:has(.hp-nav--tabs) .hp-update { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
 }
+.hp-demo .hp-linkbtn { min-height: 0; }
 .hp-demo { background: var(--sage-soft); color: var(--ink); padding: var(--space-2) var(--space-4); font-size: .85rem; text-align: center; }
 
 /* 版面與卡片 */
@@ -124,7 +125,7 @@ input, textarea, select, button { font: inherit; color: inherit; }
 .hp-btn:disabled { opacity: .5; cursor: not-allowed; }
 .hp-btn--primary { background: var(--leaf); border-color: var(--leaf); color: var(--paper); font-weight: 700; }
 .hp-btn--block { width: 100%; }
-.hp-linkbtn { background: none; border: 0; padding: var(--space-2) 0; color: var(--leaf); cursor: pointer; text-decoration: underline; }
+.hp-linkbtn { min-height: 44px; min-width: 44px; background: none; border: 0; padding: var(--space-2) 0; color: var(--leaf); cursor: pointer; text-decoration: underline; }
 .hp-linkbtn--danger { color: var(--coral-ink); }
 .hp-btn--danger-line { color: var(--coral-ink); border-color: var(--coral-ink); background: var(--paper); }
 /* 「更多」選單：少用、會刪東西的動作收在這裡，放在一排的最右邊 */
@@ -152,7 +153,7 @@ input, textarea, select, button { font: inherit; color: inherit; }
   -webkit-appearance: none; appearance: none; display: block; max-width: 100%; text-align: left;
 }
 input[type=date]::-webkit-date-and-time-value { text-align: left; margin: 0; }
-.hp-check { display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-1) 0; }
+.hp-check { display: flex; gap: var(--space-2); align-items: flex-start; min-height: 44px; padding: 8px 0; } /* 整列都能按，至少 44px 高 */
 .hp-check input { width: 20px; height: 20px; margin-top: 4px; accent-color: var(--leaf); }
 fieldset { border: 0; padding: 0; margin: 0; }
 legend { font-weight: 700; margin-bottom: var(--space-1); }
@@ -317,7 +318,7 @@ a.hp-social:hover { text-decoration: underline; }
 
 /* 分享格式切換 */
 .hp-segment { display: flex; gap: var(--space-1); padding: var(--space-1); background: var(--blush); border-radius: var(--radius-oval); margin-bottom: var(--space-2); }
-.hp-segment__btn { flex: 1; min-height: 36px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-oval); background: none; cursor: pointer; font-size: .85rem; color: var(--ink-muted); }
+.hp-segment__btn { flex: 1; min-height: 44px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-oval); background: none; cursor: pointer; font-size: .85rem; color: var(--ink-muted); }
 .hp-segment__btn.is-active { background: var(--paper); color: var(--ink); font-weight: 700; box-shadow: 0 1px 3px rgba(59, 47, 44, .12); }
 
 /* 確認視窗 */
@@ -405,8 +406,8 @@ a.hp-social:hover { text-decoration: underline; }
 /* 頁尾、意見回饋、站長頁 */
 #app { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; } /* 內容少時頁尾也貼在最下面 */
 #app > .hp-main { flex: 1 0 auto; width: 100%; }
-.hp-footer { display: flex; justify-content: center; flex-wrap: wrap; gap: var(--space-4); padding: var(--space-4) var(--space-4) var(--space-5); border-top: 1px solid var(--line); font-size: .85rem; }
-.hp-footer a { color: var(--ink-muted); }
+.hp-footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 0 var(--space-4); padding: var(--space-2) var(--space-4) var(--space-4); border-top: 1px solid var(--line); font-size: .85rem; }
+.hp-footer a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; justify-content: center; color: var(--ink-muted); }
 .hp-changelog { list-style: none; margin: 0; padding: 0; }
 .hp-changelog__date { display: block; font: 400 .8rem/1.4 var(--font-label); letter-spacing: .15em; color: var(--leaf); font-variant-numeric: lining-nums; }
 .hp-changelog__day h2 { margin: var(--space-1) 0 var(--space-2); }
