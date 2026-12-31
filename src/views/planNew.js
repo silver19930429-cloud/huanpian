@@ -108,11 +108,14 @@ function renderForm(main, ctx, uid, draft) {
           type: 'button', class: 'hp-linkbtn hp-linkbtn--danger',
           onclick: () => {
             if (styles.length === 1) return toast('至少要一款', 'error');
-            styles.splice(styles.indexOf(s), 1);
+            const at = styles.indexOf(s);
+            const code = styleCode(at);
+            styles.splice(at, 1);
             s.el.remove();
             relabel();
             ctx.store.deleteDraftImage(uid, s.key).catch(() => {});
             autosave();
+            toast(`已刪除 ${code} 款`, 'info', { label: '復原', run: () => restore(s, at) });
           },
         }, '刪除這款'),
       ),
@@ -126,6 +129,16 @@ function renderForm(main, ctx, uid, draft) {
     styleList.append(s.el);
     relabel();
     setKind();
+  }
+  /** 復原剛刪掉的款式：放回原本的位置，圖片也存回草稿 */
+  function restore(s, at) {
+    if (sent || !styleList.isConnected || styles.includes(s)) return;
+    if (styles.length >= MAX_STYLES) return toast(`最多 ${MAX_STYLES} 款`, 'error');
+    styleList.insertBefore(s.el, styles[at]?.el || null);
+    styles.splice(at, 0, s);
+    relabel();
+    setKind();
+    if (s.dataUrl) saveImage(s); else autosave();
   }
   const offerTitle = h('h2', {}, '你提供的明信片');
   // 盲片交換：不用選圖，畫面上用幻片的預設盲片圖

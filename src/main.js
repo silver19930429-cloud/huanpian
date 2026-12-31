@@ -34,8 +34,10 @@ export const ctx = {
   store,
   go(path) { location.hash = path; },
   async refreshProfile() { profile = user ? await store.getProfile(user.uid) : null; },
-  rerender: () => route(),
+  /** 重畫這一頁。平常回到頁首；給 at（CSS 選擇器）就留在原位，讓那一塊停在畫面上同樣的位置 */
+  rerender: ({ at } = {}) => (at ? refreshInPlace(at) : route()),
   refreshUnread: () => refreshUnread(true),
+  setTab,
 };
 
 function parseHash() {
@@ -66,7 +68,7 @@ function navIcon(name) {
 function header(path) {
   // 登入後：手機上整排移到畫面底部變成分頁列（CSS .hp-nav--tabs），電腦上維持在右上角
   const tab = (href, name, label, { children = [], ...extra } = {}) => {
-    const here = href === '#/explore' ? ['/', '/explore'].includes(path) : `#${path}` === href || (href === '#/mine' && path.startsWith('/p/'));
+    const here = href === '#/explore' ? ['/', '/explore'].includes(path) : `#${path}` === href || (href === '#/mine' && path.endsWith('/album')); // 計畫頁要讀到資料才知道是誰的，由 setTab 標
     return h('a', { href, ...extra, class: `hp-nav__tab ${extra.class || ''}`.trim(), 'aria-current': here ? 'page' : null },
       navIcon(name), h('span', { class: 'hp-nav__label' }, label), ...children);
   };
@@ -83,6 +85,14 @@ function header(path) {
     h('a', { href: '#/', class: 'hp-logo' }, h('img', { class: 'hp-logo__img', src: logoUrl, alt: '', width: 44, height: 52 }), '幻片'),
     h('nav', { class: `hp-nav${user ? ' hp-nav--tabs' : ''}`, 'aria-label': '主選單' }, nav),
   );
+}
+
+/** 標出選單現在在哪一格；href 是 null 就都不標 */
+function setTab(href) {
+  for (const a of document.querySelectorAll('.hp-nav a')) {
+    if (a.getAttribute('href') === href) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
 }
 
 const UNREAD_MS = 30_000;
@@ -128,14 +138,40 @@ function demoBanner() {
   );
 }
 
+let routeNo = 0; // 第幾次畫面，讀資料讀到一半又換頁時，舊的就不要放上去
+
 async function route() {
   if (!authReady) return;
+  routeNo += 1;
   const { path, params } = parseHash();
   const main = h('main', { class: 'hp-main' });
   app.replaceChildren(demoBanner() || '', header(path), main, footer(path));
   if (path !== '/notices') refreshUnread();
   window.scrollTo(0, 0);
+  await renderPage(main, path, params);
+}
 
+/** 先在背後畫好新的內容再整塊換掉，畫面不會閃、也不會跳回頁首 */
+async function refreshInPlace(at) {
+  routeNo += 1;
+  const no = routeNo;
+  const { path, params } = parseHash();
+  const main = h('main', { class: 'hp-main' });
+  await renderPage(main, path, params);
+  if (no !== routeNo) return;
+  const y = window.scrollY;
+  const top = document.querySelector(at)?.getBoundingClientRect().top;
+  app.querySelector('main').replaceWith(main);
+  const el = document.querySelector(at);
+  if (!el || top === undefined) { window.scrollTo(0, y); return; }
+  window.scrollBy(0, el.getBoundingClientRect().top - top);
+  // 表單收起來後那一塊變矮，可能整個跑出畫面：捲回看得到的地方
+  const box = el.getBoundingClientRect();
+  if (box.bottom < 100 || box.top > window.innerHeight - 100) el.scrollIntoView({ block: 'center' });
+}
+
+/** 依網址把內容畫進 main */
+async function renderPage(main, path, params) {
   const needLogin = (next) => ctx.go(`/login?next=${encodeURIComponent(next)}`);
   try {
     if (path === '/login') return renderLogin(main, ctx, params);
