@@ -91,14 +91,23 @@ test('不能用系統分享時改成複製連結', async ({ page }) => {
   expect(await shared(page)).toBe(url.replace('?demo=1', ''));
 });
 
-test('底部選單避開 iPhone 最下面的橫條', async ({ page }) => {
+test('底部選單避開 iPhone、安卓最下面的橫條', async ({ page }) => {
   test.skip(test.info().project.name !== 'mobile', '底部選單只有手機有');
   await setup(page, 'hostie');
   const gap = () => page.evaluate(() => window.innerHeight - document.querySelector('.hp-nav__label').getBoundingClientRect().bottom);
   expect(await gap()).toBeGreaterThanOrEqual(10);
   await shot(page, '底部選單-沒有橫條');
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 34 } });
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 34, bottomMax: 34 } });
   await expect.poll(gap).toBeGreaterThanOrEqual(34);
   await shot(page, '底部選單-有橫條');
+  // 安卓手勢橫條約 24px；網址列出現時 inset 會變 0，選單高度要不變
+  const height = () => page.evaluate(() => document.querySelector('.hp-nav').offsetHeight);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 24, bottomMax: 24 } });
+  await expect.poll(height).toBe(77);
+  expect(await gap()).toBeGreaterThanOrEqual(24);
+  await shot(page, '底部選單-安卓');
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 0, bottomMax: 24 } });
+  await page.waitForTimeout(200);
+  expect(await height()).toBe(77);
 });
