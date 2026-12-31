@@ -61,6 +61,9 @@ test('表單還在下面時出現，按了捲到表單；主揪和已報名的�
   await setup(page, 'amy');
   await page.goto(url);
   await expect(bar).toBeVisible();
+  // 提示訊息在按鈕上面，不疊在一起
+  await expect.poll(() => page.evaluate(() => document.querySelector('.hp-signup-bar').getBoundingClientRect().top
+    - document.querySelector('.hp-toast').getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(0);
   await shot(page, '固定報名按鈕');
   await bar.getByRole('button', { name: '我要報名' }).click();
   await expect(page.getByRole('heading', { name: '報名', exact: true })).toBeInViewport();
