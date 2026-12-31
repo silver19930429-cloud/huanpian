@@ -458,6 +458,24 @@ describe('寄出／收到', () => {
     await updateDoc(doc(verified('host'), 'plans', P, 'cards', 'A1-m2h'), { status: 'received', receivedAt: '2026-12-20', receivedPhotoId: null, message: '' });
     await assertFails(deleteDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-m2h')));
   });
+  it('收件人可以撤回「已收到」，退回已寄出；別人不行、也不能順便改別的', async () => {
+    await setDoc(doc(verified('host'), 'plans', P, 'cards', 'A1-h2m'), card('A1', 'h2m', 'host', 'amy'));
+    await updateDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-h2m'), { status: 'received', receivedAt: '2026-12-20', receivedPhotoId: 'ph-amy', message: '謝謝' });
+    const undo = { status: 'sent', receivedAt: null, receivedPhotoId: null, message: '' };
+    await assertFails(updateDoc(doc(verified('host'), 'plans', P, 'cards', 'A1-h2m'), undo));
+    await assertFails(updateDoc(doc(verified('bob'), 'plans', P, 'cards', 'A1-h2m'), undo));
+    await assertFails(updateDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-h2m'), { ...undo, sentAt: '2026-01-01' }));
+    await assertFails(updateDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-h2m'), { ...undo, message: '留著' }));
+    await assertFails(deleteDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-h2m'))); // 對方回報過寄出，不能整筆刪掉
+    await assertSucceeds(updateDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-h2m'), undo));
+  });
+  it('對方沒回報寄出、收件人直接按的「已收到」，只有收件人可以撤回（整筆刪掉）', async () => {
+    await setDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-h2m'),
+      card('A1', 'h2m', 'host', 'amy', { status: 'received', sentAt: null, sentPhotoId: null, receivedAt: '2026-12-20' }));
+    await assertFails(deleteDoc(doc(verified('bob'), 'plans', P, 'cards', 'A1-h2m')));
+    await assertFails(updateDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-h2m'), { status: 'sent', receivedAt: null, receivedPhotoId: null, message: '' }));
+    await assertSucceeds(deleteDoc(doc(verified('amy'), 'plans', P, 'cards', 'A1-h2m')));
+  });
   it('照片只給主揪和有報名的人看', async () => {
     await assertSucceeds(setDoc(doc(verified('amy'), 'plans', P, 'photos', 'p1'), { uid: 'amy', dataUrl: 'data:x' }));
     await assertSucceeds(getDoc(doc(verified('host'), 'plans', P, 'photos', 'p1')));

@@ -100,6 +100,17 @@ describe('通知（站內＋推播）', () => {
     expect(db.notices('amy')).toHaveLength(2);
   });
 
+  it('撤回「已收到」後再回報一次：也再通知一次', async () => {
+    const recv = () => handleNotify('host', { type: 'received', planId: 'p1', card: 'A1-m2h' }, deps);
+    const card = db.doc('plans/p1/cards/A1-m2h');
+    expect((await recv()).results).toEqual(['sent']);
+    await card.update({ status: 'sent', receivedAt: null, message: '' });
+    await card.update({ status: 'received', receivedAt: '2026-12-22', message: '這次真的收到了' });
+    expect((await recv()).results).toEqual(['sent']);
+    expect((await recv()).results).toEqual(['duplicate']);
+    expect(db.notices('amy')).toHaveLength(2);
+  });
+
   it('關掉某類推播：不推，但站內通知還在', async () => {
     db.store.set('privates/host', { notify: { signup: false } });
     expect((await handleNotify('amy', { type: 'signup', planId: 'p1' }, deps)).results).toEqual(['sent']);
