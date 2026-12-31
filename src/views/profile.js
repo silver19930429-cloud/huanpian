@@ -1,6 +1,6 @@
 import { NOTIFY_TYPES, MAIL_TYPES, wantsPush, wantsMail } from '../logic/notice.js';
 import { pushState, enablePush, disablePush } from '../push.js';
-import { h, field, toast, askConfirm } from '../ui.js';
+import { h, field, toast, sending, askConfirm } from '../ui.js';
 import { validateHandle } from '../logic/slots.js';
 import { socialsEditor, socialChips } from './socials.js';
 
@@ -133,7 +133,7 @@ export async function renderProfile(main, ctx, params) {
     class: 'hp-card hp-form',
     onsubmit: async (e) => {
       e.preventDefault();
-      saveBtn.disabled = true;
+      const done = sending(saveBtn, '儲存中…');
       try {
         const data = { address: addr.read(), raincoat: raincoat.checked };
         await ctx.store.savePrivate(data);
@@ -141,7 +141,7 @@ export async function renderProfile(main, ctx, params) {
         unsaved.clean(addrForm);
         toast('已儲存');
         if (next) ctx.go(next); else collapse();
-      } catch (e2) { toast(e2.message, 'error'); } finally { saveBtn.disabled = false; }
+      } catch (e2) { toast(e2.message, 'error'); } finally { done(); }
     },
   },
     h('h2', {}, ctx.profile ? '預設收件資料' : '第二步：預設收件資料'),
