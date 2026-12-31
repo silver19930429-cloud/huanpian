@@ -31,6 +31,9 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
   const uid = ctx.user?.uid;
   const isHost = uid === plan.hostUid;
   const myEntry = entries.find((e) => e.uid === uid);
+  // 自己開的、參加的算「我的計畫」；別人的公開計畫算「公開計畫」；別人的私人計畫都不算
+  const fromPublic = !isHost && !myEntry && isPublicPlan(plan);
+  ctx.setTab(isHost || myEntry ? '#/mine' : fromPublic ? '#/explore' : null);
   const state = planDone(entries, cards, plan) ? 'done' : signupState(plan, slots);
   const remain = remainingByStyle(plan.styles, slots);
   // 分享用 /p/代號：貼到社群會顯示計畫名稱和圖片（api/share.js），點開轉到這一頁。展示模式沒有伺服器，用原本的網址
@@ -38,6 +41,7 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
 
   // ── 標題
   const head = h('section', { class: 'hp-plan-head' },
+    fromPublic ? h('div', {}, h('a', { class: 'hp-linkbtn hp-back', href: '#/explore' }, '← 公開計畫')) : null,
     h('span', { class: 'hp-eyebrow' }, `· ${CATEGORY_EN[planCategory(plan)]} ${isGift(plan) ? 'gift' : 'swap'} ·`),
     h('span', { class: `hp-badge hp-badge--${state}` }, STATE_LABEL[state]),
     categoryTag(plan),

@@ -36,6 +36,7 @@ export const ctx = {
   async refreshProfile() { profile = user ? await store.getProfile(user.uid) : null; },
   rerender: () => route(),
   refreshUnread: () => refreshUnread(true),
+  setTab,
 };
 
 function parseHash() {
@@ -66,7 +67,7 @@ function navIcon(name) {
 function header(path) {
   // 登入後：手機上整排移到畫面底部變成分頁列（CSS .hp-nav--tabs），電腦上維持在右上角
   const tab = (href, name, label, { children = [], ...extra } = {}) => {
-    const here = href === '#/explore' ? ['/', '/explore'].includes(path) : `#${path}` === href || (href === '#/mine' && path.startsWith('/p/'));
+    const here = href === '#/explore' ? ['/', '/explore'].includes(path) : `#${path}` === href || (href === '#/mine' && path.endsWith('/album')); // 計畫頁要讀到資料才知道是誰的，由 setTab 標
     return h('a', { href, ...extra, class: `hp-nav__tab ${extra.class || ''}`.trim(), 'aria-current': here ? 'page' : null },
       navIcon(name), h('span', { class: 'hp-nav__label' }, label), ...children);
   };
@@ -83,6 +84,14 @@ function header(path) {
     h('a', { href: '#/', class: 'hp-logo' }, h('img', { class: 'hp-logo__img', src: logoUrl, alt: '', width: 44, height: 52 }), '幻片'),
     h('nav', { class: `hp-nav${user ? ' hp-nav--tabs' : ''}`, 'aria-label': '主選單' }, nav),
   );
+}
+
+/** 標出選單現在在哪一格；href 是 null 就都不標 */
+function setTab(href) {
+  for (const a of document.querySelectorAll('.hp-nav a')) {
+    if (a.getAttribute('href') === href) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
 }
 
 const UNREAD_MS = 30_000;
