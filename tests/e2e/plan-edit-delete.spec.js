@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
 const IMG = fileURLToPath(new URL('./fixtures/postcard.jpg', import.meta.url));
-const IMG2 = fileURLToPath(new URL('../../public/icon-192.png', import.meta.url));
+const IMG2 = fileURLToPath(new URL('../../public/icon-192-v2.png', import.meta.url));
 const SHOTS = process.env.SHOTS_DIR;
 const shot = async (target, name) => {
   if (!SHOTS) return;

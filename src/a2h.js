@@ -43,10 +43,10 @@ const steps = (...items) => h('ol', { class: 'hp-a2h__steps' }, items.map((x) =>
 
 function appPreview(env) {
   return h('div', { class: 'hp-a2h__app' },
-    h('img', { src: './icon-192.png', alt: '', width: 56, height: 56 }),
+    h('img', { src: './icon-192-v2.png', alt: '', width: 56, height: 56 }),
     h('div', {},
       h('strong', {}, '幻片'),
-      h('p', { class: 'hp-muted' }, `加好後，${env === 'desktop' ? '電腦桌面' : '手機主畫面'}會多一個貓咪郵票圖示，點一下就直接打開，不用再找網址。`)),
+      h('p', { class: 'hp-muted' }, `加好後，${env === 'desktop' ? '電腦桌面' : '手機主畫面'}會多一個貓咪圖示，點一下就直接打開，不用再找網址。`)),
   );
 }
 

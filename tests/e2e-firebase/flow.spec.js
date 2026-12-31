@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
 const IMG = fileURLToPath(new URL('../e2e/fixtures/postcard.jpg', import.meta.url));
-const IMG2 = fileURLToPath(new URL('../../public/icon-192.png', import.meta.url));
+const IMG2 = fileURLToPath(new URL('../../public/icon-192-v2.png', import.meta.url));
 const AUTH = 'http://127.0.0.1:9099';
 const PROJECT = 'demo-huanpian';
 

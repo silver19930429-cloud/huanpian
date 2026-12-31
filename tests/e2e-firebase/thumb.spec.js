@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
-const IMG = fileURLToPath(new URL('../../public/icon-512.png', import.meta.url));
+const IMG = fileURLToPath(new URL('../../public/icon-512-v2.png', import.meta.url));
 const IMG2 = fileURLToPath(new URL('../e2e/fixtures/postcard.jpg', import.meta.url));
 const AUTH = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/demo-huanpian/accounts';
 const DB = 'http://127.0.0.1:8080/v1/projects/demo-huanpian/databases/(default)/documents';
