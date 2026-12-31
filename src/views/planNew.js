@@ -1,4 +1,4 @@
-import { h, field, toast, onlyByButton, compressImage, todayStr, fmtDate, askConfirm } from '../ui.js';
+import { h, field, toast, sending, onlyByButton, compressImage, todayStr, fmtDate, askConfirm } from '../ui.js';
 import { styleCode, planKind, CATEGORY_NOUN, MAX_STYLES } from '../logic/slots.js';
 import { categoryPicker } from './category.js';
 import { blindPostcard } from './blind.js';
@@ -108,11 +108,14 @@ function renderForm(main, ctx, uid, draft) {
           type: 'button', class: 'hp-linkbtn hp-linkbtn--danger',
           onclick: () => {
             if (styles.length === 1) return toast('至少要一款', 'error');
-            styles.splice(styles.indexOf(s), 1);
+            const at = styles.indexOf(s);
+            const code = styleCode(at);
+            styles.splice(at, 1);
             s.el.remove();
             relabel();
             ctx.store.deleteDraftImage(uid, s.key).catch(() => {});
             autosave();
+            toast(`已刪除 ${code} 款`, 'info', { label: '復原', run: () => restore(s, at) });
           },
         }, '刪除這款'),
       ),
@@ -126,6 +129,16 @@ function renderForm(main, ctx, uid, draft) {
     styleList.append(s.el);
     relabel();
     setKind();
+  }
+  /** 復原剛刪掉的款式：放回原本的位置，圖片也存回草稿 */
+  function restore(s, at) {
+    if (sent || !styleList.isConnected || styles.includes(s)) return;
+    if (styles.length >= MAX_STYLES) return toast(`最多 ${MAX_STYLES} 款`, 'error');
+    styleList.insertBefore(s.el, styles[at]?.el || null);
+    styles.splice(at, 0, s);
+    relabel();
+    setKind();
+    if (s.dataUrl) saveImage(s); else autosave();
   }
   const offerTitle = h('h2', {}, '你提供的明信片');
   // 盲片交換：不用選圖，畫面上用幻片的預設盲片圖
@@ -207,10 +220,7 @@ function renderForm(main, ctx, uid, draft) {
     onsubmit: onlyByButton(submit, async () => {
       if (!blind() && styles.some((s) => !s.dataUrl)) return toast(`每一款都要放一張${noun()}圖`, 'error');
       if (closeDate.value && closeDate.value > sendBy.value) return toast('報名截止日要在寄出期限之前', 'error');
-      const label = submit.textContent;
-      submit.disabled = true;
-      submit.textContent = '建立中…';
-      const slow = setTimeout(() => { submit.textContent = '網路比較慢，還在試…'; }, 5000);
+      const done = sending(submit, '建立中…');
       try {
         const images = {};
         const plan = {
@@ -239,9 +249,8 @@ function renderForm(main, ctx, uid, draft) {
         if (form.isConnected) ctx.go(`/p/${id}`); // 等的時候已經去看別頁，就不要硬拉走
       } catch (err) {
         toast(err.message, 'error');
-        submit.disabled = false;
-        submit.textContent = label;
-      } finally { clearTimeout(slow); }
+        done();
+      }
     }),
   },
     h('section', { class: 'hp-card' },

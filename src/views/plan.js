@@ -1,4 +1,4 @@
-import { h, field, toast, onlyByButton, fmtDate, askConfirm, todayStr, compressImage } from '../ui.js';
+import { h, field, toast, sending, onlyByButton, fmtDate, askConfirm, todayStr, compressImage } from '../ui.js';
 import { myCards,
   remainingByStyle, signupState, myTodo, planCategory, CATEGORY_NOUN, CATEGORY_EN, buildOverview, canCancel, cardId, planDone, planProgress, highestTaken, nextStyleCodes, MAX_QUANTITY, MAX_STYLES, albumItems, isPublicPlan, isBlind, planKind, isWrite, isGift, cardDirs, backDays,
 } from '../logic/slots.js';
@@ -31,6 +31,9 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
   const uid = ctx.user?.uid;
   const isHost = uid === plan.hostUid;
   const myEntry = entries.find((e) => e.uid === uid);
+  // 自己開的、參加的算「我的計畫」；別人的公開計畫算「公開計畫」；別人的私人計畫都不算
+  const fromPublic = !isHost && !myEntry && isPublicPlan(plan);
+  ctx.setTab(isHost || myEntry ? '#/mine' : fromPublic ? '#/explore' : null);
   const state = planDone(entries, cards, plan) ? 'done' : signupState(plan, slots);
   const remain = remainingByStyle(plan.styles, slots);
   // 分享用 /p/代號：貼到社群會顯示計畫名稱和圖片（api/share.js），點開轉到這一頁。展示模式沒有伺服器，用原本的網址
@@ -38,6 +41,7 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
 
   // ── 標題
   const head = h('section', { class: 'hp-plan-head' },
+    fromPublic ? h('div', {}, h('a', { class: 'hp-linkbtn hp-back', href: '#/explore' }, '← 公開計畫')) : null,
     h('span', { class: 'hp-eyebrow' }, `· ${CATEGORY_EN[planCategory(plan)]} ${isGift(plan) ? 'gift' : 'swap'} ·`),
     h('span', { class: `hp-badge hp-badge--${state}` }, STATE_LABEL[state]),
     categoryTag(plan),
@@ -95,11 +99,25 @@ export async function renderPlan(main, ctx, id, params = new URLSearchParams()) 
     );
   } else await signupForm(action, ctx, plan, remain);
 
+  if (!isHost && !myEntry && state === 'open') main.append(signupBar(action));
+
   // ── 總表
   main.append(overviewTable(ctx, plan, entries, cards, delays, isHost || !!myEntry, isHost, profiles));
 
   loadImages(isBlind(plan) ? {}
     : store.getPlanImages(id, plan.styles.map((s) => s.code), { mine: isHost }).catch((e) => { console.warn('images', e?.message); return {}; }));
+}
+
+/** 固定在畫面下方的「我要報名」：報名表單還在下面、看不到時才出現，按了捲過去 */
+function signupBar(action) {
+  const bar = h('div', { class: 'hp-signup-bar', hidden: true },
+    h('button', {
+      type: 'button', class: 'hp-btn hp-btn--primary hp-btn--block',
+      onclick: () => action.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }),
+    }, '我要報名'));
+  // 下緣多留 120px：表單露出一點點還不算看得到
+  new IntersectionObserver(([x]) => { bar.hidden = x.isIntersecting || x.boundingClientRect.top < 0; }, { rootMargin: '0px 0px -120px 0px' }).observe(action);
+  return bar;
 }
 
 /** 收片相簿入口（參加者） */
@@ -195,7 +213,7 @@ function planEditForm(ctx, plan, images, slots, hasEntries, waiting, onCancel) {
       if (!isBlind(plan) && added.some((s) => !s.newImage)) return toast(`新增的款式要放一張${noun}圖`, 'error');
       const moved = sendBy.value !== plan.sendBy;
       try { checkSendBy(plan, sendBy.value, todayStr()); } catch (err) { return toast(err.message, 'error'); }
-      save.disabled = true;
+      const done = sending(save, '儲存中…');
       try {
         await ctx.store.updatePlanInfo(plan.id, {
           title: title.value.trim(),
@@ -216,8 +234,8 @@ function planEditForm(ctx, plan, images, slots, hasEntries, waiting, onCancel) {
         const told = !moved || await notify('sendby', plan.id) || !waiting;
         if (told) toast(moved && waiting ? '已更新，也通知片友了' : '已更新計畫內容');
         else toast('已更新，但通知沒送出去，請跟片友說一聲', 'error');
-        ctx.rerender();
-      } catch (err) { toast(err.message, 'error'); save.disabled = false; }
+        ctx.rerender({ at: '.hp-rules' });
+      } catch (err) { toast(err.message, 'error'); done(); }
     }),
   },
     h('h2', {}, '編輯計畫內容'),
@@ -319,7 +337,7 @@ async function signupForm(box, ctx, plan, remain) {
     onsubmit: onlyByButton(submit, async () => {
       const styles = picks.filter((p) => p.cb.checked).map((p) => p.cb.value);
       if (!styles.length) return toast('請至少勾一款', 'error');
-      submit.disabled = true;
+      const done = sending(submit);
       try {
         const got = await ctx.store.signup(plan.id, {
           styles, raincoat: plan.allowRaincoat && raincoat.checked, address: addr.read(), note: note.value.trim(),
@@ -327,7 +345,7 @@ async function signupForm(box, ctx, plan, remain) {
         toast(`報名成功！你的編號是 ${got.join('、')}`);
         notify('signup', plan.id);
         ctx.rerender();
-      } catch (err) { toast(err.message, 'error'); submit.disabled = false; }
+      } catch (err) { toast(err.message, 'error'); done(); }
     }),
   },
     h('h2', {}, '報名'),
@@ -399,7 +417,7 @@ async function hostTools(box, ctx, plan, planUrl, report, entries, cards) {
       h('button', {
         class: 'hp-btn',
         onclick: async () => {
-          try { await ctx.store.setClosed(plan.id, !plan.closed); ctx.rerender(); } catch (err) { toast(err.message, 'error'); }
+          try { await ctx.store.setClosed(plan.id, !plan.closed); ctx.rerender({ at: '.hp-action' }); } catch (err) { toast(err.message, 'error'); }
         },
       }, plan.closed ? '重新開放報名' : '提早截止報名'),
     ),
@@ -410,7 +428,7 @@ async function hostTools(box, ctx, plan, planUrl, report, entries, cards) {
       h('button', {
         class: 'hp-btn',
         onclick: async () => {
-          try { await ctx.store.setVisibility(plan.id, isPublicPlan(plan) ? 'private' : 'public'); ctx.rerender(); } catch (err) { toast(err.message, 'error'); }
+          try { await ctx.store.setVisibility(plan.id, isPublicPlan(plan) ? 'private' : 'public'); ctx.rerender({ at: '.hp-action' }); } catch (err) { toast(err.message, 'error'); }
         },
       }, isPublicPlan(plan) ? '改成私人' : '改成公開'),
     ),
@@ -480,7 +498,7 @@ function dirHeads(uid, plan, r) {
 function overviewTable(ctx, plan, entries, cards, delays, canSee, isHost, profiles) {
   const today = todayStr();
   const rows = buildOverview(entries, cards);
-  const section = h('section', { class: 'hp-card' }, h('h2', {}, `收寄總表（${rows.length} 人）`));
+  const section = h('section', { class: 'hp-card hp-overview-card' }, h('h2', {}, `收寄總表（${rows.length} 人）`));
   if (!rows.length) {
     section.append(h('p', { class: 'hp-empty' }, isHost
       ? '還沒有人報名。把上面的文字分享到 PTT 或你的社群，片友就會來囉！'
@@ -523,7 +541,7 @@ function overviewTable(ctx, plan, entries, cards, delays, canSee, isHost, profil
               type: 'button', class: 'hp-btn hp-btn--small hp-btn--danger-line',
               onclick: async () => {
                 if (!(await askConfirm(`確定要移除 ${r.handle} 的報名嗎？這位片友的寄收紀錄也會一起刪掉。`, '移除'))) return;
-                try { await ctx.store.cancelSignup(plan.id, r.uid); toast('已移除'); ctx.rerender(); }
+                try { await ctx.store.cancelSignup(plan.id, r.uid); toast('已移除'); ctx.rerender({ at: '.hp-overview-card' }); }
                 catch (err) { toast(err.message, 'error'); }
               },
             }, '移除報名'))),

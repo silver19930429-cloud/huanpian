@@ -18,16 +18,41 @@ export function h(tag, props = {}, ...children) {
 }
 
 let toastTimer;
-export function toast(msg, kind = 'info') {
+/** action：{ label, run }，提示右邊多一顆按鈕（例如「復原」），留久一點讓人來得及按 */
+export function toast(msg, kind = 'info', action = null) {
   let el = document.getElementById('hp-toast');
   if (!el) {
     el = h('div', { id: 'hp-toast', role: 'status', 'aria-live': 'polite' });
     document.body.append(el);
   }
-  el.textContent = msg;
-  el.className = `hp-toast hp-toast--${kind} is-shown`;
+  el.replaceChildren(msg);
+  if (action) {
+    el.append(h('button', {
+      type: 'button', class: 'hp-toast__btn',
+      onclick: () => { el.classList.remove('is-shown'); action.run(); },
+    }, action.label));
+  }
+  el.className = `hp-toast hp-toast--${kind}${action ? ' hp-toast--action' : ''} is-shown`;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('is-shown'), 3200);
+  toastTimer = setTimeout(() => el.classList.remove('is-shown'), action ? 7000 : 3200);
+}
+
+/**
+ * 送出中：按鈕不能再按，文字換成「傳送中…」，超過 5 秒改說網路比較慢。
+ * 回傳 done()：失敗時呼叫，把按鈕變回原樣。
+ */
+export function sending(btn, label = '傳送中…') {
+  const before = btn.textContent;
+  btn.disabled = true;
+  btn.dataset.sending = '1';
+  btn.textContent = label;
+  const slow = setTimeout(() => { btn.textContent = '網路比較慢，還在試…'; }, 5000);
+  return () => {
+    clearTimeout(slow);
+    delete btn.dataset.sending;
+    btn.disabled = false;
+    btn.textContent = before;
+  };
 }
 
 export { fmtDate } from './logic/date.js';
