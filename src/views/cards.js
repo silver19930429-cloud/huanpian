@@ -1,6 +1,6 @@
 // 第 2 階段：寄出／收到回報（我要寄的、我要收的）與照片。
 import { h, field, toast, sending, onlyByButton, fmtDate, todayStr, compressImage, askConfirm } from '../ui.js';
-import { myCards, planProgress, cardId, cardDirs, isWrite, backDays, STATUS_LABEL } from '../logic/slots.js';
+import { myCards, planProgress, cardId, cardDirs, isWrite, backDays, canUndoReceived, STATUS_LABEL } from '../logic/slots.js';
 import { dueDate, delayCount, canDelay, canMarkLost, MAX_DELAYS } from '../logic/deadlines.js';
 import { notify } from '../notify.js';
 
@@ -67,12 +67,12 @@ export function myCardsPanel(ctx, plan, entries, cards, delays = {}, { recv = []
     return section;
   }
   if (cardDirs(plan).length === 1) { // 贈片：主揪只有要寄的，片友只有要收的
-    section.append(uid === plan.hostUid ? sendBlock(ctx, plan, mine, delays, cards) : receiveBlock(ctx, plan, mine, recv));
+    section.append(uid === plan.hostUid ? sendBlock(ctx, plan, mine, delays, cards) : receiveBlock(ctx, plan, mine, recv, cards));
     return section;
   }
   section.append(...(isWrite(plan) && uid !== plan.hostUid
-    ? [receiveBlock(ctx, plan, mine, recv), sendBlock(ctx, plan, mine, delays, cards)] // 代寫片的片友要先收到才寄，收的放前面
-    : [sendBlock(ctx, plan, mine, delays, cards), receiveBlock(ctx, plan, mine, recv)]));
+    ? [receiveBlock(ctx, plan, mine, recv, cards), sendBlock(ctx, plan, mine, delays, cards)] // 代寫片的片友要先收到才寄，收的放前面
+    : [sendBlock(ctx, plan, mine, delays, cards), receiveBlock(ctx, plan, mine, recv, cards)]));
   return section;
 }
 
@@ -167,7 +167,7 @@ function sendBlock(ctx, plan, { toSend, locked, sent }, delays, cards) {
 }
 
 /** recv：從通知點進來要回報收到的片（id），會自動打開表單並捲過去 */
-function receiveBlock(ctx, plan, { toReceive, received }, recv = []) {
+function receiveBlock(ctx, plan, { toReceive, received }, recv = [], cards = {}) {
   const box = h('div', { class: 'hp-mycards__block' }, h('h3', {}, `我要收的（${toReceive.length} 張還沒收到）`));
   if (!toReceive.length) {
     box.append(h('p', { class: 'hp-empty' }, received.length ? '全部收到了！' : '目前沒有要收的片。'));
@@ -197,6 +197,14 @@ function receiveBlock(ctx, plan, { toReceive, received }, recv = []) {
       h('span', {}, h('strong', {}, c.slot), ` ${peerText(c)}`),
       h('span', { class: 'hp-status hp-status--received' }, `已收到 ${fmtDate(c.card.receivedAt)}`),
       photoButton(ctx, plan.id, c.card.receivedPhotoId),
+      canUndoReceived(plan, cards, c.id) ? h('button', {
+        type: 'button', class: 'hp-btn hp-btn--small',
+        onclick: async () => {
+          const extra = c.card.receivedPhotoId || c.card.message ? '你附的照片和留言會一起拿掉。' : '';
+          if (!(await askConfirm(`撤回 ${c.slot} 的「已收到」？${extra}`, '撤回'))) return;
+          try { await ctx.store.undoReceived(plan.id, c.id); toast('已撤回'); ctx.rerender({ at: cardAt(c.id) }); } catch (err) { toast(err.message, 'error'); }
+        },
+      }, '撤回') : null,
     ))));
   }
   return box;

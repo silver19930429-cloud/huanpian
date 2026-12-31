@@ -1,6 +1,6 @@
 // 展示模式：所有資料存在這台瀏覽器的 localStorage，不連任何伺服器。
 // 用途：預覽網址、自動測試、還沒設定 Firebase 前先試玩。
-import { lowestFreeNumber, signupState, cardId, canCancel, editStyles, planCategory, isGift, cardDirs, waitsForBlank, addressNeeded, exchangeOpen, ANON_HANDLE } from '../logic/slots.js';
+import { lowestFreeNumber, signupState, cardId, canCancel, editStyles, planCategory, isGift, cardDirs, waitsForBlank, canUndoReceived, addressNeeded, exchangeOpen, ANON_HANDLE } from '../logic/slots.js';
 import { checkSendBy, checkBackDays, stillSending } from '../logic/deadlines.js';
 import { todayTaipei } from '../logic/date.js';
 import { buildNotice } from '../logic/notice.js';
@@ -439,6 +439,18 @@ export async function markReceived(id, item, { date, photo, message }) {
     status: 'received', receivedAt: date, receivedPhotoId: photoId, message: message || '',
   };
   addNotice(db, from, 'received', { plan: p, planId: id, who: db.profiles[u.uid]?.handle || '片友', slots: [item.slot], date, message });
+  save(db);
+}
+
+/** 收件人撤回「已收到」：對方回報過寄出就退回「已寄出」，沒有的話退回「待寄出」 */
+export async function undoReceived(id, cid) {
+  const u = me();
+  const db = load();
+  const p = db.plans[id];
+  const c = p?.cards?.[cid];
+  if (!c || c.to !== u.uid || !canUndoReceived(p, p.cards, cid)) throw new Error('不能撤回');
+  if (c.sentAt) Object.assign(c, { status: 'sent', receivedAt: null, receivedPhotoId: null, message: '' });
+  else delete p.cards[cid];
   save(db);
 }
 

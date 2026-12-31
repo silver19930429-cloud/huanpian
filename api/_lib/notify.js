@@ -100,7 +100,7 @@ export async function handleNotify(uid, body, deps) {
   for (const cid of ids) {
     const snap = await deps.db.doc(`plans/${planId}/cards/${cid}`).get();
     if (!snap.exists) throw new NotifyError('no-card', 404);
-    cards.push({ ...snap.data(), cid, createdMs: snap.createTime.toMillis() });
+    cards.push({ ...snap.data(), cid, createdMs: snap.createTime.toMillis(), updatedMs: snap.updateTime.toMillis() });
   }
 
   if (type === 'sent') {
@@ -119,11 +119,11 @@ export async function handleNotify(uid, body, deps) {
     return { results };
   }
 
-  // received
+  // received：代號加上更新時間，撤回後再回報一次也會通知（回報收到後內容不能再改，所以同一次回報不會重複）
   const c = cards[0];
   if (c.to !== uid || c.status !== 'received') throw new NotifyError('not-yours', 403);
   const r = await deliver(deps, {
-    planId, plan, to: c.from, type, key: `received-${reportStamp([c])}-${c.cid}`,
+    planId, plan, to: c.from, type, key: `received-${reportStamp([c])}-${c.updatedMs}-${c.cid}`,
     data: { who, slots: [c.slot], date: c.receivedAt, message: c.message },
   });
   return { results: [r] };

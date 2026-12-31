@@ -18,7 +18,7 @@ import { checkFeedback, checkNews } from '../logic/admin.js';
 import { checkSendBy, checkBackDays } from '../logic/deadlines.js';
 import { todayTaipei } from '../logic/date.js';
 import { checkChangelog } from '../logic/changelog.js';
-import { lowestFreeNumber, signupState, parseSlotId, cardId, canCancel, editStyles, planCategory, isWrite, isGift, cardDirs, waitsForBlank, addressNeeded } from '../logic/slots.js';
+import { lowestFreeNumber, signupState, parseSlotId, cardId, canCancel, editStyles, planCategory, isWrite, isGift, cardDirs, waitsForBlank, canUndoReceived, addressNeeded } from '../logic/slots.js';
 
 import { clearDraft } from './draft.js';
 export * from './draft.js'; // 開新計畫的草稿（只存這台裝置）
@@ -682,6 +682,18 @@ export async function markReceived(id, item, { date, photo, message }) {
     b.set(ref, { slot: item.slot, dir: item.dir, from, to, sentAt: null, sentPhotoId: null, ...recv });
   }
   try { await b.commit(); } catch { throw new Error('回報失敗，請重新整理再試一次'); }
+}
+
+/** 收件人撤回「已收到」：對方回報過寄出就退回「已寄出」，沒有的話退回「待寄出」 */
+export async function undoReceived(id, cid) {
+  const [plan, cards] = await Promise.all([getPlan(id), listCards(id)]);
+  if (!canUndoReceived(plan, cards, cid)) throw new Error('不能撤回');
+  const ref = doc(db, 'plans', id, 'cards', cid);
+  // 照片檔片友沒有權限刪，只是不再連到這張片，主揪刪除計畫時會一起清掉
+  try {
+    if (cards[cid].sentAt) await updateDoc(ref, { status: 'sent', receivedAt: null, receivedPhotoId: null, message: '' });
+    else await deleteDoc(ref);
+  } catch { throw new Error('撤回失敗，請重新整理再試一次'); }
 }
 
 export async function getPhoto(id, photoId) {

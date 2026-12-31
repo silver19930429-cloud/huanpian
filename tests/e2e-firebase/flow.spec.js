@@ -206,6 +206,16 @@ test('Firebase：註冊驗證、開團、報名、地址權限', async ({ page }
   // 通知：片友收到「主揪收到了」，帶留言
   const recvNotice = await expectNotice((n) => n.title === `host_${run} 收到你的片了`);
   expect(recvNotice.body).toContain('對方說：「收到囉」');
+  // 按錯了：撤回「已收到」（通過正式權限規則），再回報一次，片友會再收到通知
+  const gotRow = page.locator('.hp-donelist li', { hasText: '已收到' });
+  await gotRow.getByRole('button', { name: '撤回' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '撤回' }).click();
+  await expect(page.getByRole('heading', { name: '我要收的（1 張還沒收到）' })).toBeVisible();
+  if (!(await page.getByRole('button', { name: '確認收到' }).isVisible())) await page.getByRole('button', { name: '收到了', exact: true }).click();
+  await page.getByLabel('留言').fill('這次真的收到了');
+  await page.getByRole('button', { name: '確認收到' }).click();
+  await expect(page.getByText('全部收到了！')).toBeVisible();
+  await expectNotice((n) => n.title === `host_${run} 收到你的片了` && n.body.includes('這次真的收到了'));
   // 主揪還沒寄，先改寄出期限：片友收到通知（真的經過伺服器）
   await page.getByRole('button', { name: '編輯計畫內容' }).click();
   await page.getByLabel('寄出期限').fill('2099-02-15');

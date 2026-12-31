@@ -343,6 +343,14 @@ export function waitsForBlank(plan, cards, cid) {
   if (!isWrite(plan) || !cid.endsWith('-m2h')) return false;
   return cards?.[cid.replace(/m2h$/, 'h2m')]?.status !== 'received';
 }
+/**
+ * 收件人能不能撤回「已收到」：按錯時可以退回。
+ * 代寫片的片友已經把這張寄回去了，就代表真的收到，不能撤回。
+ */
+export function canUndoReceived(plan, cards, cid) {
+  if (cards?.[cid]?.status !== 'received') return false;
+  return !(isWrite(plan) && cid.endsWith('-h2m') && cards[cid.replace(/h2m$/, 'm2h')]);
+}
 export function isBlind(plan) {
   return plan?.kind === 'blind';
 }

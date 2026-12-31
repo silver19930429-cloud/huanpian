@@ -277,9 +277,19 @@ service cloud.firestore {
           || (request.auth.uid in [resource.data.from, resource.data.to]
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lost', 'lostAt'])
             && request.resource.data.lost == true && request.resource.data.lostAt is string)
+        ) || (
+          // 收件人按錯，撤回「已收到」：退回已寄出，留言和照片清掉
+          verified() && resource.data.status == 'received' && request.auth.uid == resource.data.to
+            && resource.data.sentAt is string
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'receivedAt', 'receivedPhotoId', 'message'])
+            && request.resource.data.status == 'sent' && request.resource.data.receivedAt == null
+            && request.resource.data.receivedPhotoId == null && request.resource.data.message == ''
         );
         // 寄件人可以撤回「已寄出」（還沒被收到前）；主揪移除片友時一起清掉
-        allow delete: if signedIn() && ((request.auth.uid == resource.data.from && resource.data.status == 'sent') || isHost());
+        // 對方沒回報過寄出、收件人直接按的「已收到」，收件人撤回時整筆刪掉
+        allow delete: if signedIn() && ((request.auth.uid == resource.data.from && resource.data.status == 'sent')
+          || (request.auth.uid == resource.data.to && resource.data.status == 'received' && resource.data.sentAt == null)
+          || isHost());
       }
 
       // 延期：寄件人在寄出前把期限延後 2 週，每張最多 2 次
