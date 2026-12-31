@@ -263,6 +263,14 @@ legend { font-weight: 700; margin-bottom: var(--space-1); }
 .hp-postcard figcaption { display: grid; padding-top: var(--space-3); font-size: .9rem; }
 .hp-postcard figcaption strong { font: 600 1.15rem/1.2 var(--font-display); }
 .hp-remain { color: var(--ink-muted); font-size: .85rem; }
+/* 額滿的款式：標籤貼在圖片右上角；還在報名時圖片變淡 */
+.hp-postcard--gone { position: relative; }
+.hp-badge--gone { background: var(--line); color: var(--ink); white-space: nowrap; }
+.hp-postcard--gone .hp-badge--gone { position: absolute; top: var(--space-3); right: var(--space-3); }
+.hp-postcard--dim img, .hp-postcard--dim .hp-postcard__ph, .hp-postcard--dim .hp-blind { opacity: .4; filter: grayscale(1); }
+.hp-check--gone { padding-left: calc(27px + var(--space-2)); color: var(--ink-muted); } /* 空出勾選框的位置，名稱才會對齊 */
+.hp-check--gone > span:first-child { text-decoration: line-through; }
+.hp-check--gone .hp-badge { flex: none; }
 .hp-action { border: 2px solid var(--sage); }
 .hp-ptt { width: 100%; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--blush); }
 /* 地址小卡：郵票齒孔。遮罩＝中間整塊＋四角各挖四分之一圓的小格，round 讓每邊剛好排滿整數格 */

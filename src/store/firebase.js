@@ -437,7 +437,7 @@ export async function signup(id, { styles, raincoat, address, note }) {
     for (const code of styles) {
       const s = plan.styles.find((x) => x.code === code);
       const n = s && lowestFreeNumber(code, s.quantity, [...taken, ...picks]);
-      if (!n) throw new Error(`${code} 款已經${isGift(plan) ? '送' : '換'}完了`);
+      if (!n) throw new Error(`${code} 款已額滿`);
       picks.push(`${code}${n}`);
     }
     const b = writeBatch(db);
