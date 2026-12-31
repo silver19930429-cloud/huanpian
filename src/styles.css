@@ -41,11 +41,15 @@
   --radius-oval: 999px;  /* 標籤、按鈕 */
   --shadow-card: 0 6px 18px rgba(59, 47, 44, .12);
   --border-stamp: 3px dashed;
+
+  /* 手機底部分頁列：下面至少留 10px，iPhone 有橫條的再多留。env() 要 index.html 的 viewport-fit=cover 才有值 */
+  --hp-tabs-pad: max(10px, env(safe-area-inset-bottom, 0px));
+  --hp-tabs-h: calc(53px + var(--hp-tabs-pad));
 }
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--blush); color: var(--ink); font: 16px/1.7 var(--font-body); font-variant-numeric: lining-nums; }
+body { margin: 0; padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); background: var(--blush); color: var(--ink); font: 16px/1.7 var(--font-body); font-variant-numeric: lining-nums; }
 /* Cormorant 預設是古典數字（1 看起來像 ɪ），全站改用等高數字 */
 h1, h2, strong, .hp-id, .hp-steps li::before, .hp-seal { font-variant-numeric: lining-nums; }
 h1, h2 { font-family: var(--font-display); font-weight: 600; color: var(--ink); }
@@ -71,11 +75,13 @@ input, textarea, select, button { font: inherit; color: inherit; }
 .hp-header {
   position: sticky; top: 0; z-index: 10;
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
-  padding: var(--space-2) var(--space-4); background: var(--paper); border-bottom: 1px solid var(--line);
+  padding: calc(var(--space-1) + env(safe-area-inset-top, 0px)) var(--space-4) var(--space-1); background: var(--paper); border-bottom: 1px solid var(--line);
 }
-.hp-logo { display: flex; align-items: center; gap: var(--space-2); font: 600 1.35rem/1 var(--font-display); color: var(--ink); text-decoration: none; white-space: nowrap; flex: none; }
-.hp-logo__img { width: 44px; height: 52px; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(59, 47, 44, .18)); }
-.hp-nav { display: flex; gap: var(--space-3); flex-wrap: wrap; justify-content: flex-end; }
+.hp-logo { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; font: 600 1.25rem/1 var(--font-display); color: var(--ink); text-decoration: none; white-space: nowrap; flex: none; }
+.hp-logo__img { width: 32px; height: 38px; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(59, 47, 44, .18)); }
+.hp-nav { display: flex; gap: var(--space-3); flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+.hp-share { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 44px; padding: 0 var(--space-2); margin-right: calc(-1 * var(--space-2)); border: 0; background: none; color: var(--leaf); font-size: .95rem; font-weight: 700; cursor: pointer; }
+.hp-share__ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-width: 420px) { .hp-nav { gap: var(--space-1) var(--space-3); } .hp-nav a { font-size: .9rem; } }
 .hp-nav a { color: var(--ink); text-decoration: none; font-size: .95rem; white-space: nowrap; }
 .hp-nav__me { max-width: 9em; overflow-wrap: anywhere; font-weight: 700; color: var(--leaf) !important; }
@@ -87,11 +93,11 @@ input, textarea, select, button { font: inherit; color: inherit; }
   .hp-nav--tabs {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
     display: grid; grid-template-columns: repeat(5, 1fr); gap: 0;
-    padding: 0 0 env(safe-area-inset-bottom, 0px); background: var(--paper); border-top: 1px solid var(--line);
+    padding: 0; background: var(--paper); border-top: 1px solid var(--line);
   }
   .hp-nav--tabs a.hp-nav__tab {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-    min-height: 56px; padding: var(--space-1) 2px; font-size: .72rem; color: var(--ink-muted); min-width: 0;
+    min-height: calc(52px + var(--hp-tabs-pad)); padding: var(--space-1) 2px var(--hp-tabs-pad); /* 留白算在每一格裡，按到也有反應 */ font-size: .72rem; color: var(--ink-muted); min-width: 0;
   }
   .hp-nav--tabs a.hp-nav__tab[aria-current="page"] { color: var(--leaf); }
   .hp-nav--tabs .hp-nav__ic { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -99,9 +105,9 @@ input, textarea, select, button { font: inherit; color: inherit; }
   .hp-nav--tabs .hp-nav__me { max-width: none; font-weight: 400; color: var(--ink-muted) !important; }
   .hp-nav--tabs .hp-nav__me[aria-current="page"] { color: var(--leaf) !important; }
   .hp-nav--tabs .hp-dot { top: 6px; right: calc(50% - 16px); }
-  #app:has(.hp-nav--tabs) { padding-bottom: calc(57px + env(safe-area-inset-bottom, 0px)); }
-  body:has(.hp-nav--tabs) .hp-toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
-  body:has(.hp-nav--tabs) .hp-update { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+  #app:has(.hp-nav--tabs) { padding-bottom: var(--hp-tabs-h); }
+  body:has(.hp-nav--tabs) .hp-toast { bottom: calc(23px + var(--hp-tabs-h)); }
+  body:has(.hp-nav--tabs) .hp-update { bottom: calc(15px + var(--hp-tabs-h)); }
 }
 .hp-demo .hp-linkbtn { min-height: 0; }
 .hp-demo { background: var(--sage-soft); color: var(--ink); padding: var(--space-2) var(--space-4); font-size: .85rem; text-align: center; }
@@ -304,7 +310,7 @@ legend { font-weight: 700; margin-bottom: var(--space-1); }
 
 /* 提示訊息 */
 .hp-toast {
-  position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
+  position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
   max-width: calc(100% - 32px); padding: var(--space-3) var(--space-4); border-radius: var(--radius-oval);
   background: var(--ink); color: var(--paper); transition: .2s; z-index: 100; text-align: center; box-shadow: var(--shadow-card);
 }
@@ -412,7 +418,7 @@ a.hp-social:hover { text-decoration: underline; }
 .hp-push-status { margin: 0; }
 
 /* 頁尾、意見回饋、站長頁 */
-#app { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; } /* 內容少時頁尾也貼在最下面 */
+#app { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; padding-bottom: env(safe-area-inset-bottom, 0px); } /* 內容少時頁尾也貼在最下面 */
 #app > .hp-main { flex: 1 0 auto; width: 100%; }
 .hp-footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 0 var(--space-4); padding: var(--space-2) var(--space-4) var(--space-4); border-top: 1px solid var(--line); font-size: .85rem; }
 .hp-footer a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; justify-content: center; color: var(--ink-muted); }
@@ -573,7 +579,7 @@ h1, h2, strong, .hp-id, .hp-logo, .hp-style__code, .hp-steps li::before, .hp-sea
 
 /* 有新版本：畫面下方的提示條，按了才重新整理 */
 .hp-update {
-  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 90;
+  position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 90;
   display: flex; align-items: center; gap: var(--space-3); width: max-content; max-width: calc(100% - 32px);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-radius: var(--radius-oval);
   background: var(--paper); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow-card); font-size: .95rem;
@@ -584,11 +590,11 @@ h1, h2, strong, .hp-id, .hp-logo, .hp-style__code, .hp-steps li::before, .hp-sea
 .hp-signup-bar { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 15; width: min(360px, calc(100% - 32px)); }
 .hp-signup-bar[hidden] { display: none; }
 .hp-signup-bar .hp-btn { min-height: 48px; box-shadow: var(--shadow-card); }
-.hp-action { scroll-margin-top: 88px; } /* 別被固定的標頭蓋住 */
+.hp-action { scroll-margin-top: 72px; } /* 別被固定的標頭蓋住 */
 body:has(.hp-signup-bar:not([hidden])) :is(.hp-toast, .hp-update) { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
 @media (max-width: 600px) {
-  #app:has(.hp-nav--tabs) .hp-signup-bar { bottom: calc(69px + env(safe-area-inset-bottom, 0px)); }
-  body:has(.hp-nav--tabs):has(.hp-signup-bar:not([hidden])) :is(.hp-toast, .hp-update) { bottom: calc(129px + env(safe-area-inset-bottom, 0px)); }
+  #app:has(.hp-nav--tabs) .hp-signup-bar { bottom: calc(12px + var(--hp-tabs-h)); }
+  body:has(.hp-nav--tabs):has(.hp-signup-bar:not([hidden])) :is(.hp-toast, .hp-update) { bottom: calc(72px + var(--hp-tabs-h)); }
 }
 
 /* 下拉重新整理（只在從主畫面打開時出現）：頂端往下滑出的小紙條 */
