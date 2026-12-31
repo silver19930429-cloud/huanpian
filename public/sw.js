@@ -7,8 +7,8 @@ self.addEventListener('push', (event) => {
   try { data = event.data ? event.data.json() : {}; } catch { data = { title: '幻片', body: event.data?.text() || '' }; }
   event.waitUntil(self.registration.showNotification(data.title || '幻片', {
     body: data.body || '',
-    icon: './icon-192.png',
-    badge: './icon-192.png',
+    icon: './icon-192-v2.png',
+    badge: './icon-192-v2.png',
     data: { url: data.url || '#/notices' },
     tag: data.url || 'huanpian',
     renotify: true,
